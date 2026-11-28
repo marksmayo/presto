@@ -201,6 +201,12 @@ impl WebDevice {
     /// a page's. A Chrome virtuoso `launched` starts on a blank tab of its own, kept for the
     /// first page; another's tabs are left alone.
     fn on(mut browser: Browser, launched: bool) -> Result<WebDevice> {
+        if launched {
+            // The cookie store loads on its first use: asked now, it loads while the tab is set
+            // up, not under the first navigation's request. The answer (an empty jar) is not
+            // waited for.
+            browser.cdp.post(None, "Storage.getCookies", json!({}))?;
+        }
         // Together, one wait: the news of tabs turned on, then the tabs there (the last call's
         // answer). Those there are known before any news of them is read.
         let calls = [("Target.setDiscoverTargets", json!({"discover": true})), ("Target.getTargets", json!({}))];
