@@ -152,8 +152,8 @@ final class Handler {
             coverSheet = true
             return (ok, nil)
         case "hideKeyboard":
-            hideKeyboard()
-            return (ok, nil)
+            let steps = hideKeyboard()
+            return (["ok": true, "steps": steps], nil)
         case "orientation":
             try orientation(r["value"] as? String ?? "")
             return (ok, nil)
@@ -573,7 +573,8 @@ final class Handler {
     /// Not optimized: Swift 6.3.3 (Xcode 26.6) crashes in its CopyPropagation pass on this
     /// function ("Found ownership error"); its time is the keyboard's, not its own code's.
     @_optimize(none)
-    private func hideKeyboard() {
+    private func hideKeyboard() -> String {
+        var steps: [String] = []
         let a = front()
         let kb = a.keyboards.firstMatch
         // The keyboard as the last look at the app found it: from a snapshot of only the
@@ -582,7 +583,8 @@ final class Handler {
         let look = keyboard(in: a)
         var shown = look.keyboard
         let field = appId + "|" + look.field
-        guard let f = (shown ?? (try? kb.snapshot()))?.frame else { return }
+        guard let f = (shown ?? (try? kb.snapshot()))?.frame else { return "no keyboard" }
+        steps.append("start kb \(f) field \(field)")
         // Touches through testmanagerd in screen points where they can be (an XCUICoordinate
         // gesture first looks the app up, and plays at XCTest's own pace); XCTest's otherwise.
         let touch = upright && Touch.available
@@ -600,11 +602,15 @@ final class Handler {
             let sent = touch && (try? Touch.drag(from: top, to: bottom)) == true
             if !sent { xctest() }
             // UIKit's dismissal on a drag acts during the drag itself.
-            if self.gone(a, kb, shown: &shown, quiet: 0.35, was: k) { return true }
+            let g1 = self.gone(a, kb, shown: &shown, quiet: 0.35, was: k)
+            steps.append("drag \(top)->\(bottom) sent \(sent) gone \(g1) kb \(String(describing: shown?.frame)) under \((try? Snap.take(a, pid: self.pid(of: a), full: false)).map { Handler.hit($0.0, top) } ?? "?")")
+            if g1 { return true }
             // testmanagerd's drag right after its tap was seen to move nothing: XCTest's then.
             guard sent else { return false }
             xctest()
-            return self.gone(a, kb, shown: &shown, quiet: 0.35, was: shown?.frame ?? k)
+            let g2 = self.gone(a, kb, shown: &shown, quiet: 0.35, was: shown?.frame ?? k)
+            steps.append("xctest drag gone \(g2) kb \(String(describing: shown?.frame))")
+            return g2
         }
         let keys = { () -> Bool in
             // Its keys from the last look at it (an `exists` query each was a snapshot each): the
@@ -660,8 +666,11 @@ final class Handler {
             guard touch, let (s, _) = try? Snap.take(a, pid: self.pid(of: a), full: false),
                   let spot = Handler.freeSpot(in: s, keyboardTop: f.minY) else { return false }
             let at = CGPoint(x: s.frame.minX + s.frame.width * spot.dx, y: s.frame.minY + s.frame.height * spot.dy)
-            guard (try? Touch.taps(at: at, count: 1, interval: 0, hold: 0.05, wait: true)) != nil else { return false }
-            return self.gone(a, kb, shown: &shown)
+            steps.append("tap spot \(spot) at \(at) under \(Handler.hit(s, at))")
+            guard (try? Touch.taps(at: at, count: 1, interval: 0, hold: 0.05, wait: true)) != nil else { steps.append("tap not sent"); return false }
+            let g = self.gone(a, kb, shown: &shown)
+            steps.append("tap gone \(g) kb \(String(describing: shown?.frame)) focus \(self.keyboard(in: a).field)")
+            return g
         }
         // The plain tap, the drag, the touch beside, then the keys the first time: the keys last,
         // as the one with effects (a React Native field's Return or Done submits its form: a form
@@ -670,13 +679,27 @@ final class Handler {
         // the others after it if it does not.
         let ways = [tap, drag, beside, keys]
         let last = hideWays[field]
-        if let last = last, ways[last]() { return }
+        if let last = last, ways[last]() { return steps.joined(separator: " | ") }
         for (i, way) in ways.enumerated() where i != last {
             if way() {
                 hideWays[field] = i
-                return
+                return steps.joined(separator: " | ")
             }
         }
+        return steps.joined(separator: " | ")
+    }
+
+    /// The deepest element of a snapshot under a point, for hideKeyboard's trace.
+    static func hit(_ s: XCUIElementSnapshot, _ p: CGPoint) -> String {
+        var best = s
+        var stack: [XCUIElementSnapshot] = [s]
+        while let n = stack.popLast() {
+            for c in n.children where c.frame.contains(p) {
+                best = c
+                stack.append(c)
+            }
+        }
+        return "\(best.elementType.rawValue) '\(best.identifier)' '\(best.label)' \(best.frame)"
     }
 
     /// The touch beside's moves from its spot, as fractions of the app's frame: sideways, then up.

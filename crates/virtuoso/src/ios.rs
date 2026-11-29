@@ -1451,7 +1451,11 @@ impl Device for IosDevice {
     }
 
     fn hide_keyboard(&mut self) -> Result<()> {
-        self.call(json!({"op": "hideKeyboard"})).map(|_| ())
+        let r = self.call(json!({"op": "hideKeyboard"}))?;
+        if tracing() {
+            println!("    [ios] hideKeyboard steps: {}", r["steps"].as_str().unwrap_or(""));
+        }
+        Ok(())
     }
 
     /// The settle goes in the same write: the keyboard's own animation out is waited for before
