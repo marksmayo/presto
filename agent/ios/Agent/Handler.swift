@@ -136,7 +136,7 @@ final class Handler {
                 let waited = Date()
                 let first = awaitFirstRead(of: pid, until: min(deadline, Date(timeIntervalSinceNow: cap)))
                 if first != .answered { unanswered.insert(id) }
-                // How the wait ended, for the host's trace (VIRTUOSO_IOS_TRACE).
+                // How the wait ended, for the host's trace (PRESTO_IOS_TRACE).
                 let outcome: String
                 switch first {
                 case .answered: outcome = "answered"
@@ -168,7 +168,7 @@ final class Handler {
         case "settle":
             return (settle(noChange: int(r, "nochange"), timeout: int(r, "timeout"), ifNot: seq(r, "ifNot"), focus: r["focus"] as? Bool ?? false, until: r["until"] as? String, untilId: r["untilId"] as? String), nil)
         case "openURL":
-            // How long XCTest's open took, for the host's trace (VIRTUOSO_IOS_TRACE).
+            // How long XCTest's open took, for the host's trace (PRESTO_IOS_TRACE).
             let openMs = try openURL(r)
             return (["ok": true, "openMs": openMs], nil)
         case "notifications":
@@ -179,7 +179,7 @@ final class Handler {
             return (ok, nil)
         case "hideKeyboard":
             // Where its time went (its first look, each way tried with its time, and whether the
-            // keyboard went), for the host's trace (VIRTUOSO_IOS_TRACE).
+            // keyboard went), for the host's trace (PRESTO_IOS_TRACE).
             return (["ok": true, "trace": hideKeyboard()], nil)
         case "orientation":
             try orientation(r["value"] as? String ?? "")
@@ -381,7 +381,7 @@ final class Handler {
         let o = Handler.orientation ?? XCUIDevice.shared.orientation
         let up = [.portrait, .unknown, .faceUp, .faceDown].contains(o)
         if up { Handler.orientation = o }
-        if !up { NSLog("virtuoso: touch through XCTest, orientation \(o.rawValue)") }
+        if !up { NSLog("presto: touch through XCTest, orientation \(o.rawValue)") }
         return up
     }
 
@@ -418,7 +418,7 @@ final class Handler {
         if restMs > 500 {
             // A long rest: what the app was doing, for the log (Settings on iOS 26 held taps
             // seconds, and some then landed rows off).
-            NSLog("virtuoso: tap at \(p) rested \(restMs) ms in \(bundleId(f ?? front())) busy=\(touchedBusy)")
+            NSLog("presto: tap at \(p) rested \(restMs) ms in \(bundleId(f ?? front())) busy=\(touchedBusy)")
         }
         if count == 1 {
             // UIKit's controls (a switch, a system alert's buttons) need the touch to span a
@@ -948,7 +948,7 @@ final class Handler {
         // it is "Lost connection to the application". The app in front is looked up again and
         // read again, a few times over a second.
         var app = target, taken: (XCUIElementSnapshot, Bool)? = nil, tries = 0
-        let issue = VirtuosoAgent.issue
+        let issue = PrestoAgent.issue
         while taken == nil {
             do {
                 taken = try Snap.take(app, pid: pid(of: app), full: full)
@@ -959,7 +959,7 @@ final class Handler {
                 app = front()
             }
         }
-        VirtuosoAgent.issue = issue
+        PrestoAgent.issue = issue
         let k = windows.count
         let id = bundleId(app)
         windows.append((id, 1))
@@ -1777,7 +1777,7 @@ struct JSONOut {
     }
 }
 
-/// Where a request's time went, for the host's trace (VIRTUOSO_IOS_TRACE): finding the app in
+/// Where a request's time went, for the host's trace (PRESTO_IOS_TRACE): finding the app in
 /// front, its snapshots (how many fetched only the attributes a screen uses), and walking them.
 enum Cost {
     static var front = 0.0, take = 0.0, walk = 0.0, takes = 0, trimmed = 0

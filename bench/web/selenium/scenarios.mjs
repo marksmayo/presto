@@ -60,7 +60,7 @@ async function frame(driver, title) {
 }
 
 // Closed shadow roots are out of every locator's reach; the usual answer is to have the page
-// open them, before it loads, here through Chrome's DevTools (virtuoso reads them through its own
+// open them, before it loads, here through Chrome's DevTools (presto reads them through its own
 // hook in the page the same way). Firefox has no DevTools protocol: there the same script is a
 // WebDriver BiDi preload script (run.mjs gives its driver addPreloadScript).
 const SHADOWS_OPEN = `{ const attach = Element.prototype.attachShadow;
@@ -92,7 +92,7 @@ async function scrollUntilThere(driver, by, { over, timeout = 20000 } = {}) {
     if (Date.now() > end) throw new Error(`not found after scrolling for ${timeout} ms`);
     // Under chromedriver's mobile emulation (a phone field) its wheel action is refused
     // ("invalid argument"): the box is scrolled by script there, as Selenium users do.
-    if (process.env.VIRTUOSO_BENCH_EMULATE) await driver.executeScript('arguments[0].scrollBy(0, arguments[1])', box, step);
+    if (process.env.PRESTO_BENCH_EMULATE) await driver.executeScript('arguments[0].scrollBy(0, arguments[1])', box, step);
     else await driver.actions().scroll(0, 0, 0, step, box).perform();
   }
 }

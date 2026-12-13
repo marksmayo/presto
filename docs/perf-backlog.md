@@ -7,7 +7,7 @@ navigation, scroll to element, text input, assertion burst, repeated taps).
 
 Measured 2026-11-02 on `emulator-5554` (API 36, host GPU), native Windows build, after the
 benchmark's own device reset (agents killed, Settings data cleared, animations back on),
-with `VIRTUOSO_DEBUG=1` traces:
+with `PRESTO_DEBUG=1` traces:
 
 | Scenario | Wall | Of which |
 |---|---|---|
@@ -88,7 +88,7 @@ Each of these is worth under ~5 ms per pass by its estimate, or zero in the benc
 | 1 | Talk to the adb server directly over its TCP protocol (`host:devices`, `host-serial:…:forward`, `shell:`) instead of spawning `adb` for device listing, agent prep, forwarding and teardown; fall back to `adb` on any protocol error | `android.rs` (`Adb::run`, `devices`, `AndroidAgent::start`, `Drop`) | all six | ~1500 (5 spawns × ~55 ms × 6) | Low |
 | 2 | At exit, tell the agent to quit over its socket and do not wait: drop the `STOP_AGENT` wait loop (≥100 ms of `sleep 0.1`) and its `adb shell` from `Drop` (the next start kills a stale agent anyway) | `android.rs:21`, `android.rs` `impl Drop for AndroidAgent`; new `quit` op in `Server.java` | all six | ~1000 (~170 ms × 6) | Low |
 | 3 | Put the animation check-and-disable into the agent prep shell, which already runs before the agent starts, instead of two agent `exec`s after it (82 + 90 ms when the reset turned animations back on) | `android_device.rs:73` `disable_animations`, `main.rs:814`, `android.rs:178` prep | all six | ~1000 (~170 ms × 6) | Zero |
-| 4 | Find what keeps settles going after a tap or back (10–12 events over 0.35–0.75 s): log the event type and package per settle under `VIRTUOSO_DEBUG` | `Settle.java` `onEvent`, `waitSettled` | enabler for 5, 31, 33 | 0 (diagnostic) | Zero |
+| 4 | Find what keeps settles going after a tap or back (10–12 events over 0.35–0.75 s): log the event type and package per settle under `PRESTO_DEBUG` | `Settle.java` `onEvent`, `waitSettled` | enabler for 5, 31, 33 | 0 (diagnostic) | Zero |
 | 5 | Do not let SystemUI content changes (status bar clock, battery, signal icons) extend a settle for an action on another app's window; window-state changes still count, so dialogs and the shade still do | `Settle.java` `onEvent` | navigation, taps, input, scroll | ~1000 expected, range 0–3000 (21 settles); *measure first* with 4 | Low |
 | 6 | Mark the agent listening before `UiAutomation.connect()` finishes: bind the socket and print `listening` first, connect UiAutomation on its own thread, and hold the first request until it is ready, so host forwarding and connecting overlap the connect | `Main.java` `main`, `connect` | all six | ~500 (~80 ms × 6); *measure first* | Low |
 | 7 | `eraseText` covering the whole field: clear it with one `ACTION_SET_TEXT ""` on the focused editable node instead of N synchronous DEL keys; any other case keeps the keys | `Input.java:204` `erase` | text input | ~440 (the benchmark erases 20 of 16 chars) | Low |
@@ -131,7 +131,7 @@ Each of these is worth under ~5 ms per pass by its estimate, or zero in the benc
 | 44 | When `--device` (or `ANDROID_SERIAL`) names a device, skip `adb devices` and let the first `adb -s` call report a missing device | `main.rs` `pick_devices` | all six (with a serial) | ~360 when a serial is given; 0 in the benchmark | Low |
 | 45 | List devices while the flows are parsed (two threads), not after | `main.rs` `test` | all six | ~10 | Zero |
 | 46 | Build step names with `describe()` without `format!("{:?}")` of the whole command (Debug-printing a `repeat` prints its whole subtree) | `runner.rs:1068` | taps (repeat) | ~5 | Zero |
-| 47 | Keep the agent alive between `virtuoso` runs (its token kept in a per-serial state file, jar hash checked) and reuse it when it answers | `android.rs` `start` | all six | 0 in the benchmark (its reset kills agents); ~400 a run in daily use | Low |
+| 47 | Keep the agent alive between `presto` runs (its token kept in a per-serial state file, jar hash checked) and reuse it when it answers | `android.rs` `start` | all six | 0 in the benchmark (its reset kills agents); ~400 a run in daily use | Low |
 | 48 | Screen dump: skip `getHintText` / `getError` calls on nodes that are not editable | `Screen.java` `walk` | all six | ~20 | Zero |
 | 49 | Screen dump: read `getClassName()` once per node (it is converted twice today, for `cls` and the Compose check) | `Screen.java` `walk` | all six | ~5 | Zero |
 | 50 | Signature reads for the restless check: one `StringBuilder` per node instead of string concatenation | `Screen.java` `sign` | navigation, taps (restless screens) | ~5 | Zero |
@@ -188,7 +188,7 @@ Each of these is worth under ~5 ms per pass by its estimate, or zero in the benc
 
 ## Bigger gains left out on purpose (not low risk)
 
-These would save more than most of the list. Each one changes when virtuoso acts, so a flow
+These would save more than most of the list. Each one changes when Presto acts, so a flow
 could behave differently:
 
 - **Lazy settle:** after a tap, move on as soon as the next command's element appears, instead of waiting for the screen to settle. This could save about 3–6 s per pass, but a tap could land mid-transition.
