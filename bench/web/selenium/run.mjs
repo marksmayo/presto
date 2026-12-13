@@ -14,7 +14,8 @@ import { androidSerial, browserPackage, deviceChromeVersion, quietChrome, revers
 import firefox from 'selenium-webdriver/firefox.js';
 import BrowsingContext from 'selenium-webdriver/bidi/browsingContext.js';
 import ScriptManager from 'selenium-webdriver/bidi/scriptManager.js';
-import { isFirefox, seleniumFirefox } from '../browser.mjs';
+import safari from 'selenium-webdriver/safari.js';
+import { isFirefox, isSafari, safariWindowFor, seleniumFirefox } from '../browser.mjs';
 
 async function firefoxDriver(phone) {
   const ff = seleniumFirefox(phone);
@@ -38,6 +39,19 @@ async function firefoxDriver(phone) {
   // BiDi's script.addPreloadScript, as Chrome's is a DevTools command.
   const scripts = await ScriptManager(await driver.getWindowHandle(), driver);
   driver.addPreloadScript = (fn) => scripts.addPreloadScript(fn);
+  return driver;
+}
+
+// Safari (the runner image's, through safaridriver; desktop only): left dialogs for the test's
+// alert waits to answer, as the other drivers are; its window sized for a 1280 x 800 page. Its
+// WebDriver has no preload scripts, so closed shadow roots are read as safaridriver gives them.
+async function safariDriver() {
+  const options = new safari.Options().setAlertBehavior('ignore');
+  const driver = await new Builder().forBrowser('safari').setSafariOptions(options).build();
+  const win = await driver.manage().window().getRect();
+  const [width, height] = await driver.executeScript('return [innerWidth, innerHeight]');
+  await driver.manage().window().setRect(safariWindowFor(win, { width, height }));
+  driver.addPreloadScript = async () => {};
   return driver;
 }
 
@@ -74,7 +88,7 @@ if (serial) {
 // data as it starts it). In a Firefox field (PRESTO_BENCH_WEB_BROWSER): geckodriver, the
 // pinned Firefox, and a phone's viewport and scale set over WebDriver BiDi (geckodriver has no
 // mobile emulation), its touch too where Firefox has BiDi's touch override (browser.mjs).
-const driver = isFirefox() ? await firefoxDriver(p) : await new Builder().forBrowser('chrome').setChromeOptions(driverOptions).build();
+const driver = isFirefox() ? await firefoxDriver(p) : isSafari() ? await safariDriver() : await new Builder().forBrowser('chrome').setChromeOptions(driverOptions).build();
 let failed = false;
 try {
   // On GitHub's Windows runners the first navigation of a new session now and then never starts

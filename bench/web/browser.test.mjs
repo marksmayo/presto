@@ -1,7 +1,7 @@
 // browser.mjs's launches, without a browser: node --test bench/web/browser.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { browserName, cypressBrowser, e2eAttaches, playwrightLaunch, puppeteerLaunch, seleniumFirefox } from './browser.mjs';
+import { browserName, cypressBrowser, e2eAttaches, isSafari, playwrightLaunch, puppeteerLaunch, safariWindowFor, seleniumFirefox } from './browser.mjs';
 
 const chrome = { PRESTO_CHROME: '/cft/chrome' };
 const firefox = { PRESTO_BENCH_WEB_BROWSER: 'firefox', PRESTO_FIREFOX: '/ff/firefox', PRESTO_GECKODRIVER: '/gd/geckodriver' };
@@ -10,7 +10,8 @@ const pixel7 = { width: 412, height: 839, scale: 2.625, userAgent: 'UA' };
 test('Chrome unless Firefox is named, and nothing else', () => {
   assert.equal(browserName({}), 'chrome');
   assert.equal(browserName({ PRESTO_BENCH_WEB_BROWSER: 'Firefox' }), 'firefox');
-  assert.throws(() => browserName({ PRESTO_BENCH_WEB_BROWSER: 'safari' }), /chrome or firefox/);
+  assert.equal(browserName({ PRESTO_BENCH_WEB_BROWSER: 'Safari' }), 'safari');
+  assert.throws(() => browserName({ PRESTO_BENCH_WEB_BROWSER: 'opera' }), /chrome, firefox or safari/);
 });
 
 test("Chrome's launches are the ones there were", () => {
@@ -56,4 +57,13 @@ test("Selenium's Firefox: a desktop window, or a phone's viewport, scale and use
   assert.deepEqual(p.viewport, { width: 412, height: 839, devicePixelRatio: 2.625 });
   assert.equal(p.binary, null);
   assert.equal(p.geckodriver, null);
+});
+
+test("Safari: its window is made as tall as it takes for the page to be 1280 x 800", () => {
+  assert.equal(isSafari({ PRESTO_BENCH_WEB_BROWSER: 'safari' }), true);
+  assert.equal(isSafari({}), false);
+  // The window as it opens, and the page inside it (the toolbar takes the difference).
+  assert.deepEqual(safariWindowFor({ width: 1100, height: 700 }, { width: 1100, height: 610 }), { width: 1280, height: 890, x: 0, y: 0 });
+  // A page already the size wanted leaves the window as it is.
+  assert.deepEqual(safariWindowFor({ width: 1280, height: 800 }, { width: 1280, height: 800 }), { width: 1280, height: 800, x: 0, y: 0 });
 });

@@ -145,6 +145,7 @@ fn a_web_field_is_named_by_its_browser_screen_and_runner() {
     assert_eq!(web_readme_section(Browser::Chrome, "pixel-7"), "web-phone");
     assert_eq!(web_readme_section(Browser::Firefox, "desktop"), "firefox");
     assert_eq!(web_readme_section(Browser::Firefox, "pixel-7"), "firefox-phone");
+    assert_eq!(web_readme_section(Browser::Safari, "desktop"), "safari");
 }
 
 #[test]
@@ -154,7 +155,8 @@ fn a_readme_field_can_be_given_as_browser_screen_and_runner() {
     assert_eq!(field_spec_name("chrome:desktop:windows"), "Chrome (Windows runner)");
     // Anything else is the field's name as written.
     assert_eq!(field_spec_name("Chrome (Linux runner)"), "Chrome (Linux runner)");
-    assert_eq!(field_spec_name("safari:desktop:macos"), "safari:desktop:macos");
+    assert_eq!(field_spec_name("safari:desktop:macos"), "Safari (macOS runner)");
+    assert_eq!(field_spec_name("opera:desktop:macos"), "opera:desktop:macos");
     assert_eq!(field_spec_name("firefox:desktop"), "firefox:desktop");
 }
 

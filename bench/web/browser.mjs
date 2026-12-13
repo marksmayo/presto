@@ -13,11 +13,20 @@ const SIZE = { width: 1280, height: 800 };
 
 export function browserName(env = process.env) {
   const b = (env.PRESTO_BENCH_WEB_BROWSER || 'chrome').toLowerCase();
-  if (b !== 'chrome' && b !== 'firefox') throw new Error(`PRESTO_BENCH_WEB_BROWSER is ${b}: chrome or firefox`);
+  if (b !== 'chrome' && b !== 'firefox' && b !== 'safari') throw new Error(`PRESTO_BENCH_WEB_BROWSER is ${b}: chrome, firefox or safari`);
   return b;
 }
 
 export const isFirefox = (env = process.env) => browserName(env) === 'firefox';
+export const isSafari = (env = process.env) => browserName(env) === 'safari';
+
+// Selenium in Safari (safaridriver, the runner image's Safari, desktop only): a window sized so
+// that the page is 1280 x 800 as every tool's is. Safari opens a window of its own size with
+// toolbars, so the page is smaller than the window: it is asked for the window that makes up
+// the difference (the window's size and the page's, as they are).
+export function safariWindowFor(window, page) {
+  return { width: SIZE.width + (window.width - page.width), height: SIZE.height + (window.height - page.height), x: 0, y: 0 };
+}
 
 // Playwright: the BrowserType to launch (chromium or firefox) and its launch options. Firefox is
 // Playwright's own build (Juggler, `playwright install firefox`), the way its users run Firefox;

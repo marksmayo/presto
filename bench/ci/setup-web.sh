@@ -59,7 +59,10 @@ if [ -n "$firefox" ] && wanted selenium; then
   if command -v cygpath > /dev/null; then driver="$(cygpath -m "$driver")"; fi
   if [ -n "${GITHUB_ENV:-}" ]; then echo "PRESTO_GECKODRIVER=$driver" >> "$GITHUB_ENV"; fi
 fi
-if [ -z "$firefox" ] && wanted maestro && [ ! -d "$tools/maestro-2.12.1" ]; then
+# A Safari field (PRESTO_BENCH_WEB_BROWSER=safari): presto and Selenium only (safaridriver ships
+# with macOS), and no Maestro.
+safari=""; [ "${PRESTO_BENCH_WEB_BROWSER:-chrome}" = safari ] && safari=1
+if [ -z "$firefox" ] && [ -z "$safari" ] && wanted maestro && [ ! -d "$tools/maestro-2.12.1" ]; then
   (
     get -o "${RUNNER_TEMP:-/tmp}/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip
     mkdir -p "$tools/maestro-2.12.1"

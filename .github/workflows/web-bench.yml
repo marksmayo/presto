@@ -6,7 +6,9 @@ name: web-bench
 # job per group of flows per system, then one report per system. With `browser: firefox`, the
 # same fields in Firefox (bench/web/FIREFOX.md): a pinned Firefox release for every tool that
 # drives stock Firefox, Playwright's own Firefox build for Playwright (as its users run Firefox)
-# and e2e (its engine launches only that), and no Maestro.
+# and e2e (its engine launches only that), and no Maestro. With `browser: safari`, the macOS
+# runner image's Safari over safaridriver, desktop only, driven by presto and Selenium (the only
+# tools with a Safari mode); results and reports are named safari-<field>-<system>.
 on:
   # By hand (once on the default branch): the full runs of both fields are in the README.
   workflow_dispatch:
@@ -27,7 +29,7 @@ on:
         description: "Tools to run (comma-separated); empty for all"
         default: ""
       browser:
-        description: "Browser: chrome, or firefox (bench/web/FIREFOX.md)"
+        description: "Browser: chrome, firefox (bench/web/FIREFOX.md), or safari (macOS and desktop only, whatever systems and fields are asked for)"
         default: chrome
       trace:
         description: "true: presto's runs traced (PRESTO_DEBUG), the trace in each run's output (the web-outputs artifacts); a diagnostic, its times not for the tables"
@@ -66,8 +68,12 @@ jobs:
             ls bench/web-flows/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' \
               | awk '{ g[(NR-1) % 6] = g[(NR-1) % 6] (g[(NR-1) % 6] ? "," : "") "web/" $0 } END { for (i = 0; i < 6; i++) if (g[i]) print g[i] }' > groups.txt
           fi
-          systems=$(echo "${{ inputs.systems || 'linux,windows,macos' }}" | tr ',' '\n' | jq -R . | jq -cs .)
-          fields=$(echo "${{ inputs.fields || 'desktop,pixel-7' }}" | tr ',' '\n' | jq -R . | jq -cs .)
+          systems="${{ inputs.systems || 'linux,windows,macos' }}"
+          fields="${{ inputs.fields || 'desktop,pixel-7' }}"
+          # Safari is the Mac's and a desktop: a phone is Safari on the iOS Simulator (S2).
+          if [ "${{ inputs.browser }}" = safari ]; then systems=macos; fields=desktop; fi
+          systems=$(echo "$systems" | tr ',' '\n' | jq -R . | jq -cs .)
+          fields=$(echo "$fields" | tr ',' '\n' | jq -R . | jq -cs .)
           groups=$(jq -R . groups.txt | jq -cs .)
           echo "jobs=$(jq -cn --argjson f "$fields" --argjson s "$systems" --argjson g "$groups" '[ $f[] as $field | $s[] as $sys | $g | to_entries[] | { field: $field, system: $sys, index: .key, flows: .value } ]')" >> "$GITHUB_OUTPUT"
           cat groups.txt
@@ -85,7 +91,8 @@ jobs:
       run:
         shell: bash
     env:
-      BENCH_TOOLS: ${{ inputs.tools }}
+      # A Safari run sets up the two tools that can drive it (the harness runs those two).
+      BENCH_TOOLS: ${{ inputs.tools || (inputs.browser == 'safari' && 'presto,selenium' || '') }}
       PRESTO_BENCH_WEB_BROWSER: ${{ inputs.browser || 'chrome' }}
     steps:
       - uses: actions/checkout@v7
@@ -116,7 +123,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - id: chrome
-        if: inputs.browser != 'firefox'
+        if: inputs.browser != 'firefox' && inputs.browser != 'safari'
         uses: browser-actions/setup-chrome@v1
         with:
           chrome-version: ${{ env.CHROME_VERSION }}
@@ -126,6 +133,13 @@ jobs:
         uses: browser-actions/setup-firefox@v1
         with:
           firefox-version: ${{ env.FIREFOX_VERSION }}
+      # A Safari field: the runner image's Safari. safaridriver drives nothing until it is enabled,
+      # once, as root.
+      - name: Safari
+        if: inputs.browser == 'safari'
+        run: |
+          sudo safaridriver --enable
+          echo "SAFARI_VERSION=$(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString) on macOS $(sw_vers -productVersion)" >> "$GITHUB_ENV"
       # Ubuntu 24.04 lets only the browsers its AppArmor profiles name make the user namespaces
       # Chrome's sandbox needs: Chrome for Testing aborts at launch. The restriction lifted, every
       # tool's Chrome runs with its sandbox, as on a desktop.
@@ -152,7 +166,7 @@ jobs:
           PRESTO_FIREFOX: ${{ steps.firefox.outputs.firefox-path }}
           # A phone field: every tool emulates the phone (bench/web/phones.json).
           PRESTO_BENCH_EMULATE: ${{ matrix.job.field != 'desktop' && matrix.job.field || '' }}
-          PRESTO_BENCH_BROWSER: ${{ inputs.browser == 'firefox' && format('Firefox {0} (Playwright and e2e on Playwright''s own Firefox build)', env.FIREFOX_VERSION) || format('Chrome for Testing {0}', env.CHROME_VERSION) }}, headless${{ matrix.job.field != 'desktop' && format(', emulating a {0}', matrix.job.field) || ', 1280 x 800' }}
+          PRESTO_BENCH_BROWSER: ${{ inputs.browser == 'safari' && format('Safari {0}', env.SAFARI_VERSION) || inputs.browser == 'firefox' && format('Firefox {0} (Playwright and e2e on Playwright''s own Firefox build)', env.FIREFOX_VERSION) || format('Chrome for Testing {0}', env.CHROME_VERSION) }}, headless${{ matrix.job.field != 'desktop' && format(', emulating a {0}', matrix.job.field) || ', 1280 x 800' }}
           PRESTO_BENCH_HOST: GitHub ${{ runner.os }} runner
         run: |
           exe=""; [ "$RUNNER_OS" = Windows ] && exe=.exe
@@ -163,6 +177,9 @@ jobs:
           fi
           if [ "$PRESTO_BENCH_WEB_BROWSER" = firefox ]; then
             export PRESTO_BENCH_NOT_MEASURED="maestro: its web mode drives Chrome only (chromedriver and the Chrome DevTools Protocol)"
+          fi
+          if [ "$PRESTO_BENCH_WEB_BROWSER" = safari ]; then
+            export PRESTO_BENCH_NOT_MEASURED="playwright, puppeteer, cypress, e2e and maestro: none drives Safari (Playwright's WebKit build is not Safari; Puppeteer, Cypress and e2e have no Safari mode; Maestro's web mode is Chrome only)"
           fi
           args=(run --platform web --iterations "${{ inputs.iterations || '5' }}" --scenarios "${{ matrix.job.flows }}" --out results.json --outputs outputs)
           if [ -n "${{ inputs.ab_base }}" ]; then
@@ -177,7 +194,7 @@ jobs:
       - name: Name the results
         if: always()
         run: |
-          name="${{ inputs.browser == 'firefox' && 'firefox-' || '' }}${{ matrix.job.field }}-${{ matrix.job.system }}-${{ matrix.job.index }}"
+          name="${{ inputs.browser == 'firefox' && 'firefox-' || inputs.browser == 'safari' && 'safari-' || '' }}${{ matrix.job.field }}-${{ matrix.job.system }}-${{ matrix.job.index }}"
           echo "RESULT_NAME=$name" >> "$GITHUB_ENV"
           [ -f results.json ] && mv results.json "results-$name.json" || true
       - uses: actions/upload-artifact@v7
@@ -205,7 +222,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # A Firefox run's results and reports are firefox-<field>-<system>.
-      PREFIX: ${{ inputs.browser == 'firefox' && 'firefox-' || '' }}
+      PREFIX: ${{ inputs.browser == 'firefox' && 'firefox-' || inputs.browser == 'safari' && 'safari-' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
