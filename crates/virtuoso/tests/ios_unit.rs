@@ -390,7 +390,7 @@ fn the_run_uses_the_connection_that_found_its_agent_answering() {
     let build = format!("{}/reuse-{}.xctestrun", std::env::temp_dir().display(), std::process::id());
     let state = std::env::temp_dir().join(format!("virtuoso-ios-agent-{udid}.json"));
     std::fs::write(&state, serde_json::json!({"port": port, "token": "t", "build": build}).to_string()).unwrap();
-    std::env::set_var("VIRTUOSO_IOS_AGENT", &build);
+    std::env::set_var("PRESTO_IOS_AGENT", &build);
     assert!(agent_answers(&udid));
     let d = IosDevice::connect(&udid);
     std::fs::remove_file(&state).unwrap();
@@ -452,9 +452,9 @@ fn stand_in_agent(udid: &str) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
             }
         }
     });
-    // Every test names the same build: VIRTUOSO_IOS_AGENT is the process's, set by tests at once.
+    // Every test names the same build: PRESTO_IOS_AGENT is the process's, set by tests at once.
     let build = format!("{}/reuse-{}.xctestrun", std::env::temp_dir().display(), std::process::id());
-    std::env::set_var("VIRTUOSO_IOS_AGENT", &build);
+    std::env::set_var("PRESTO_IOS_AGENT", &build);
     let state = std::env::temp_dir().join(format!("virtuoso-ios-agent-{udid}.json"));
     std::fs::write(&state, serde_json::json!({"port": port, "token": "t", "build": build}).to_string()).unwrap();
     log
@@ -701,7 +701,7 @@ fn an_apps_bundle_is_remembered_while_it_is_there() {
 #[test]
 fn an_actions_own_trace_is_the_line_the_host_prints() {
     // R7-M-01: hideKeyboard answers where its time went (its first look, each way tried with its
-    // time and whether the keyboard went): with VIRTUOSO_IOS_TRACE the host prints it under the
+    // time and whether the keyboard went): with PRESTO_IOS_TRACE the host prints it under the
     // step's own line, and nothing without it.
     use virtuoso::ios::action_trace;
     let r = serde_json::json!({"ok": true, "trace": "look 40 ms, tap 610 ms up, drag 820 ms gone"});
@@ -740,7 +740,7 @@ fn a_launch_wait_from_an_older_agent_or_with_no_wait_says_nothing() {
 
 #[test]
 fn a_launchs_trace_line_names_how_the_first_read_went() {
-    // VIRTUOSO_IOS_TRACE: `launched + read 973 ms` says next to it how the wait for the first
+    // PRESTO_IOS_TRACE: `launched + read 973 ms` says next to it how the wait for the first
     // read ended; an older agent's line is as before.
     use virtuoso::ios::{launched_line, LaunchWait};
     let answered = LaunchWait { first_read: "answered".into(), wait_ms: 14 };
@@ -763,7 +763,7 @@ fn an_open_urls_reply_says_how_long_xctests_open_took() {
 
 #[test]
 fn an_actions_settle_line_names_the_open_time_when_the_agent_gave_it() {
-    // VIRTUOSO_IOS_TRACE: `openURL + settle 1452 ms` says next to it how much of that was
+    // PRESTO_IOS_TRACE: `openURL + settle 1452 ms` says next to it how much of that was
     // XCTest's open; an older agent's line, and every other action's, is as before.
     use virtuoso::ios::act_settle_line;
     assert_eq!(act_settle_line("openURL", 1452, Some(1050), true), "    [ios] openURL + settle 1452 ms (open 1050 ms)\n");

@@ -136,7 +136,7 @@ final class Handler {
                 let waited = Date()
                 let first = awaitFirstRead(of: pid, until: min(deadline, Date(timeIntervalSinceNow: cap)))
                 if first != .answered { unanswered.insert(id) }
-                // How the wait ended, for the host's trace (VIRTUOSO_IOS_TRACE).
+                // How the wait ended, for the host's trace (PRESTO_IOS_TRACE).
                 let outcome: String
                 switch first {
                 case .answered: outcome = "answered"
@@ -168,7 +168,7 @@ final class Handler {
         case "settle":
             return (settle(noChange: int(r, "nochange"), timeout: int(r, "timeout"), ifNot: seq(r, "ifNot"), focus: r["focus"] as? Bool ?? false, until: r["until"] as? String, untilId: r["untilId"] as? String), nil)
         case "openURL":
-            // How long XCTest's open took, for the host's trace (VIRTUOSO_IOS_TRACE).
+            // How long XCTest's open took, for the host's trace (PRESTO_IOS_TRACE).
             let openMs = try openURL(r)
             return (["ok": true, "openMs": openMs], nil)
         case "notifications":
@@ -179,7 +179,7 @@ final class Handler {
             return (ok, nil)
         case "hideKeyboard":
             // Where its time went (its first look, each way tried with its time, and whether the
-            // keyboard went), for the host's trace (VIRTUOSO_IOS_TRACE).
+            // keyboard went), for the host's trace (PRESTO_IOS_TRACE).
             return (["ok": true, "trace": hideKeyboard()], nil)
         case "orientation":
             try orientation(r["value"] as? String ?? "")
@@ -1777,7 +1777,7 @@ struct JSONOut {
     }
 }
 
-/// Where a request's time went, for the host's trace (VIRTUOSO_IOS_TRACE): finding the app in
+/// Where a request's time went, for the host's trace (PRESTO_IOS_TRACE): finding the app in
 /// front, its snapshots (how many fetched only the attributes a screen uses), and walking them.
 enum Cost {
     static var front = 0.0, take = 0.0, walk = 0.0, takes = 0, trimmed = 0
