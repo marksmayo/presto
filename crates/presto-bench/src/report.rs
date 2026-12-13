@@ -3,9 +3,8 @@
 
 use crate::features::{category_metrics, feature_metrics, FeatureMatrix, Support};
 use crate::medals::{medal_table, rank, Better, Medal, MetricResult, TableRow};
-use crate::metrics::{compute, scenario_label, variation_sd_ms, APP_GROUP, DEVICE_SCENARIOS, TAM_GROUP};
+use crate::metrics::{compute, scenario_label, APP_GROUP, DEVICE_SCENARIOS, TAM_GROUP};
 use crate::orchestrate::Results;
-use std::collections::BTreeMap;
 use std::fmt::Write;
 
 pub fn esc(s: &str) -> String {
@@ -413,7 +412,6 @@ pub fn render_fragment(r: &Results, features: &FeatureMatrix) -> String {
 <li><b>Wall time</b> is from starting the command to its exit. A scenario's value is the median of passing runs; a tool that passed fewer than half its runs gets no value (and no medal) for that scenario.</li>
 <li><b>Peak host memory</b> is the peak working set (Windows) or peak RSS (Linux, GNU time) of the tool's main process (on Linux, of its largest process, those it left running when it exited included). <b>Host CPU</b> is user + kernel time; on Linux that of the processes the tool left running when it exited (Selenium's driver leaves Chrome) is counted too: they are given 5 s to end, then stopped. <b>Device agent memory</b> is the highest resident memory of the tool's on-device processes, sampled every 0.5 s.</li>
 <li><b>Install size</b> counts what a user needs on disk to drive Android: the binary, plus maestro-runner's Android driver APKs; Maestro's <code>lib</code> folder (not the Java runtime it needs); Appium's server and UiAutomator2 driver (not Node.js).</li>
-<li><b>Run-to-run variation</b> is the mean coefficient of variation of wall time over the scenarios where every tool in the field has at least three passing runs, so every tool is averaged over the same scenarios. A field with no such scenario has no variation row.</li>
 <li><b>Best of every run for the competition.</b> The other tools keep every batch of runs recorded at their current version, and are scored per scenario on their fastest batch, and on their lowest memory and CPU figures from any batch. presto is scored on its latest batch only. A new competitor version discards its earlier batches.</li>
 </ul>"#);
 
@@ -483,14 +481,13 @@ pub fn readme_summary(r: &Results, features: &FeatureMatrix) -> String {
     m.push_str("\n**Performance**\n\n");
     m.push_str(&markdown_medals(&medal_table(&perf, &r.tools)));
     m.push('\n');
-    m.push_str(&markdown_metrics(&perf, &r.tools, None, &variation_sd_ms(&r.runs, &r.statics, &r.tools)));
+    m.push_str(&markdown_metrics(&perf, &r.tools, None));
     m
 }
 
 /// Every metric's values, a row each and a column per tool, the gold bold, — where a tool has
-/// none; labels without `field` when given (a field's own table). The variation row has each
-/// tool's mean SD in ms (`sd_ms`) beside its CV.
-fn markdown_metrics(metrics: &[MetricResult], tools: &[String], field: Option<&str>, sd_ms: &BTreeMap<String, f64>) -> String {
+/// none; labels without `field` when given (a field's own table).
+fn markdown_metrics(metrics: &[MetricResult], tools: &[String], field: Option<&str>) -> String {
     let mut m = String::new();
     let _ = write!(m, "| Metric | {} |\n|---|{}\n", tools.join(" | "), "---:|".repeat(tools.len()));
     for metric in metrics {
@@ -498,13 +495,9 @@ fn markdown_metrics(metrics: &[MetricResult], tools: &[String], field: Option<&s
         let label = field.map_or_else(|| metric.label.clone(), |f| crate::fields::row_name(metric, f));
         let _ = write!(m, "| {label} |");
         for t in tools {
-            let sd = match sd_ms.get(t) {
-                Some(sd) if metric.key.rsplit(':').next() == Some("consistency") => format!(" (SD {sd:.0} ms)"),
-                _ => String::new(),
-            };
             let cell = match metric.values.get(t).copied().flatten() {
-                Some(v) if medals.get(t).copied().flatten() == Some(Medal::Gold) => format!("**{}**{sd}", fmt_value(v, &metric.unit)),
-                Some(v) => format!("{}{sd}", fmt_value(v, &metric.unit)),
+                Some(v) if medals.get(t).copied().flatten() == Some(Medal::Gold) => format!("**{}**", fmt_value(v, &metric.unit)),
+                Some(v) => fmt_value(v, &metric.unit),
                 None => "—".to_string(),
             };
             let _ = write!(m, " {cell} |");
@@ -571,7 +564,7 @@ pub fn readme_fields_summary(fields: &[crate::fields::Field], features: &Feature
         // metric's values, folded.
         let _ = writeln!(m, "\n![{}: every scenario]({chart_dir}/{}-scenarios.svg)\n", f.name, slug(&f.name));
         m.push_str("<details><summary>Every metric's scores</summary>\n\n");
-        m.push_str(&markdown_metrics(&own, &f.results.tools, Some(&f.name), &variation_sd_ms(&f.results.runs, &f.results.statics, &f.results.tools)));
+        m.push_str(&markdown_metrics(&own, &f.results.tools, Some(&f.name)));
         m.push_str("\n</details>\n");
     }
     m

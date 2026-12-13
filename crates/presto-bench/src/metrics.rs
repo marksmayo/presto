@@ -5,15 +5,14 @@
 //! - Execution: per scenario, the median wall time of a tool's passing runs (no value when
 //!   fewer than half passed), and the suite total (only with every scenario).
 //! - Resources: peak host memory and host CPU per run, peak memory of the on-device agent.
-//! - Reliability: share of runs that passed, and run-to-run variation (lower is steadier) over
-//!   the scenarios every tool passed at least three times.
+//! - Reliability: share of runs that passed.
 //!
 //! Runs are kept in batches (one benchmark invocation each). The competition (speedrun,
 //! maestro-runner) is scored on its best batch at its current version, per scenario and per
 //! measure; presto is scored on its latest batch only.
 
 use crate::medals::{Better, MetricResult};
-use crate::stats::{cv, mean, median, stddev};
+use crate::stats::median;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -136,7 +135,7 @@ pub fn scored_runs(runs: &[RunRecord], statics: &BTreeMap<String, StaticInfo>) -
     out
 }
 
-/// The scenarios memory, CPU, runs passed and variation are over: the device scenarios, or, in
+/// The scenarios memory, CPU and runs passed are over: the device scenarios, or, in
 /// a field with none (the web), its flows.
 fn whole_scenarios(runs: &[RunRecord]) -> Vec<&str> {
     let mut whole: Vec<&str> = DEVICE_SCENARIOS.iter().copied().filter(|s| runs.iter().any(|r| r.scenario == *s)).collect();
@@ -148,37 +147,6 @@ fn whole_scenarios(runs: &[RunRecord]) -> Vec<&str> {
     whole
 }
 
-/// The passing runs' wall times of one tool's scenario.
-fn passing_ms(runs: &[RunRecord], tool: &str, scenario: &str) -> Vec<f64> {
-    runs.iter().filter(|r| r.passed && r.tool == tool && r.scenario == scenario).map(|r| r.wall_ms).collect()
-}
-
-/// The scenarios variation is averaged over, the same for every tool: those of `whole` where
-/// every tool in the field (every tool that ran any of them) passed at least three times.
-/// Averaged over each tool's own set instead, a tool would be spared the scenarios it fails.
-/// None when no tool ran any of them.
-fn variation_scenarios<'a>(runs: &[RunRecord], whole: &[&'a str], tools: &[String]) -> Vec<&'a str> {
-    let field: Vec<&String> = tools.iter().filter(|t| runs.iter().any(|r| &r.tool == *t && whole.contains(&r.scenario.as_str()))).collect();
-    if field.is_empty() {
-        return vec![];
-    }
-    whole.iter().copied().filter(|s| field.iter().all(|t| passing_ms(runs, t, s).len() >= 3)).collect()
-}
-
-/// Beside the variation row in the README: each tool's mean standard deviation of wall time, in
-/// ms, over the same scenarios as its coefficient of variation. Not a medal event. Empty when
-/// the field has no variation row.
-pub fn variation_sd_ms(runs: &[RunRecord], statics: &BTreeMap<String, StaticInfo>, tools: &[String]) -> BTreeMap<String, f64> {
-    let runs = scored_runs(runs, statics);
-    let common = variation_scenarios(&runs, &whole_scenarios(&runs), tools);
-    tools
-        .iter()
-        .filter_map(|t| {
-            let sds: Vec<f64> = common.iter().filter_map(|s| stddev(&passing_ms(&runs, t, s))).collect();
-            mean(&sds).map(|sd| (t.clone(), sd))
-        })
-        .collect()
-}
 
 pub fn compute(runs: &[RunRecord], statics: &BTreeMap<String, StaticInfo>, tools: &[String]) -> Vec<MetricResult> {
     let scored = scored_runs(runs, statics);
@@ -248,16 +216,6 @@ pub fn compute(runs: &[RunRecord], statics: &BTreeMap<String, StaticInfo>, tools
         let rs = device_runs(t);
         (!rs.is_empty()).then(|| rs.iter().filter(|r| r.passed).count() as f64 * 100.0 / rs.len() as f64)
     }));
-    // Variation is averaged over the same scenarios for every tool (see `variation_scenarios`).
-    // With no such scenario, the row is left out.
-    let passing = |t: &str, s: &str| -> Vec<f64> { of(t, s).iter().filter(|r| r.passed).map(|r| r.wall_ms).collect() };
-    let common = variation_scenarios(runs, &whole, tools);
-    if !common.is_empty() {
-        out.push(metric("consistency", "Run-to-run variation", "Reliability", "% CV", Better::Lower, tools, |t| {
-            let cvs: Vec<f64> = common.iter().filter_map(|s| cv(&passing(t, s))).collect();
-            mean(&cvs).map(|c| c * 100.0)
-        }));
-    }
     // Each app suite's flows (`<suite>/<flow>`): a time each, the suite's total, the share passed.
     for (suite, group) in APP_SUITES {
         let prefix = format!("{suite}/");

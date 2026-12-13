@@ -350,21 +350,16 @@ fn a_field_says_which_tools_it_could_not_measure_and_why() {
 }
 
 #[test]
-fn the_variation_table_shows_each_scenarios_sd_in_ms() {
-    // The sample's runs of a scenario take n, n + 1 and n + 2 seconds' worth of ms: an SD of 1 ms.
+fn no_table_has_a_run_to_run_variation_row() {
     use presto_bench::fields::Field;
     let fields = vec![Field { name: "Android (Linux runner)".into(), results: results() }];
     let md = presto_bench::report::readme_fields_summary(&fields, &features(), "docs/bench");
-    let row = md.lines().find(|l| l.starts_with("| Run-to-run variation")).expect("variation row");
-    assert_eq!(row.matches("(SD 1 ms)").count(), 3, "beside each tool's CV: {row}");
-    assert!(row.contains("% (SD 1 ms)"), "{row}");
-    // The single-results README too.
+    assert!(!md.contains("Run-to-run"), "{md}");
+    assert!(!md.contains("(SD "), "{md}");
     let md = presto_bench::report::readme_summary(&results(), &features());
-    let row = md.lines().find(|l| l.starts_with("| Run-to-run variation")).expect("variation row");
-    assert_eq!(row.matches("(SD 1 ms)").count(), 3, "{row}");
-    // Not a medal event of its own: the same number of events as before.
-    let events = presto_bench::metrics::compute(&results().runs, &results().statics, &results().tools).len();
-    assert!(presto_bench::report::readme_fields_summary(&fields, &features(), "docs/bench").contains(&format!("Each of the {events} performance events")));
+    assert!(!md.contains("Run-to-run"), "{md}");
+    let html = presto_bench::report::render(&results(), &features());
+    assert!(!html.contains("Run-to-run"), "html");
 }
 
 #[test]

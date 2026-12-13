@@ -177,31 +177,31 @@ shows it.
 ### Latest results
 
 <!-- benchmark:start -->
-Each of the 185 performance events and 55 features is a medal event. A performance metric is an event of its own on each platform and host (Android (Linux runner), Android (Windows runner), iOS (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+Each of the 182 performance events and 55 features is a medal event. A performance metric is an event of its own on each platform and host (Android (Linux runner), Android (Windows runner), iOS (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
 **Overall**
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 214 | 11 | 1 | 226 |
-| [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 38 | 30 | 54 | 122 |
-| [speedrun](https://github.com/hubastard/speedrun) | 36 | 84 | 7 | 127 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 27 | 6 | 7 | 40 |
-| [argent](https://github.com/software-mansion/argent) | 5 | 29 | 42 | 76 |
-| [e2e](https://github.com/tester-army/e2e) | 5 | 8 | 46 | 59 |
-| [appium](https://github.com/appium/appium) | 4 | 3 | 19 | 26 |
+| [presto](https://github.com/marksmayo/presto) | 214 | 11 | 0 | 225 |
+| [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 38 | 30 | 53 | 121 |
+| [speedrun](https://github.com/hubastard/speedrun) | 36 | 84 | 6 | 126 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 26 | 5 | 7 | 38 |
+| [argent](https://github.com/software-mansion/argent) | 5 | 28 | 42 | 75 |
+| [e2e](https://github.com/tester-army/e2e) | 4 | 7 | 46 | 57 |
+| [appium](https://github.com/appium/appium) | 3 | 3 | 19 | 25 |
 
 **Performance**
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 169 | 11 | 1 | 181 |
-| [speedrun](https://github.com/hubastard/speedrun) | 14 | 83 | 5 | 102 |
-| [argent](https://github.com/software-mansion/argent) | 5 | 29 | 42 | 76 |
-| [e2e](https://github.com/tester-army/e2e) | 5 | 8 | 46 | 59 |
-| [appium](https://github.com/appium/appium) | 4 | 3 | 19 | 26 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 4 | 3 | 3 | 10 |
-| [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 3 | 29 | 51 | 83 |
+| [presto](https://github.com/marksmayo/presto) | 169 | 11 | 0 | 180 |
+| [speedrun](https://github.com/hubastard/speedrun) | 14 | 83 | 4 | 101 |
+| [argent](https://github.com/software-mansion/argent) | 5 | 28 | 42 | 75 |
+| [e2e](https://github.com/tester-army/e2e) | 4 | 7 | 46 | 57 |
+| [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 3 | 29 | 50 | 82 |
+| [appium](https://github.com/appium/appium) | 3 | 3 | 19 | 25 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 3 | 2 | 3 | 8 |
 
 ### Android (Linux runner)
 
@@ -212,10 +212,10 @@ emulator-5554: sdk_gphone64_x86_64 Android 16 (API 36), x86_64 emulator, softwar
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 60 | 1 | 0 | 61 |
-| [speedrun](https://github.com/hubastard/speedrun) | 4 | 53 | 1 | 58 |
-| [e2e](https://github.com/tester-army/e2e) | 3 | 1 | 22 | 26 |
+| [speedrun](https://github.com/hubastard/speedrun) | 4 | 53 | 0 | 57 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 1 | 22 | 25 |
 | [argent](https://github.com/software-mansion/argent) | 2 | 1 | 12 | 15 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 2 | 1 | 0 | 3 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 2 | 0 | 0 | 2 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 1 | 1 | 19 | 21 |
 | [appium](https://github.com/appium/appium) | 1 | 1 | 5 | 7 |
 
@@ -240,7 +240,6 @@ emulator-5554: sdk_gphone64_x86_64 Android 16 (API 36), x86_64 emulator, softwar
 | Host CPU time, whole suite | 1.71 s | 1.15 s | **0.03 s** | 107.08 s | 11.65 s | 17.25 s | 8.08 s |
 | Peak device agent memory | 134.3 MB | 148.0 MB | 133.3 MB | 159.5 MB | 283.7 MB | — | **89.9 MB** |
 | Runs passed | **100%** | **100%** | **100%** | **100%** | **100%** | **100%** | **100%** |
-| Run-to-run variation | 6.8% (SD 900 ms) | 3.9% (SD 180 ms) | 4.1% (SD 142 ms) | 3.1% (SD 807 ms) | 5.2% (SD 1023 ms) | **2.6%** (SD 450 ms) | 4.3% (SD 640 ms) |
 | app/animations | 140.81 s | 60.88 s | **28.49 s** | 744.62 s | 59.84 s | 62.80 s | 173.57 s |
 | app/appearance | 57.65 s | 10.15 s | **8.93 s** | 204.74 s | 46.80 s | 32.94 s | — |
 | app/cart | 53.37 s | 17.98 s | **13.06 s** | — | 49.79 s | 38.28 s | — |
@@ -303,11 +302,11 @@ presto here is its native Windows build, as every other tool here runs natively;
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 60 | 1 | 0 | 61 |
-| [argent](https://github.com/software-mansion/argent) | 2 | 26 | 17 | 45 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 2 | 2 | 1 | 5 |
-| [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 1 | 22 | 20 | 43 |
+| [argent](https://github.com/software-mansion/argent) | 2 | 25 | 17 | 44 |
+| [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 1 | 22 | 19 | 42 |
 | [e2e](https://github.com/tester-army/e2e) | 1 | 5 | 9 | 15 |
 | [appium](https://github.com/appium/appium) | 1 | 2 | 9 | 12 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 2 | 1 | 4 |
 
 ![Android (Windows runner): every scenario](docs/bench/android-windows-runner-scenarios.svg)
 
@@ -330,7 +329,6 @@ presto here is its native Windows build, as every other tool here runs natively;
 | Host CPU time, whole suite | 11.02 s | **0.09 s** | 146.38 s | 25.06 s | 60.11 s | 1.97 s |
 | Peak device agent memory | 146.6 MB | 134.2 MB | 177.5 MB | 331.0 MB | — | **112.0 MB** |
 | Runs passed | **100%** | **100%** | **100%** | **100%** | **100%** | **100%** |
-| Run-to-run variation | 6.5% (SD 1912 ms) | 9.7% (SD 1309 ms) | **2.2%** (SD 1221 ms) | 6.8% (SD 3701 ms) | 8.6% (SD 4474 ms) | 3.9% (SD 1113 ms) |
 | app/animations | 306.13 s | **87.34 s** | — | — | 233.65 s | 264.48 s |
 | app/appearance | 74.80 s | **29.51 s** | 351.24 s | 111.29 s | 81.91 s | — |
 | app/cart | — | **24.00 s** | — | — | 81.21 s | — |
@@ -388,12 +386,12 @@ bench (iOS 26.2 simulator); GitHub macos-26 runner (Apple Silicon, 3 vCPU, 7 GB)
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 49 | 9 | 1 | 59 |
+| [presto](https://github.com/marksmayo/presto) | 49 | 9 | 0 | 58 |
 | [speedrun](https://github.com/hubastard/speedrun) | 10 | 30 | 4 | 44 |
-| [appium](https://github.com/appium/appium) | 2 | 0 | 5 | 7 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 1 | 6 | 12 | 19 |
-| [e2e](https://github.com/tester-army/e2e) | 1 | 2 | 15 | 18 |
 | [argent](https://github.com/software-mansion/argent) | 1 | 2 | 13 | 16 |
+| [e2e](https://github.com/tester-army/e2e) | 1 | 1 | 15 | 17 |
+| [appium](https://github.com/appium/appium) | 1 | 0 | 5 | 6 |
 | [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 2 | 2 |
 
 ![iOS (macOS runner): every scenario](docs/bench/ios-macos-runner-scenarios.svg)
@@ -416,7 +414,6 @@ bench (iOS 26.2 simulator); GitHub macos-26 runner (Apple Silicon, 3 vCPU, 7 GB)
 | Peak host memory | 29.8 MB | **20.8 MB** | **20.9 MB** | 220.3 MB | 191.9 MB | 138.2 MB | 87.5 MB |
 | Host CPU time, whole suite | 24.57 s | 6.62 s | **1.65 s** | 153.23 s | 75.88 s | 14.97 s | 2.66 s |
 | Runs passed | **100%** | 83% | **100%** | 83% | **100%** | **100%** | 77% |
-| Run-to-run variation | 15.3% (SD 4111 ms) | 13.6% (SD 2088 ms) | 12.6% (SD 1527 ms) | 13.3% (SD 10616 ms) | **8.5%** (SD 26370 ms) | 11.9% (SD 3501 ms) | 13.5% (SD 2843 ms) |
 | app/animations | — | 74.50 s | **51.30 s** | — | 427.99 s | 84.58 s | — |
 | app/appearance | — | 23.01 s | **17.97 s** | 149.12 s | 409.17 s | 122.82 s | — |
 | app/cart | — | 27.96 s | **27.39 s** | — | 432.90 s | 57.99 s | — |
@@ -487,19 +484,19 @@ whose scrolls never find their element, or whose list rebuilds under its tap). I
 not the pinned one.
 
 <!-- benchmark-web:start -->
-Each of the 126 performance events is a medal event. A performance metric is an event of its own on each platform and host (Chrome (Linux runner), Chrome (Windows runner), Chrome (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+Each of the 123 performance events is a medal event. A performance metric is an event of its own on each platform and host (Chrome (Linux runner), Chrome (Windows runner), Chrome (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
 **Performance**
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 123 | 0 | 0 | 123 |
-| [playwright](https://github.com/microsoft/playwright) | 8 | 23 | 45 | 76 |
+| [playwright](https://github.com/microsoft/playwright) | 8 | 23 | 44 | 75 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 7 | 34 | 42 | 83 |
-| [e2e](https://github.com/tester-army/e2e) | 7 | 3 | 2 | 12 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 6 | 78 | 23 | 107 |
-| [cypress](https://github.com/cypress-io/cypress) | 2 | 4 | 7 | 13 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 2 | 1 | 0 | 3 |
+| [e2e](https://github.com/tester-army/e2e) | 6 | 2 | 2 | 10 |
+| [cypress](https://github.com/cypress-io/cypress) | 2 | 3 | 5 | 10 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 
 ### Chrome (Linux runner)
 
@@ -510,12 +507,12 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub Linux runner.
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
-| [playwright](https://github.com/microsoft/playwright) | 3 | 3 | 22 | 28 |
+| [playwright](https://github.com/microsoft/playwright) | 3 | 3 | 21 | 27 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 35 | 1 | 38 |
-| [cypress](https://github.com/cypress-io/cypress) | 2 | 2 | 1 | 5 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 1 | 23 | 26 |
+| [cypress](https://github.com/cypress-io/cypress) | 2 | 1 | 1 | 4 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 0 | 1 | 3 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 0 | 0 | 1 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 
 ![Chrome (Linux runner): every scenario](docs/bench/chrome-linux-runner-scenarios.svg)
 
@@ -528,7 +525,6 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub Linux runner.
 | Peak host memory | **227.3 MB** | 298.9 MB | **227.9 MB** | 240.3 MB | 233.8 MB | 468.7 MB | 258.9 MB |
 | Host CPU time, whole suite | **21.12 s** | 567.81 s | 36.66 s | 30.55 s | 45.91 s | 373.07 s | 129.64 s |
 | Runs passed | **100%** | 59% | **100%** | **100%** | **100%** | **98%** | **100%** |
-| Run-to-run variation | 3.8% (SD 15 ms) | **1.1%** (SD 142 ms) | 3.1% (SD 32 ms) | 3.7% (SD 32 ms) | 3.8% (SD 38 ms) | 2.0% (SD 92 ms) | 18.0% (SD 542 ms) |
 | aria_hidden_flow | **0.32 s** | 9.26 s | 0.75 s | 0.63 s | 0.73 s | 3.70 s | 2.01 s |
 | async_states | **2.32 s** | — | 3.15 s | 2.69 s | 2.91 s | 6.52 s | 4.33 s |
 | cart_totals | **0.36 s** | 10.82 s | 0.88 s | 0.79 s | 0.88 s | 4.24 s | 3.72 s |
@@ -577,12 +573,12 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub Windows runner.
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
-| [e2e](https://github.com/tester-army/e2e) | 3 | 1 | 1 | 5 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 20 | 11 | 33 |
 | [playwright](https://github.com/microsoft/playwright) | 2 | 17 | 16 | 35 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 14 | 8 | 24 |
-| [cypress](https://github.com/cypress-io/cypress) | 0 | 2 | 2 | 4 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 1 | 0 | 1 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 1 | 1 | 4 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 2 | 1 | 3 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 
 ![Chrome (Windows runner): every scenario](docs/bench/chrome-windows-runner-scenarios.svg)
 
@@ -595,7 +591,6 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub Windows runner.
 | Peak host memory | **6.5 MB** | 265.7 MB | 97.3 MB | 58.8 MB | 51.3 MB | 36.5 MB | 38.3 MB |
 | Host CPU time, whole suite | **54.19 s** | 872.00 s | 115.95 s | 88.41 s | 99.45 s | 743.97 s | 233.31 s |
 | Runs passed | **100%** | 59% | **100%** | **100%** | **100%** | 97% | **100%** |
-| Run-to-run variation | 18.8% (SD 217 ms) | 3.1% (SD 619 ms) | 20.8% (SD 640 ms) | 12.1% (SD 265 ms) | 12.5% (SD 430 ms) | 5.0% (SD 515 ms) | **3.1%** (SD 109 ms) |
 | aria_hidden_flow | **0.79 s** | 15.46 s | 2.05 s | 2.05 s | 1.96 s | 10.11 s | 3.72 s |
 | async_states | **2.75 s** | — | 4.04 s | 3.66 s | 4.25 s | 12.01 s | 5.61 s |
 | cart_totals | **0.58 s** | 13.61 s | 1.61 s | 1.73 s | 1.70 s | 6.85 s | 2.38 s |
@@ -647,9 +642,9 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub macOS runner.
 | [selenium](https://github.com/SeleniumHQ/selenium) | 3 | 19 | 11 | 33 |
 | [playwright](https://github.com/microsoft/playwright) | 3 | 3 | 7 | 13 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 23 | 11 | 36 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 2 | 0 | 4 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 0 | 0 | 1 |
-| [cypress](https://github.com/cypress-io/cypress) | 0 | 0 | 4 | 4 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 1 | 0 | 3 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 0 | 3 | 3 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 
 ![Chrome (macOS runner): every scenario](docs/bench/chrome-macos-runner-scenarios.svg)
 
@@ -662,7 +657,6 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub macOS runner.
 | Peak host memory | **180.2 MB** | 259.8 MB | **181.5 MB** | 188.8 MB | **182.4 MB** | 452.3 MB | 209.6 MB |
 | Host CPU time, whole suite | **53.51 s** | 618.80 s | 105.51 s | 101.27 s | 55.63 s | 302.04 s | 180.47 s |
 | Runs passed | **100%** | 59% | **100%** | **100%** | **100%** | 97% | **100%** |
-| Run-to-run variation | 18.5% (SD 224 ms) | **10.1%** (SD 3340 ms) | 21.3% (SD 583 ms) | 23.2% (SD 487 ms) | 18.7% (SD 374 ms) | 16.4% (SD 1446 ms) | 15.3% (SD 681 ms) |
 | aria_hidden_flow | **1.24 s** | 22.78 s | 2.45 s | 1.65 s | 1.70 s | 9.16 s | 4.81 s |
 | async_states | **3.18 s** | — | 5.84 s | 3.96 s | 4.27 s | 14.16 s | 6.62 s |
 | cart_totals | **1.17 s** | 22.81 s | 2.95 s | 1.87 s | 1.70 s | 8.69 s | 4.41 s |
@@ -749,20 +743,20 @@ connection), so `virtualized_table`'s 140 s take it two thirds down the table, a
 before a click (the button stable, in view) outlast `stale_dom`'s button, rebuilt every second.
 
 <!-- benchmark-web-phone:start -->
-Each of the 168 performance events is a medal event. A performance metric is an event of its own on each platform and host (Chrome as a Pixel 7 (Linux runner), Chrome as a Pixel 7 (Windows runner), Chrome as a Pixel 7 (macOS runner), Chrome on a Pixel 7 emulator (Linux runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+Each of the 164 performance events is a medal event. A performance metric is an event of its own on each platform and host (Chrome as a Pixel 7 (Linux runner), Chrome as a Pixel 7 (Windows runner), Chrome as a Pixel 7 (macOS runner), Chrome on a Pixel 7 emulator (Linux runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
 **Performance**
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 165 | 0 | 1 | 166 |
-| [playwright](https://github.com/microsoft/playwright) | 9 | 74 | 51 | 134 |
-| [e2e](https://github.com/tester-army/e2e) | 6 | 4 | 3 | 13 |
+| [presto](https://github.com/marksmayo/presto) | 164 | 0 | 0 | 164 |
+| [playwright](https://github.com/microsoft/playwright) | 9 | 73 | 50 | 132 |
+| [e2e](https://github.com/tester-army/e2e) | 6 | 2 | 3 | 11 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 4 | 82 | 26 | 112 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 3 | 0 | 0 | 3 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 16 | 64 | 80 |
-| [cypress](https://github.com/cypress-io/cypress) | 0 | 5 | 4 | 9 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 15 | 64 | 79 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 4 | 3 | 7 |
 | [appium](https://github.com/appium/appium) | 0 | 0 | 5 | 5 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 
 ### Chrome as a Pixel 7 (Linux runner)
 
@@ -773,12 +767,12 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub Linux ru
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
-| [playwright](https://github.com/microsoft/playwright) | 3 | 3 | 26 | 32 |
+| [playwright](https://github.com/microsoft/playwright) | 3 | 3 | 25 | 31 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 35 | 1 | 38 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 1 | 0 | 3 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 0 | 0 | 1 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 2 | 12 | 14 |
-| [cypress](https://github.com/cypress-io/cypress) | 0 | 2 | 1 | 3 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 1 | 1 | 2 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 
 ![Chrome as a Pixel 7 (Linux runner): every scenario](docs/bench/chrome-as-a-pixel-7-linux-runner-scenarios.svg)
 
@@ -791,7 +785,6 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub Linux ru
 | Peak host memory | **223.8 MB** | 304.4 MB | **227.2 MB** | 240.8 MB | 234.8 MB | 468.8 MB | 258.9 MB |
 | Host CPU time, whole suite | **24.57 s** | 607.16 s | 38.49 s | 32.75 s | 48.55 s | 405.33 s | 140.82 s |
 | Runs passed | **100%** | 56% | **100%** | **100%** | 96% | 97% | **100%** |
-| Run-to-run variation | 3.4% (SD 14 ms) | **1.0%** (SD 125 ms) | 2.5% (SD 24 ms) | 4.2% (SD 39 ms) | 2.7% (SD 32 ms) | 1.5% (SD 71 ms) | 21.0% (SD 594 ms) |
 | aria_hidden_flow | **0.30 s** | 9.20 s | 0.71 s | 0.63 s | 0.82 s | 3.68 s | 2.08 s |
 | async_states | **2.40 s** | — | 3.36 s | 2.88 s | 3.24 s | 7.70 s | 4.85 s |
 | cart_totals | **0.44 s** | 12.39 s | 1.26 s | 1.04 s | 1.23 s | 5.64 s | 2.85 s |
@@ -839,13 +832,13 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub Windows 
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 1 | 42 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [playwright](https://github.com/microsoft/playwright) | 2 | 26 | 10 | 38 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 18 | 13 | 33 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 2 | 1 | 5 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 0 | 0 | 1 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 1 | 1 | 4 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 6 | 7 | 13 |
 | [cypress](https://github.com/cypress-io/cypress) | 0 | 2 | 1 | 3 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 
 ![Chrome as a Pixel 7 (Windows runner): every scenario](docs/bench/chrome-as-a-pixel-7-windows-runner-scenarios.svg)
 
@@ -858,7 +851,6 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub Windows 
 | Peak host memory | **6.5 MB** | 268.8 MB | 97.3 MB | 58.7 MB | 51.5 MB | 36.5 MB | 38.2 MB |
 | Host CPU time, whole suite | **52.64 s** | 859.08 s | 115.45 s | 90.91 s | 103.92 s | 810.25 s | 241.36 s |
 | Runs passed | **100%** | 59% | **100%** | **100%** | 97% | 97% | **100%** |
-| Run-to-run variation | 6.2% (SD 46 ms) | **2.5%** (SD 533 ms) | 11.6% (SD 333 ms) | 10.8% (SD 363 ms) | 13.2% (SD 491 ms) | 7.8% (SD 870 ms) | 5.3% (SD 207 ms) |
 | aria_hidden_flow | **0.82 s** | 16.04 s | 2.11 s | 2.37 s | 2.44 s | 10.54 s | 3.63 s |
 | async_states | **2.65 s** | — | 3.73 s | 3.62 s | 4.34 s | 10.33 s | 4.87 s |
 | cart_totals | **0.72 s** | 16.62 s | 2.03 s | 2.05 s | 2.09 s | 9.87 s | 3.70 s |
@@ -908,11 +900,11 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub macOS ru
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [playwright](https://github.com/microsoft/playwright) | 2 | 8 | 15 | 25 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 1 | 2 | 5 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 0 | 0 | 1 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 0 | 2 | 4 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 29 | 4 | 33 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 4 | 18 | 22 |
-| [cypress](https://github.com/cypress-io/cypress) | 0 | 1 | 2 | 3 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 1 | 1 | 2 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 
 ![Chrome as a Pixel 7 (macOS runner): every scenario](docs/bench/chrome-as-a-pixel-7-macos-runner-scenarios.svg)
 
@@ -925,7 +917,6 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub macOS ru
 | Peak host memory | **177.0 MB** | 262.9 MB | 181.8 MB | 189.5 MB | 183.8 MB | 452.1 MB | 209.8 MB |
 | Host CPU time, whole suite | **66.54 s** | 701.43 s | 119.40 s | 120.52 s | 164.77 s | 362.87 s | 206.04 s |
 | Runs passed | **100%** | 56% | **100%** | 96% | 97% | 97% | **100%** |
-| Run-to-run variation | 21.8% (SD 321 ms) | **8.0%** (SD 2529 ms) | 16.5% (SD 536 ms) | 20.4% (SD 515 ms) | 16.0% (SD 443 ms) | 14.0% (SD 1431 ms) | 12.6% (SD 646 ms) |
 | aria_hidden_flow | **1.27 s** | 22.29 s | 2.56 s | 2.68 s | 2.65 s | 11.28 s | 5.01 s |
 | async_states | **3.62 s** | — | 5.39 s | 4.60 s | 5.30 s | 15.44 s | 7.82 s |
 | cart_totals | **1.23 s** | 23.56 s | 3.05 s | 2.71 s | 2.92 s | 11.37 s | 4.62 s |
@@ -975,9 +966,9 @@ Not measured: maestro, which reads the page through Android's accessibility tree
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 42 | 0 | 0 | 42 |
-| [playwright](https://github.com/microsoft/playwright) | 2 | 37 | 0 | 39 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 4 | 27 | 31 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
+| [playwright](https://github.com/microsoft/playwright) | 2 | 36 | 0 | 38 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 3 | 27 | 30 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 0 | 8 | 8 |
 | [appium](https://github.com/appium/appium) | 0 | 0 | 5 | 5 |
 
@@ -992,7 +983,6 @@ Not measured: maestro, which reads the page through Android's accessibility tree
 | Peak host memory | **4.5 MB** | 140.2 MB | 84.1 MB | 71.0 MB | 211.8 MB |
 | Host CPU time, whole suite | **1.12 s** | 35.23 s | 22.02 s | 21.37 s | 124.19 s |
 | Runs passed | **100%** | **100%** | 93% | 68% | 71% |
-| Run-to-run variation | **4.3%** (SD 261 ms) | 4.5% (SD 381 ms) | 6.7% (SD 1285 ms) | 4.5% (SD 528 ms) | 4.7% (SD 763 ms) |
 | aria_hidden_flow | **6.12 s** | 8.09 s | 16.36 s | 11.31 s | — |
 | async_states | **8.95 s** | 10.81 s | 23.82 s | 13.62 s | 19.12 s |
 | cart_totals | **5.35 s** | 7.43 s | 16.21 s | 9.71 s | 14.10 s |
@@ -1034,17 +1024,17 @@ Not measured: maestro, which reads the page through Android's accessibility tree
 <!-- benchmark-web-phone:end -->
 
 <!-- benchmark-firefox:start -->
-Each of the 126 performance events is a medal event. A performance metric is an event of its own on each platform and host (Firefox (Linux runner), Firefox (Windows runner), Firefox (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+Each of the 123 performance events is a medal event. A performance metric is an event of its own on each platform and host (Firefox (Linux runner), Firefox (Windows runner), Firefox (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
 **Performance**
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 123 | 1 | 1 | 125 |
-| [e2e](https://github.com/tester-army/e2e) | 7 | 9 | 19 | 35 |
-| [cypress](https://github.com/cypress-io/cypress) | 2 | 8 | 9 | 19 |
-| [playwright](https://github.com/microsoft/playwright) | 1 | 102 | 10 | 113 |
-| [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 7 | 69 | 76 |
+| [presto](https://github.com/marksmayo/presto) | 123 | 0 | 0 | 123 |
+| [e2e](https://github.com/tester-army/e2e) | 6 | 8 | 18 | 32 |
+| [playwright](https://github.com/microsoft/playwright) | 1 | 101 | 10 | 112 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 7 | 9 | 16 |
+| [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 6 | 69 | 75 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 5 | 51 | 56 |
 
 ### Firefox (Linux runner)
@@ -1057,12 +1047,12 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 41 | 1 | 0 | 42 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 3 | 8 |
-| [cypress](https://github.com/cypress-io/cypress) | 1 | 2 | 3 | 6 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 2 | 7 |
 | [playwright](https://github.com/microsoft/playwright) | 0 | 33 | 4 | 37 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 5 | 25 | 30 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 3 | 14 | 17 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 2 | 3 | 5 |
 
 ![Firefox (Linux runner): every scenario](docs/bench/firefox-linux-runner-scenarios.svg)
 
@@ -1075,7 +1065,6 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Peak host memory | **347.9 MB** | 372.1 MB | 521.4 MB | 527.6 MB | 516.0 MB | 376.1 MB |
 | Host CPU time, whole suite | **58.42 s** | 96.34 s | 235.39 s | 320.94 s | 337.60 s | 150.12 s |
 | Runs passed | **100%** | 97% | 97% | 98% | 97% | **100%** |
-| Run-to-run variation | 2.3% (SD 27 ms) | 4.7% (SD 133 ms) | 7.0% (SD 198 ms) | 4.9% (SD 144 ms) | **1.9%** (SD 115 ms) | 2.6% (SD 103 ms) |
 | aria_hidden_flow | **0.93 s** | 2.24 s | 2.39 s | 2.38 s | 5.62 s | 3.58 s |
 | async_states | **2.98 s** | 4.23 s | 4.45 s | 4.65 s | 8.01 s | 5.67 s |
 | cart_totals | **0.78 s** | 1.79 s | 2.13 s | 2.21 s | 4.49 s | 2.84 s |
@@ -1125,10 +1114,10 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 1 | 42 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 14 | 19 |
-| [cypress](https://github.com/cypress-io/cypress) | 1 | 3 | 3 | 7 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 2 | 14 | 18 |
 | [playwright](https://github.com/microsoft/playwright) | 0 | 35 | 2 | 37 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 3 | 3 | 6 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 0 | 23 | 23 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 0 | 21 | 21 |
 
@@ -1143,7 +1132,6 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Peak host memory | **7.1 MB** | 96.9 MB | 68.4 MB | 52.2 MB | 36.6 MB | 36.7 MB |
 | Host CPU time, whole suite | **98.69 s** | 177.27 s | 355.73 s | 191.42 s | 563.59 s | 272.41 s |
 | Runs passed | **100%** | 97% | 98% | 97% | 96% | **100%** |
-| Run-to-run variation | 10.6% (SD 180 ms) | 17.8% (SD 1159 ms) | 17.9% (SD 1208 ms) | 13.0% (SD 853 ms) | **6.4%** (SD 872 ms) | 8.9% (SD 575 ms) |
 | aria_hidden_flow | **1.33 s** | 4.15 s | 6.26 s | 6.02 s | 25.21 s | 5.91 s |
 | async_states | **3.20 s** | 5.93 s | 7.45 s | 7.64 s | 14.96 s | 6.99 s |
 | cart_totals | **1.23 s** | 4.72 s | 6.12 s | 6.37 s | 13.33 s | 5.84 s |
@@ -1194,11 +1182,11 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
-| [e2e](https://github.com/tester-army/e2e) | 3 | 3 | 2 | 8 |
-| [playwright](https://github.com/microsoft/playwright) | 1 | 34 | 4 | 39 |
-| [cypress](https://github.com/cypress-io/cypress) | 0 | 3 | 3 | 6 |
-| [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 2 | 21 | 23 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 2 | 7 |
+| [playwright](https://github.com/microsoft/playwright) | 1 | 33 | 4 | 38 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 2 | 16 | 18 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 2 | 3 | 5 |
+| [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 1 | 21 | 22 |
 
 ![Firefox (macOS runner): every scenario](docs/bench/firefox-macos-runner-scenarios.svg)
 
@@ -1211,7 +1199,6 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Peak host memory | **450.9 MB** | 465.4 MB | 672.3 MB | 648.5 MB | 511.3 MB | 468.5 MB |
 | Host CPU time, whole suite | **99.59 s** | 198.24 s | 428.64 s | 407.89 s | 470.88 s | 286.36 s |
 | Runs passed | **100%** | 98% | 97% | 97% | 96% | **100%** |
-| Run-to-run variation | 14.1% (SD 458 ms) | 12.8% (SD 595 ms) | 12.5% (SD 704 ms) | 13.2% (SD 743 ms) | 12.7% (SD 1713 ms) | **10.6%** (SD 781 ms) |
 | aria_hidden_flow | **2.92 s** | 4.77 s | 5.97 s | 4.28 s | 10.16 s | 6.44 s |
 | async_states | **5.32 s** | 6.23 s | 7.44 s | 8.02 s | 16.75 s | 8.87 s |
 | cart_totals | **1.57 s** | 2.49 s | 3.44 s | 3.22 s | 7.42 s | 4.08 s |
@@ -1253,18 +1240,18 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 <!-- benchmark-firefox:end -->
 
 <!-- benchmark-firefox-phone:start -->
-Each of the 126 performance events is a medal event. A performance metric is an event of its own on each platform and host (Firefox as a Pixel 7 (Linux runner), Firefox as a Pixel 7 (Windows runner), Firefox as a Pixel 7 (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+Each of the 123 performance events is a medal event. A performance metric is an event of its own on each platform and host (Firefox as a Pixel 7 (Linux runner), Firefox as a Pixel 7 (Windows runner), Firefox as a Pixel 7 (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
 **Performance**
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 123 | 0 | 1 | 124 |
-| [e2e](https://github.com/tester-army/e2e) | 7 | 11 | 13 | 31 |
-| [cypress](https://github.com/cypress-io/cypress) | 7 | 5 | 7 | 19 |
+| [presto](https://github.com/marksmayo/presto) | 123 | 0 | 0 | 123 |
+| [e2e](https://github.com/tester-army/e2e) | 6 | 9 | 13 | 28 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 4 | 8 | 60 | 72 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 4 | 6 | 65 | 75 |
-| [playwright](https://github.com/microsoft/playwright) | 0 | 99 | 3 | 102 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 4 | 6 | 63 | 73 |
+| [cypress](https://github.com/cypress-io/cypress) | 4 | 5 | 7 | 16 |
+| [playwright](https://github.com/microsoft/playwright) | 0 | 99 | 2 | 101 |
 
 ### Firefox as a Pixel 7 (Linux runner)
 
@@ -1277,11 +1264,11 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 4 | 2 | 8 |
-| [cypress](https://github.com/cypress-io/cypress) | 1 | 2 | 3 | 6 |
-| [playwright](https://github.com/microsoft/playwright) | 0 | 33 | 2 | 35 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 2 | 7 |
+| [playwright](https://github.com/microsoft/playwright) | 0 | 33 | 1 | 34 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 3 | 21 | 24 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 2 | 29 | 31 |
+| [cypress](https://github.com/cypress-io/cypress) | 0 | 2 | 3 | 5 |
 
 ![Firefox as a Pixel 7 (Linux runner): every scenario](docs/bench/firefox-as-a-pixel-7-linux-runner-scenarios.svg)
 
@@ -1294,7 +1281,6 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Peak host memory | **346.1 MB** | 367.9 MB | 528.9 MB | 507.6 MB | 516.2 MB | 370.7 MB |
 | Host CPU time, whole suite | **67.86 s** | 114.22 s | 264.05 s | 344.68 s | 400.35 s | 180.48 s |
 | Runs passed | **100%** | 91% | 97% | 97% | 97% | **100%** |
-| Run-to-run variation | 2.3% (SD 28 ms) | 1.6% (SD 45 ms) | 4.1% (SD 129 ms) | 3.3% (SD 103 ms) | **1.3%** (SD 90 ms) | 1.4% (SD 61 ms) |
 | aria_hidden_flow | **1.19 s** | 2.82 s | 3.33 s | 3.35 s | 7.03 s | 4.35 s |
 | async_states | **2.86 s** | 3.76 s | 4.13 s | 4.20 s | 7.25 s | 5.05 s |
 | cart_totals | **1.08 s** | 2.70 s | 3.20 s | 3.20 s | 6.65 s | 4.16 s |
@@ -1345,10 +1331,10 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
 | [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
-| [cypress](https://github.com/cypress-io/cypress) | 3 | 3 | 1 | 7 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 4 | 10 | 16 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 10 | 15 |
+| [cypress](https://github.com/cypress-io/cypress) | 2 | 3 | 1 | 6 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 2 | 20 | 24 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 0 | 17 | 19 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 0 | 16 | 18 |
 | [playwright](https://github.com/microsoft/playwright) | 0 | 33 | 0 | 33 |
 
 ![Firefox as a Pixel 7 (Windows runner): every scenario](docs/bench/firefox-as-a-pixel-7-windows-runner-scenarios.svg)
@@ -1362,7 +1348,6 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Peak host memory | **7.1 MB** | 95.4 MB | 67.4 MB | 51.2 MB | 36.4 MB | 36.5 MB |
 | Host CPU time, whole suite | **123.16 s** | 206.38 s | 397.94 s | 241.09 s | 677.95 s | 325.30 s |
 | Runs passed | **100%** | 91% | **97%** | **98%** | **97%** | **99%** |
-| Run-to-run variation | 11.4% (SD 263 ms) | 14.2% (SD 911 ms) | 13.6% (SD 1042 ms) | 9.4% (SD 638 ms) | **5.1%** (SD 660 ms) | 8.2% (SD 661 ms) |
 | aria_hidden_flow | **1.65 s** | 6.38 s | 8.31 s | 7.87 s | 13.10 s | 7.36 s |
 | async_states | **3.55 s** | 5.48 s | 7.59 s | 7.44 s | 14.47 s | 7.41 s |
 | cart_totals | **1.66 s** | 4.05 s | 5.10 s | 5.25 s | 12.45 s | 6.02 s |
@@ -1412,11 +1397,11 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 1 | 42 |
-| [e2e](https://github.com/tester-army/e2e) | 3 | 3 | 1 | 7 |
-| [cypress](https://github.com/cypress-io/cypress) | 3 | 0 | 3 | 6 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 4 | 19 | 25 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 4 | 18 | 24 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 3 | 19 | 24 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 1 | 6 |
+| [cypress](https://github.com/cypress-io/cypress) | 2 | 0 | 3 | 5 |
 | [playwright](https://github.com/microsoft/playwright) | 0 | 33 | 1 | 34 |
 
 ![Firefox as a Pixel 7 (macOS runner): every scenario](docs/bench/firefox-as-a-pixel-7-macos-runner-scenarios.svg)
@@ -1430,7 +1415,6 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 | Peak host memory | **450.8 MB** | 461.7 MB | 675.2 MB | 613.7 MB | 511.9 MB | 465.3 MB |
 | Host CPU time, whole suite | **93.34 s** | 194.22 s | 426.34 s | 247.76 s | 454.38 s | 282.10 s |
 | Runs passed | **100%** | 92% | **97%** | **99%** | **97%** | **100%** |
-| Run-to-run variation | 12.3% (SD 357 ms) | 12.9% (SD 553 ms) | 14.3% (SD 760 ms) | 12.2% (SD 635 ms) | **11.4%** (SD 1415 ms) | **11.3%** (SD 783 ms) |
 | aria_hidden_flow | **3.98 s** | 5.05 s | 6.38 s | 6.36 s | 17.79 s | 8.27 s |
 | async_states | **5.12 s** | 6.34 s | 7.72 s | 8.14 s | 19.39 s | 9.15 s |
 | cart_totals | **2.88 s** | 4.46 s | 5.33 s | 5.87 s | 12.26 s | 6.75 s |
@@ -1476,27 +1460,27 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 Safari runs on the macOS runner only, on the desktop, and only two tools can drive it: presto and Selenium, both through safaridriver, which allows one session at a time. Playwright's WebKit build is not Safari, and Puppeteer, Cypress and e2e have no Safari mode.
 
 <!-- benchmark-safari:start -->
-Each of the 42 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+Each of the 41 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
 **Performance**
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 38 | 4 | 0 | 42 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 21 | 17 | 0 | 38 |
+| [presto](https://github.com/marksmayo/presto) | 38 | 3 | 0 | 41 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 20 | 17 | 0 | 37 |
 
 ### Safari (macOS runner)
 
 ![Safari (macOS runner)](docs/bench/safari-macos-runner.svg)
 
-Safari 27.2 on macOS 26.7.3, 1280 x 800; GitHub macOS runner.
+Safari 27.2 on macOS 26.7.3, headless, 1280 x 800; GitHub macOS runner.
 
 Not measured: playwright, puppeteer, cypress, e2e and maestro: none drives Safari (Playwright's WebKit build is not Safari; Puppeteer, Cypress and e2e have no Safari mode; Maestro's web mode is Chrome only).
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 38 | 4 | 0 | 42 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 21 | 17 | 0 | 38 |
+| [presto](https://github.com/marksmayo/presto) | 38 | 3 | 0 | 41 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 20 | 17 | 0 | 37 |
 
 ![Safari (macOS runner): every scenario](docs/bench/safari-macos-runner-scenarios.svg)
 
@@ -1509,7 +1493,6 @@ Not measured: playwright, puppeteer, cypress, e2e and maestro: none drives Safar
 | Peak host memory | **54.3 MB** | 66.4 MB |
 | Host CPU time, whole suite | **6.69 s** | 37.91 s |
 | Runs passed | **99%** | 90% |
-| Run-to-run variation | 6.4% (SD 583 ms) | **4.8%** (SD 490 ms) |
 | aria_hidden_flow | **10.20 s** | **10.17 s** |
 | async_states | **10.57 s** | **10.57 s** |
 | cart_totals | **10.02 s** | **10.04 s** |

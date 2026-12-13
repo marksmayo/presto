@@ -23,13 +23,6 @@ pub fn stddev(xs: &[f64]) -> Option<f64> {
     Some((xs.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (xs.len() - 1) as f64).sqrt())
 }
 
-/// Coefficient of variation: how much runs differ, relative to their mean.
-pub fn cv(xs: &[f64]) -> Option<f64> {
-    let m = mean(xs)?;
-    let s = stddev(xs)?;
-    (m != 0.0).then(|| s / m)
-}
-
 pub fn min(xs: &[f64]) -> Option<f64> {
     xs.iter().copied().reduce(f64::min)
 }
