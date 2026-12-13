@@ -83,13 +83,25 @@ fn the_suite_total_sums_scenario_medians() {
 }
 
 #[test]
-fn reliability_counts_passing_runs_and_consistency_uses_variation() {
+fn reliability_counts_passing_runs() {
     let mut runs = all_scenarios("a", 1000.0);
     runs[0].passed = false;
     let ms = compute(&runs, &statics(), &["a".into()]);
     let total = (DEVICE_SCENARIOS.len() * 3) as f64;
     assert!((metric(&ms, "pass-rate").values["a"].unwrap() - (total - 1.0) / total * 100.0).abs() < 1e-9);
-    assert!(metric(&ms, "consistency").values["a"].unwrap() < 1.0);
+}
+
+#[test]
+fn no_field_scores_run_to_run_variation() {
+    // The coefficient of variation rewards slow tools (a long mean makes any spread a small
+    // share), so no field has a medal event for it, in the device fields or the web ones.
+    let device = compute(&all_scenarios("a", 1000.0), &statics(), &["a".into()]);
+    let web: Vec<RunRecord> = (0..3).map(|i| rec("a", "web/login_form", 1000.0 + i as f64, true)).collect();
+    let web = compute(&web, &statics(), &["a".to_string()]);
+    for ms in [device, web] {
+        let keys: Vec<&str> = ms.iter().map(|m| m.key.as_str()).collect();
+        assert!(!keys.contains(&"consistency"), "{keys:?}");
+    }
 }
 
 #[test]
@@ -194,7 +206,7 @@ fn without_bench_app_runs_there_are_no_bench_app_metrics() {
 #[test]
 fn the_web_flows_are_a_suite_with_a_time_each_and_the_whole_suites_resources() {
     // A web field has only web/<flow> runs: a time per flow, the suite's total and share passed,
-    // and memory, CPU, runs passed and variation over those runs (no device scenarios there).
+    // and memory, CPU and runs passed over those runs (no device scenarios there).
     let mut runs = Vec::new();
     for (t, wall) in [("a", 1000.0), ("b", 3000.0)] {
         for f in ["login_form", "div_soup"] {
@@ -211,58 +223,6 @@ fn the_web_flows_are_a_suite_with_a_time_each_and_the_whole_suites_resources() {
     assert!(metric(&ms, "host-memory").values["a"].is_some(), "memory from the web runs");
     assert_eq!(metric(&ms, "pass-rate").values["b"], Some(100.0));
     assert!(metric(&ms, "host-cpu").values["a"].is_some());
-    assert!(metric(&ms, "consistency").values["a"].is_some());
-}
-
-/// Three passing runs of a web flow at these wall times.
-fn three(tool: &str, flow: &str, walls: [f64; 3]) -> Vec<RunRecord> {
-    walls.iter().map(|w| rec(tool, &format!("web/{flow}"), *w, true)).collect()
-}
-
-#[test]
-fn variation_is_averaged_over_the_scenarios_every_tool_passes_three_times() {
-    // a passes both flows three times; b passes only the steady one. a's unsteady flow would
-    // count against a alone, so both are scored on the steady flow only.
-    let mut runs = three("a", "steady", [1000.0, 1000.0, 1000.0]);
-    runs.extend(three("a", "unsteady", [1000.0, 2000.0, 3000.0]));
-    runs.extend(three("b", "steady", [900.0, 1000.0, 1100.0]));
-    runs.extend([rec("b", "web/unsteady", 1000.0, true), rec("b", "web/unsteady", 1000.0, false), rec("b", "web/unsteady", 1000.0, false)]);
-    let ms = compute(&runs, &statics(), &["a".into(), "b".into()]);
-    let variation = metric(&ms, "consistency");
-    assert_eq!(variation.values["a"], Some(0.0), "a's unsteady flow is left out");
-    // Sample standard deviation 100 ms over a mean of 1000 ms.
-    let b = variation.values["b"].unwrap();
-    assert!((b - 10.0).abs() < 1e-9, "b's steady flow only: {b}");
-}
-
-#[test]
-fn variation_in_ms_is_each_tools_mean_sd_over_the_same_scenarios_as_its_cv() {
-    // As above: both tools are scored on the steady flow only.
-    let mut runs = three("a", "steady", [1000.0, 1000.0, 1000.0]);
-    runs.extend(three("a", "unsteady", [1000.0, 2000.0, 3000.0]));
-    runs.extend(three("b", "steady", [900.0, 1000.0, 1100.0]));
-    runs.extend(three("b", "slow", [9900.0, 10_000.0, 10_100.0]));
-    runs.extend([rec("b", "web/unsteady", 1000.0, true), rec("b", "web/unsteady", 1000.0, false), rec("b", "web/unsteady", 1000.0, false)]);
-    let sd = presto_bench::metrics::variation_sd_ms(&runs, &statics(), &["a".into(), "b".into()]);
-    assert_eq!(sd["a"], 0.0);
-    assert!((sd["b"] - 100.0).abs() < 1e-9, "b's steady flow only: {sd:?}");
-}
-
-#[test]
-fn without_a_variation_row_there_is_no_variation_in_ms() {
-    let mut runs = three("a", "one", [1000.0, 1100.0, 1200.0]);
-    runs.extend(three("b", "two", [1000.0, 1100.0, 1200.0]));
-    assert!(presto_bench::metrics::variation_sd_ms(&runs, &statics(), &["a".into(), "b".into()]).is_empty());
-}
-
-#[test]
-fn without_a_scenario_every_tool_passes_three_times_there_is_no_variation_row() {
-    let mut runs = three("a", "one", [1000.0, 1100.0, 1200.0]);
-    runs.extend(three("b", "two", [1000.0, 1100.0, 1200.0]));
-    runs.push(rec("b", "web/one", 1000.0, false));
-    runs.push(rec("a", "web/two", 1000.0, false));
-    let ms = compute(&runs, &statics(), &["a".into(), "b".into()]);
-    assert!(ms.iter().all(|m| m.key != "consistency"), "{:?}", ms.iter().map(|m| &m.key).collect::<Vec<_>>());
 }
 
 #[test]
@@ -275,7 +235,7 @@ fn a_field_that_ran_no_device_scenario_has_no_rows_for_them() {
     for gone in ["exec-launch", "exec-taps", "exec-total", "error-detection", "first-command", "agent-memory"] {
         assert!(!keys.contains(&gone), "{gone} in {keys:?}");
     }
-    for kept in ["install-size", "host-memory", "pass-rate", "consistency", "web-login_form"] {
+    for kept in ["install-size", "host-memory", "pass-rate", "web-login_form"] {
         assert!(keys.contains(&kept), "{kept} missing from {keys:?}");
     }
 }

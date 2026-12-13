@@ -1,21 +1,13 @@
 //! Statistics and medal ranking.
 
 use presto_bench::medals::{medal_table, rank, Better, Medal, MetricResult};
-use presto_bench::stats::{cv, median};
+use presto_bench::stats::median;
 
 #[test]
 fn median_of_odd_and_even_samples() {
     assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
     assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]), Some(2.5));
     assert_eq!(median(&[]), None);
-}
-
-#[test]
-fn coefficient_of_variation_is_stddev_over_mean() {
-    assert_eq!(cv(&[5.0, 5.0, 5.0]), Some(0.0));
-    let c = cv(&[9.0, 10.0, 11.0]).unwrap();
-    assert!((c - 0.1).abs() < 1e-9, "{c}");
-    assert_eq!(cv(&[1.0]), None);
 }
 
 fn m(values: &[(&str, Option<f64>)], better: Better) -> MetricResult {
