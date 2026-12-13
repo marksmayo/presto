@@ -811,3 +811,15 @@ fn the_web_tests_install_a_pinned_ffmpeg_on_windows() {
     let version = step.lines().find_map(|l| l.trim().strip_prefix("ffmpeg-version:")).map(|v| v.trim().trim_matches(['\'', '"'])).expect("a version");
     assert!(version.chars().next().is_some_and(|c| c.is_ascii_digit()), "a version, not `{version}`: {step}");
 }
+
+#[test]
+fn the_ios_device_tests_run_a_failed_test_again_before_the_job_fails() {
+    // The device tests assert wall times on a shared runner whose speed varies by 2x: a different
+    // timing test failed in each of three runs in a row. A test that fails is run again, twice;
+    // one that fails all three times fails the job.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let wf = std::fs::read_to_string(root.join(".github/workflows/ios.yml")).unwrap();
+    assert!(wf.contains("Failed device tests, run again"), "no retry of the failed device tests");
+    assert!(wf.contains("--exact"), "a failed test is run alone, by its exact name");
+    assert!(wf.contains("for attempt in 1 2"), "twice");
+}
