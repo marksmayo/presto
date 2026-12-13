@@ -81,7 +81,7 @@ code { font-size:13px; background:var(--surface-2); padding:1px 5px; border-radi
 /// Each tool's source, for its name in the medal tables.
 fn repo(tool: &str) -> Option<&'static str> {
     Some(match tool {
-        "presto" | "presto-windows" => "https://github.com/marksmayo/virtuoso",
+        "presto" | "presto-windows" => "https://github.com/marksmayo/presto",
         "maestro-runner" => "https://github.com/devicelab-dev/maestro-runner",
         "speedrun" => "https://github.com/hubastard/speedrun",
         "maestro" => "https://github.com/mobile-dev-inc/maestro",
