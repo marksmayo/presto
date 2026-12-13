@@ -398,6 +398,8 @@ fn web_bench_runs_a_safari_field_on_the_mac_only() {
     // Its results and reports are named safari-<field>-<system>, and the tools that cannot drive it are said.
     assert!(wf.matches("'safari-'").count() >= 2, "results and reports are safari-prefixed");
     assert!(wf.contains("PRESTO_BENCH_NOT_MEASURED") && wf.contains("playwright, puppeteer, cypress, e2e and maestro"), "the tools left out are said");
+    // Safari opens a window: its Device line says so, where the others say headless.
+    assert!(wf.contains("inputs.browser != 'safari' && ', headless' || ''"), "a Safari run is not called headless (an empty string is falsy in an expression: the other way round)");
     // Only presto and Selenium are set up; Maestro is not downloaded.
     assert!(wf.contains("presto,selenium"), "a Safari run sets up presto and Selenium only");
     assert!(setup.contains("PRESTO_BENCH_WEB_BROWSER:-chrome}\" = safari"), "setup-web.sh knows Safari: no Maestro");
