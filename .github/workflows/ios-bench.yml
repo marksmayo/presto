@@ -80,6 +80,10 @@ jobs:
     outputs:
       hit: ${{ steps.cache.outputs.cache-hit }}
     steps:
+      # The retrying upload below is a local action, read from the checked-out repo.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
       - id: cache
         uses: actions/cache/restore@v6
         with:
