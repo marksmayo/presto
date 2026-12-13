@@ -475,6 +475,32 @@ fn ios_bench_retries_every_artifact_upload_and_download() {
 }
 
 #[test]
+fn every_job_that_uses_a_local_action_checks_the_repo_out_first() {
+    // A local action (`./.github/actions/...`) is read from the checked-out repo: a job that
+    // calls one with no checkout before it fails at its first use ("Can't find 'action.yml'"),
+    // as apps-cache did when the artifact steps became retrying wrappers.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for file in ["ios-bench.yml"] {
+        let wf = std::fs::read_to_string(root.join(".github/workflows").join(file)).unwrap();
+        let mut job = String::new();
+        let mut checked_out = false;
+        for line in wf.lines() {
+            // A job's name: two spaces in, then a name and a colon.
+            if line.starts_with("  ") && !line.starts_with("   ") && line.trim_end().ends_with(':') && !line.trim_start().starts_with('#') {
+                job = line.trim().trim_end_matches(':').to_string();
+                checked_out = false;
+            }
+            if line.contains("actions/checkout@") {
+                checked_out = true;
+            }
+            if line.contains("uses: ./.github/actions/") {
+                assert!(checked_out, "{file}: job {job} uses a local action before it checks the repo out");
+            }
+        }
+    }
+}
+
+#[test]
 fn ios_bench_runs_every_tool_when_none_are_named() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let wf = std::fs::read_to_string(root.join(".github/workflows/ios-bench.yml")).unwrap();
