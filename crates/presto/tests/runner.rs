@@ -2185,7 +2185,10 @@ fn a_lone_symbol_not_drawn_fails_the_step_as_before() {
 fn a_device_that_cannot_render_a_symbol_takes_no_screenshot_for_it() {
     let mut d = code_screen(Some((148, 198)));
     d.glyphs = None;
-    fails(&mut d, "- tapOn: →\n");
+    // A 1 s wait, as the test above: the default is short enough that a slow runner fits only one
+    // look in it (run 49162596396 saw one), and the test is of the two: early, and at the end.
+    let r = run_waiting(&mut d, "- tapOn: →\n", Duration::from_secs(1));
+    assert_eq!(r.status, FlowStatus::Failed);
     assert_eq!(d.log, ["recognize", "recognize"]);
 }
 
