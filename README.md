@@ -1471,6 +1471,87 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 </details>
 <!-- benchmark-firefox-phone:end -->
 
+### Web benchmark in Safari
+
+Safari runs on the macOS runner only, on the desktop, and only two tools can drive it: presto and Selenium, both through safaridriver, which allows one session at a time. Playwright's WebKit build is not Safari, and Puppeteer, Cypress and e2e have no Safari mode.
+
+<!-- benchmark-safari:start -->
+Each of the 42 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+
+**Performance**
+
+| Tool | 🥇 | 🥈 | 🥉 | Total |
+|---|---:|---:|---:|---:|
+| [presto](https://github.com/marksmayo/presto) | 38 | 4 | 0 | 42 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 21 | 17 | 0 | 38 |
+
+### Safari (macOS runner)
+
+![Safari (macOS runner)](docs/bench/safari-macos-runner.svg)
+
+Safari 27.2 on macOS 26.7.3, 1280 x 800; GitHub macOS runner.
+
+Not measured: playwright, puppeteer, cypress, e2e and maestro: none drives Safari (Playwright's WebKit build is not Safari; Puppeteer, Cypress and e2e have no Safari mode; Maestro's web mode is Chrome only).
+
+| Tool | 🥇 | 🥈 | 🥉 | Total |
+|---|---:|---:|---:|---:|
+| [presto](https://github.com/marksmayo/presto) | 38 | 4 | 0 | 42 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 21 | 17 | 0 | 38 |
+
+![Safari (macOS runner): every scenario](docs/bench/safari-macos-runner-scenarios.svg)
+
+<details><summary>Every metric's scores</summary>
+
+| Metric | presto | selenium |
+|---|---:|---:|
+| Install size | **2.5 MB** | 25.7 MB |
+| CLI start (--version) | **2 ms** | 74 ms |
+| Peak host memory | **54.3 MB** | 66.4 MB |
+| Host CPU time, whole suite | **6.69 s** | 37.91 s |
+| Runs passed | **99%** | 90% |
+| Run-to-run variation | 6.4% (SD 583 ms) | **4.8%** (SD 490 ms) |
+| aria_hidden_flow | **10.20 s** | **10.17 s** |
+| async_states | **10.57 s** | **10.57 s** |
+| cart_totals | **10.02 s** | **10.04 s** |
+| checkout_review | **10.50 s** | **10.57 s** |
+| context_menu_trap | 10.93 s | **10.21 s** |
+| control_inventory | **8.75 s** | 12.15 s |
+| date_picker | **10.21 s** | 10.88 s |
+| debounced_search | **10.65 s** | **10.84 s** |
+| deferred_dialog | **10.58 s** | **10.38 s** |
+| div_soup | 10.76 s | **10.25 s** |
+| filter_deep_link | **10.61 s** | **10.67 s** |
+| gift_card_purchase | **10.66 s** | **10.55 s** |
+| iframe_form | **10.33 s** | 10.64 s |
+| infinite_scroll | **3.56 s** | — |
+| kanban_board | **9.77 s** | 11.09 s |
+| login_form | **9.76 s** | 10.19 s |
+| lying_labels | **10.31 s** | 10.53 s |
+| native_dialogs | **10.51 s** | **10.48 s** |
+| new_tab_flow | **10.04 s** | 10.31 s |
+| newsletter_signup | **10.49 s** | **10.55 s** |
+| onboarding_wizard | 10.31 s | **9.55 s** |
+| order_history | **10.75 s** | **10.72 s** |
+| otp_auto_advance | **10.25 s** | 10.69 s |
+| overlay_trap | **9.96 s** | 10.23 s |
+| playbook_cleanup | **10.35 s** | **10.28 s** |
+| price_sorting | **10.26 s** | **10.41 s** |
+| product_reviews | **10.36 s** | 10.68 s |
+| promo_storefront | **10.21 s** | 10.51 s |
+| saved_addresses | **10.35 s** | **10.52 s** |
+| shadow_dom_form | **1.57 s** | — |
+| stale_dom | **10.56 s** | **10.68 s** |
+| sticky_chrome | **10.32 s** | **10.38 s** |
+| virtualized_table | **6.53 s** | — |
+| wishlist | **10.40 s** | **10.49 s** |
+| Whole app suite (sum) | **331.40 s** | — |
+| App flows passed | **99%** | 90% |
+
+</details>
+<!-- benchmark-safari:end -->
+
+
+
 
 
 ## License
