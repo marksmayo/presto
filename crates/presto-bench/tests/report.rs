@@ -68,7 +68,7 @@ fn the_overall_medal_table_links_each_tool_to_its_repository() {
     let table = &h[h.find("id=\"overall\"").expect("overall table")..];
     let table = &table[..table.find("</table>").unwrap()];
     for (tool, repo) in [
-        ("presto", "https://github.com/marksmayo/virtuoso"),
+        ("presto", "https://github.com/marksmayo/presto"),
         ("maestro-runner", "https://github.com/devicelab-dev/maestro-runner"),
         ("speedrun", "https://github.com/hubastard/speedrun"),
     ] {
@@ -212,7 +212,7 @@ fn the_readme_medal_tables_link_each_tool_to_its_repository() {
     let md = presto_bench::report::readme_summary(&results(), &features());
     let overall = &md[md.find("**Overall**").unwrap()..md.find("**Performance**").unwrap()];
     for (tool, repo) in [
-        ("presto", "https://github.com/marksmayo/virtuoso"),
+        ("presto", "https://github.com/marksmayo/presto"),
         ("maestro-runner", "https://github.com/devicelab-dev/maestro-runner"),
         ("speedrun", "https://github.com/hubastard/speedrun"),
     ] {

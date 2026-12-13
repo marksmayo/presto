@@ -1,11 +1,11 @@
 # Presto
 
-[![CI](https://github.com/marksmayo/virtuoso/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/marksmayo/virtuoso/actions/workflows/ci.yml)
+[![CI](https://github.com/marksmayo/presto/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/marksmayo/presto/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-2021-orange.svg?logo=rust)](https://www.rust-lang.org)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Web-lightgrey.svg)](#benchmark)
 [![Maestro compatible](https://img.shields.io/badge/flows-Maestro%20compatible-6f42c1.svg)](https://github.com/mobile-dev-inc/maestro)
-[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/marksmayo/virtuoso?utm_source=badge)
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/marksmayo/presto?utm_source=badge)
 
 A 2.2 MB, Maestro-compatible end-to-end test runner for Android, iOS, and Chrome, written in Rust.
 One binary with its device agents built in—waiting for the app to settle instead of sleeping on the
@@ -146,7 +146,7 @@ build its agent as it would on any Mac.
 
 The host-side hot paths (flow parsing, screen replies, selectors, `${...}` expansion, PNG
 decode/compare) have micro-benchmarks in `crates/presto-benches/benches/core.rs`, tracked on every
-push and pull request by [CodSpeed](https://app.codspeed.io/marksmayo/virtuoso)
+push and pull request by [CodSpeed](https://app.codspeed.io/marksmayo/presto)
 (`.github/workflows/codspeed.yml`):
 
 ```sh
@@ -183,7 +183,7 @@ Each of the 185 performance events and 55 features is a medal event. A performan
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 214 | 11 | 1 | 226 |
+| [presto](https://github.com/marksmayo/presto) | 214 | 11 | 1 | 226 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 38 | 30 | 54 | 122 |
 | [speedrun](https://github.com/hubastard/speedrun) | 36 | 84 | 7 | 127 |
 | [maestro](https://github.com/mobile-dev-inc/maestro) | 27 | 6 | 7 | 40 |
@@ -195,7 +195,7 @@ Each of the 185 performance events and 55 features is a medal event. A performan
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 169 | 11 | 1 | 181 |
+| [presto](https://github.com/marksmayo/presto) | 169 | 11 | 1 | 181 |
 | [speedrun](https://github.com/hubastard/speedrun) | 14 | 83 | 5 | 102 |
 | [argent](https://github.com/software-mansion/argent) | 5 | 29 | 42 | 76 |
 | [e2e](https://github.com/tester-army/e2e) | 5 | 8 | 46 | 59 |
@@ -211,7 +211,7 @@ emulator-5554: sdk_gphone64_x86_64 Android 16 (API 36), x86_64 emulator, softwar
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 60 | 1 | 0 | 61 |
+| [presto](https://github.com/marksmayo/presto) | 60 | 1 | 0 | 61 |
 | [speedrun](https://github.com/hubastard/speedrun) | 4 | 53 | 1 | 58 |
 | [e2e](https://github.com/tester-army/e2e) | 3 | 1 | 22 | 26 |
 | [argent](https://github.com/software-mansion/argent) | 2 | 1 | 12 | 15 |
@@ -302,7 +302,7 @@ presto here is its native Windows build, as every other tool here runs natively;
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 60 | 1 | 0 | 61 |
+| [presto](https://github.com/marksmayo/presto) | 60 | 1 | 0 | 61 |
 | [argent](https://github.com/software-mansion/argent) | 2 | 26 | 17 | 45 |
 | [maestro](https://github.com/mobile-dev-inc/maestro) | 2 | 2 | 1 | 5 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 1 | 22 | 20 | 43 |
@@ -388,7 +388,7 @@ bench (iOS 26.2 simulator); GitHub macos-26 runner (Apple Silicon, 3 vCPU, 7 GB)
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 49 | 9 | 1 | 59 |
+| [presto](https://github.com/marksmayo/presto) | 49 | 9 | 1 | 59 |
 | [speedrun](https://github.com/hubastard/speedrun) | 10 | 30 | 4 | 44 |
 | [appium](https://github.com/appium/appium) | 2 | 0 | 5 | 7 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 1 | 6 | 12 | 19 |
@@ -493,7 +493,7 @@ Each of the 126 performance events is a medal event. A performance metric is an 
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 123 | 0 | 0 | 123 |
+| [presto](https://github.com/marksmayo/presto) | 123 | 0 | 0 | 123 |
 | [playwright](https://github.com/microsoft/playwright) | 8 | 23 | 45 | 76 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 7 | 34 | 42 | 83 |
 | [e2e](https://github.com/tester-army/e2e) | 7 | 3 | 2 | 12 |
@@ -509,7 +509,7 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub Linux runner.
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 0 | 41 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [playwright](https://github.com/microsoft/playwright) | 3 | 3 | 22 | 28 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 35 | 1 | 38 |
 | [cypress](https://github.com/cypress-io/cypress) | 2 | 2 | 1 | 5 |
@@ -576,7 +576,7 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub Windows runner.
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 0 | 41 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [e2e](https://github.com/tester-army/e2e) | 3 | 1 | 1 | 5 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 20 | 11 | 33 |
 | [playwright](https://github.com/microsoft/playwright) | 2 | 17 | 16 | 35 |
@@ -643,7 +643,7 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub macOS runner.
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 0 | 41 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 3 | 19 | 11 | 33 |
 | [playwright](https://github.com/microsoft/playwright) | 3 | 3 | 7 | 13 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 23 | 11 | 36 |
@@ -755,7 +755,7 @@ Each of the 168 performance events is a medal event. A performance metric is an 
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 165 | 0 | 1 | 166 |
+| [presto](https://github.com/marksmayo/presto) | 165 | 0 | 1 | 166 |
 | [playwright](https://github.com/microsoft/playwright) | 9 | 74 | 51 | 134 |
 | [e2e](https://github.com/tester-army/e2e) | 6 | 4 | 3 | 13 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 4 | 82 | 26 | 112 |
@@ -772,7 +772,7 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub Linux ru
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 0 | 41 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [playwright](https://github.com/microsoft/playwright) | 3 | 3 | 26 | 32 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 35 | 1 | 38 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 1 | 0 | 3 |
@@ -839,7 +839,7 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub Windows 
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 1 | 42 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 1 | 42 |
 | [playwright](https://github.com/microsoft/playwright) | 2 | 26 | 10 | 38 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 18 | 13 | 33 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 2 | 1 | 5 |
@@ -906,7 +906,7 @@ Chrome for Testing 159.0.8154.59, headless, emulating a pixel-7; GitHub macOS ru
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 0 | 41 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [playwright](https://github.com/microsoft/playwright) | 2 | 8 | 15 | 25 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 1 | 2 | 5 |
 | [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 0 | 0 | 1 |
@@ -975,7 +975,7 @@ Not measured: maestro, which reads the page through Android's accessibility tree
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 42 | 0 | 0 | 42 |
+| [presto](https://github.com/marksmayo/presto) | 42 | 0 | 0 | 42 |
 | [playwright](https://github.com/microsoft/playwright) | 2 | 37 | 0 | 39 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 0 | 4 | 27 | 31 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 0 | 0 | 8 | 8 |
@@ -1040,7 +1040,7 @@ Each of the 126 performance events is a medal event. A performance metric is an 
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 123 | 1 | 1 | 125 |
+| [presto](https://github.com/marksmayo/presto) | 123 | 1 | 1 | 125 |
 | [e2e](https://github.com/tester-army/e2e) | 7 | 9 | 19 | 35 |
 | [cypress](https://github.com/cypress-io/cypress) | 2 | 8 | 9 | 19 |
 | [playwright](https://github.com/microsoft/playwright) | 1 | 102 | 10 | 113 |
@@ -1057,7 +1057,7 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 1 | 0 | 42 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 1 | 0 | 42 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 3 | 8 |
 | [cypress](https://github.com/cypress-io/cypress) | 1 | 2 | 3 | 6 |
 | [playwright](https://github.com/microsoft/playwright) | 0 | 33 | 4 | 37 |
@@ -1125,7 +1125,7 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 1 | 42 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 1 | 42 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 3 | 14 | 19 |
 | [cypress](https://github.com/cypress-io/cypress) | 1 | 3 | 3 | 7 |
 | [playwright](https://github.com/microsoft/playwright) | 0 | 35 | 2 | 37 |
@@ -1193,7 +1193,7 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 0 | 41 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [e2e](https://github.com/tester-army/e2e) | 3 | 3 | 2 | 8 |
 | [playwright](https://github.com/microsoft/playwright) | 1 | 34 | 4 | 39 |
 | [cypress](https://github.com/cypress-io/cypress) | 0 | 3 | 3 | 6 |
@@ -1259,7 +1259,7 @@ Each of the 126 performance events is a medal event. A performance metric is an 
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 123 | 0 | 1 | 124 |
+| [presto](https://github.com/marksmayo/presto) | 123 | 0 | 1 | 124 |
 | [e2e](https://github.com/tester-army/e2e) | 7 | 11 | 13 | 31 |
 | [cypress](https://github.com/cypress-io/cypress) | 7 | 5 | 7 | 19 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 4 | 8 | 60 | 72 |
@@ -1276,7 +1276,7 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 0 | 41 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 4 | 2 | 8 |
 | [cypress](https://github.com/cypress-io/cypress) | 1 | 2 | 3 | 6 |
 | [playwright](https://github.com/microsoft/playwright) | 0 | 33 | 2 | 35 |
@@ -1344,7 +1344,7 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 0 | 41 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
 | [cypress](https://github.com/cypress-io/cypress) | 3 | 3 | 1 | 7 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 4 | 10 | 16 |
 | [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 2 | 20 | 24 |
@@ -1412,7 +1412,7 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/virtuoso) | 41 | 0 | 1 | 42 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 1 | 42 |
 | [e2e](https://github.com/tester-army/e2e) | 3 | 3 | 1 | 7 |
 | [cypress](https://github.com/cypress-io/cypress) | 3 | 0 | 3 | 6 |
 | [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 4 | 19 | 25 |
