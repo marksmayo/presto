@@ -59,6 +59,7 @@ pub fn web_readme_section(browser: Browser, screen: &str) -> String {
     let base = match browser {
         Browser::Chrome => "web",
         Browser::Firefox => "firefox",
+        Browser::Safari => "safari",
     };
     if screen == "desktop" {
         base.to_string()

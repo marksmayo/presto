@@ -327,7 +327,9 @@ fn the_web_fields_browser_is_chrome_unless_firefox_is_named() {
     assert_eq!(Browser::parse(Some("FireFox")), Browser::Firefox);
     assert_eq!(Browser::named("firefox"), Some(Browser::Firefox));
     assert_eq!(Browser::named("Chrome"), Some(Browser::Chrome));
-    assert_eq!(Browser::named("safari"), None);
+    assert_eq!(Browser::named("Safari"), Some(Browser::Safari));
+    assert_eq!(Browser::named("opera"), None);
+    assert_eq!((Browser::Safari.name(), Browser::Safari.id()), ("Safari", "safari"));
     assert_eq!((Browser::Chrome.name(), Browser::Firefox.name()), ("Chrome", "Firefox"));
     assert_eq!((Browser::Chrome.id(), Browser::Firefox.id()), ("chrome", "firefox"));
 }
@@ -366,6 +368,46 @@ fn the_firefox_field_drives_firefox_with_every_tool_that_can() {
         assert!(t.env.contains(&("PRESTO_BENCH_WEB_BROWSER".to_string(), "firefox".to_string())), "{}: {:?}", t.name, t.env);
         assert_eq!(t.flow_variant.as_deref(), Some("pixel-7"));
     }
+}
+
+#[test]
+fn the_safari_field_drives_safari_with_presto_and_selenium_the_tools_that_can() {
+    use presto_bench::tools::{web_tools_in, Browser};
+    let repo = Path::new("/work/presto");
+    let all = web_tools_in(repo, None, Browser::Safari);
+    let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["presto", "selenium"], "only safaridriver's clients drive Safari: Playwright's WebKit, Puppeteer, Cypress, e2e and Maestro do not");
+    let argv = all[0].test_argv.join(" ");
+    assert!(argv.contains("--platform web --device safari test"), "{argv}");
+    assert!(all[1].env.contains(&("PRESTO_BENCH_WEB_BROWSER".to_string(), "safari".to_string())), "{:?}", all[1].env);
+    // Safari on the Mac has no phone field: asking for one gives no tools.
+    assert!(web_tools_in(repo, Some("pixel-7"), Browser::Safari).is_empty());
+}
+
+#[test]
+fn web_bench_runs_a_safari_field_on_the_mac_only() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let wf = std::fs::read_to_string(root.join(".github/workflows/web-bench.yml")).unwrap();
+    let setup = std::fs::read_to_string(root.join("bench/ci/setup-web.sh")).unwrap();
+    // Safari is the macOS runner's, desktop only, whatever systems and fields are asked for.
+    assert!(wf.contains("inputs.browser == 'safari'"), "web-bench.yml knows the safari browser");
+    assert!(wf.contains("systems=macos") && wf.contains("fields=desktop"), "a Safari run is planned for macOS and desktop only");
+    // safaridriver drives nothing until it is enabled, once, as root; no Chrome is installed.
+    assert!(wf.contains("sudo safaridriver --enable"), "safaridriver is enabled");
+    assert!(wf.contains("inputs.browser != 'firefox' && inputs.browser != 'safari'"), "no Chrome for a Safari run");
+    // Its results and reports are named safari-<field>-<system>, and the tools that cannot drive it are said.
+    assert!(wf.matches("'safari-'").count() >= 2, "results and reports are safari-prefixed");
+    assert!(wf.contains("PRESTO_BENCH_NOT_MEASURED") && wf.contains("playwright, puppeteer, cypress, e2e and maestro"), "the tools left out are said");
+    // Only presto and Selenium are set up; Maestro is not downloaded.
+    assert!(wf.contains("presto,selenium"), "a Safari run sets up presto and Selenium only");
+    assert!(setup.contains("PRESTO_BENCH_WEB_BROWSER:-chrome}\" = safari"), "setup-web.sh knows Safari: no Maestro");
+}
+
+#[test]
+fn where_the_safari_tools_ran_says_one_at_a_time_on_the_runner_images_safari() {
+    use presto_bench::tools::{where_web_tools_ran, Browser};
+    let s = where_web_tools_ran(Browser::Safari);
+    assert!(s.contains("Safari") && s.contains("safaridriver") && s.contains("one at a time") && !s.contains("Chrome") && !s.contains("headless"), "{s}");
 }
 
 #[test]
