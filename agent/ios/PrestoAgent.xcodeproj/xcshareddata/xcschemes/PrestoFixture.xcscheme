@@ -16,7 +16,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "DCB3C39841B8AEF5DA0AFB5E"
+               BlueprintIdentifier = "E5E783C09C7A58D300E5DC39"
                BuildableName = "PrestoFixture.app"
                BlueprintName = "PrestoFixture"
                ReferencedContainer = "container:PrestoAgent.xcodeproj">
@@ -33,7 +33,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DCB3C39841B8AEF5DA0AFB5E"
+            BlueprintIdentifier = "E5E783C09C7A58D300E5DC39"
             BuildableName = "PrestoFixture.app"
             BlueprintName = "PrestoFixture"
             ReferencedContainer = "container:PrestoAgent.xcodeproj">
@@ -56,7 +56,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DCB3C39841B8AEF5DA0AFB5E"
+            BlueprintIdentifier = "E5E783C09C7A58D300E5DC39"
             BuildableName = "PrestoFixture.app"
             BlueprintName = "PrestoFixture"
             ReferencedContainer = "container:PrestoAgent.xcodeproj">
@@ -73,7 +73,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DCB3C39841B8AEF5DA0AFB5E"
+            BlueprintIdentifier = "E5E783C09C7A58D300E5DC39"
             BuildableName = "PrestoFixture.app"
             BlueprintName = "PrestoFixture"
             ReferencedContainer = "container:PrestoAgent.xcodeproj">
