@@ -16,7 +16,7 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "32257A902F2B28BA4E623664"
+               BlueprintIdentifier = "89F34968355DD9751B2355FE"
                BuildableName = "PrestoAgent.xctest"
                BlueprintName = "PrestoAgent"
                ReferencedContainer = "container:PrestoAgent.xcodeproj">
@@ -34,7 +34,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "32257A902F2B28BA4E623664"
+            BlueprintIdentifier = "89F34968355DD9751B2355FE"
             BuildableName = "PrestoAgent.xctest"
             BlueprintName = "PrestoAgent"
             ReferencedContainer = "container:PrestoAgent.xcodeproj">
@@ -46,7 +46,7 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "32257A902F2B28BA4E623664"
+               BlueprintIdentifier = "89F34968355DD9751B2355FE"
                BuildableName = "PrestoAgent.xctest"
                BlueprintName = "PrestoAgent"
                ReferencedContainer = "container:PrestoAgent.xcodeproj">
@@ -69,7 +69,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "32257A902F2B28BA4E623664"
+            BlueprintIdentifier = "89F34968355DD9751B2355FE"
             BuildableName = "PrestoAgent.xctest"
             BlueprintName = "PrestoAgent"
             ReferencedContainer = "container:PrestoAgent.xcodeproj">
@@ -85,7 +85,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "32257A902F2B28BA4E623664"
+            BlueprintIdentifier = "89F34968355DD9751B2355FE"
             BuildableName = "PrestoAgent.xctest"
             BlueprintName = "PrestoAgent"
             ReferencedContainer = "container:PrestoAgent.xcodeproj">
