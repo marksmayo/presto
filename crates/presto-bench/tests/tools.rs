@@ -838,3 +838,29 @@ fn the_ios_device_tests_run_a_failed_test_again_before_the_job_fails() {
     assert!(wf.contains("--exact"), "a failed test is run alone, by its exact name");
     assert!(wf.contains("for attempt in 1 2"), "twice");
 }
+
+#[test]
+fn between_runs_a_safari_field_idles_so_safari_has_finished_closing_the_last_session() {
+    // A Safari session started within ~10 s of the last one ending waits for Safari to finish closing it (9 s
+    // against 0.9 s: bench/ci/safari-startup-probe.py): the same for every tool, so the harness idles between
+    // runs, outside any run's timer, as long as PRESTO_BENCH_RUN_GAP_SECS says. None asked for, none.
+    use presto_bench::tools::{web_run_gap, where_web_tools_ran, where_web_tools_ran_idling, Browser};
+    use std::time::Duration;
+    let env = |v: &'static str| move |k: &str| (k == "PRESTO_BENCH_RUN_GAP_SECS").then(|| v.to_string());
+    assert_eq!(web_run_gap(&env("12")), Duration::from_secs(12));
+    assert_eq!(web_run_gap(&env("0.5")), Duration::from_millis(500));
+    assert_eq!(web_run_gap(&|_| None), Duration::ZERO, "none asked for");
+    assert_eq!(web_run_gap(&env("soon")), Duration::ZERO, "not a number: none");
+    assert_eq!(web_run_gap(&env("-3")), Duration::ZERO, "never negative");
+    // The field says so, where each tool ran: the README carries it. Only when a gap was asked for.
+    let safari = where_web_tools_ran_idling(Browser::Safari, Duration::from_secs(12));
+    assert!(safari.contains("idles for 12 s") && safari.contains("not measured") && safari.starts_with(&where_web_tools_ran(Browser::Safari)), "{safari}");
+    assert_eq!(where_web_tools_ran_idling(Browser::Safari, Duration::ZERO), where_web_tools_ran(Browser::Safari));
+    assert!(!where_web_tools_ran(Browser::Chrome).contains("idles"));
+    // The workflow asks for it on the Safari field, and on no other.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let wf = std::fs::read_to_string(root.join(".github/workflows/web-bench.yml")).unwrap();
+    let at = wf.find("PRESTO_BENCH_RUN_GAP_SECS").expect("web-bench.yml sets the run gap");
+    let near = &wf[at.saturating_sub(300)..(at + 120).min(wf.len())];
+    assert!(near.contains("safari"), "only on the Safari field: {near}");
+}
