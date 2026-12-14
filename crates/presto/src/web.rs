@@ -2391,6 +2391,10 @@ impl Device for WebDevice {
     fn tap_if_unchanged(&mut self, screen: &ScreenTree, x: i32, y: i32) -> Result<Option<ScreenTree>> {
         let _ = screen;
         let held = self.settled_read.take() == Some(self.round_trips());
+        // On Safari every read is a WebDriver command (15 to 30 ms): a screen read just now, with
+        // nothing sent since, is tapped on without a second read to check it. (A settle's screen
+        // already is; the others keep the check.)
+        let held = held || (self.browser.is_safari() && self.read_at.is_some_and(|(at, when)| at == self.round_trips() && when.elapsed() < SAME_LOOK));
         if self.confirm_input((x, y))? {
             return Ok(Some(self.fresh_screen()?));
         }
