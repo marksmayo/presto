@@ -608,6 +608,140 @@ class AppScenarios : Base() {
         visible(text("Discover"))
     }
 
+    /** The number after a prefix in an element's text ("Photos: 3"). */
+    private fun count(field: String, prefix: String): Int = find(id(field)).text.removePrefix(prefix).trim().toInt()
+
+    @Test
+    fun appearance() {
+        guest()
+        fun dark(on: Boolean) = shell("cmd uimode night ${if (on) "yes" else "no"}")
+        dark(false)
+        // (There is no screen recording in UiAutomator: a developer would run screenrecord from a shell; not done here.)
+        lab("device")
+        visible(text("Appearance: light"))
+        dark(true)
+        visible(text("Appearance: dark"), 5_000)
+        dark(false)
+        visible(text("Appearance: light"), 5_000)
+        tap(id("header-back"))
+        tap(id("tab-profile"))
+        tap(id("settings"))
+        device.takeScreenshot(java.io.File(context.cacheDir, "settings.png"))
+        scrollTo(id("version"))
+        find(id("version"))
+    }
+
+    @Test
+    fun deep_links() {
+        guest()
+        fun open(url: String) {
+            shell("am start -a android.intent.action.VIEW -d $url -p $APP")
+        }
+        open("speedrunbench://product/7")
+        expectText(id("product-name"), "Trail Bottle")
+        open("speedrunbench://lab/gestures")
+        visible(text("Last swipe: none (0)"))
+        open("speedrunbench://cart")
+        visible(text("Your cart is empty"))
+    }
+
+    @Test
+    fun device() {
+        launchApp(clear = true)
+        // Launch arguments: the app's extras.
+        shell("am force-stop $APP")
+        shell("am start -n $APP/.MainActivity --es greeting hello --es mode bench")
+        check(device.wait(androidx.test.uiautomator.Until.hasObject(By.pkg(APP).depth(0)), WAIT_MS)) { "$APP did not come up" }
+        tap(id("onboarding-skip"))
+        tap(id("guest"))
+        lab("device")
+        visible(text("Arguments: greeting=hello, mode=bench"))
+        visible(text("Launches: 1"))
+        // The GPS and network test providers, set from a shell as an adb script would.
+        fun locate(lat: Double, lon: Double) {
+            shell("appops set com.android.shell android:mock_location allow")
+            for (p in listOf("gps", "network")) {
+                shell("cmd location providers add-test-provider $p")
+                shell("cmd location providers set-test-provider-enabled $p true")
+                shell("cmd location providers set-test-provider-location $p --location $lat,$lon")
+            }
+        }
+        locate(45.5017, -73.5673)
+        visible(text("Location: 45.5017, -73.5673"))
+        // No travel: the route's end.
+        locate(45.5088, -73.554)
+        var i = 0
+        while (i++ < 3 && !shows(text("Location: 45.5088, -73.5540"), 7_000)) locate(45.5088, -73.554)
+        visible(text("Location: 45.5088, -73.5540"), 1_000)
+        fun camera(allow: Boolean) = shell("pm ${if (allow) "grant" else "revoke"} $APP android.permission.CAMERA")
+        camera(false)
+        launchApp()
+        lab("device")
+        visible(textMatches("Camera: (denied|undetermined)"))
+        camera(true)
+        launchApp()
+        lab("device")
+        visible(text("Camera: granted"))
+        if (exists(id("allow-photos"))) {
+            tap(id("allow-photos"))
+            tap(textMatches("Allow Full Access|Allow Access to All Photos|Allow all|Allow"))
+        }
+        visible(textMatches("Photos: \\d+"))
+        // addMedia: the photo pushed to the gallery and shown to the media scanner (run.mjs pushes it).
+        tap(id("refresh-device"))
+        visible(textMatches("Photos: [1-9]\\d*"), 5_000)
+        val resumed = count("resumed", "Back in the foreground: ")
+        device.pressHome()
+        shell("am start -n $APP/.MainActivity")
+        visible(text("Back in the foreground: ${resumed + 1}"))
+        val launches = count("launches", "Launches: ")
+        launchApp()
+        lab("device")
+        expectText(id("launches"), "Launches: ${launches + 1}")
+        device.setOrientationLeft()
+        visible(text("Orientation: landscape"), 5_000)
+        device.setOrientationNatural()
+        visible(text("Orientation: portrait"), 5_000)
+        device.unfreezeRotation()
+        shell("cmd connectivity airplane-mode enable")
+        visible(text("Network: offline"))
+        shell("cmd connectivity airplane-mode disable")
+        visible(text("Network: online"), 15_000)
+    }
+
+    @Test
+    fun scripting() {
+        // The flow's scripting, as test code: its env, an output object, a script's values back.
+        val greeting = "Hello"
+        val output = mutableMapOf<String, Any>("started" to true)
+        guest()
+        check(output["started"] == true) { "onFlowStart did not run" }
+        val plan = "Pro"
+        output["plan"] = plan
+        output["greeting"] = greeting + ", " + plan.lowercase()
+        println("picked ${output["plan"]}")
+        check(output["plan"] == "Pro" && output["greeting"] == "Hello, pro") { "the script handed back the wrong values" }
+        lab("selectors")
+        var taps = 0
+        repeat(3) {
+            device.findObjects(text("Item"))[taps].click()
+            taps++
+        }
+        visible(text("Picked item 3"))
+        check(taps == 3) { "repeat ran the wrong number of times" }
+        while (!exists(text("Chose ${output["plan"]}"))) tap(id("plan-${plan.lowercase()}"))
+        if (greeting == "Hello") tap(id("open-button"))
+        visible(text("Open was tapped"))
+        expectState(id("hide-me"), "checked", false)
+        var tries = 0
+        for (attempt in 0 until 3) {
+            tries++
+            if (tries >= 2) break
+        }
+        check(tries == 2) { "retry ran the wrong number of times" }
+        hidden(text("Nothing like this"), 1_000)
+    }
+
     private companion object {
         const val APP = "dev.speedrun.bench"
         // What the app asks for: Maestro's launch grants all of them.
