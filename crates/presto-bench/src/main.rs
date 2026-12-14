@@ -88,7 +88,11 @@ fn main() -> Result<()> {
             if let Some(why) = presto_bench::tools::not_measured(std::env::var("PRESTO_BENCH_NOT_MEASURED").ok(), unreadable) {
                 meta.insert("Not measured".into(), why);
             }
-            meta.insert("Where each tool ran".into(), presto_bench::tools::where_tools_ran(&Host::here(), platform));
+            let ran = presto_bench::tools::where_tools_ran(&Host::here(), platform);
+            // A web field that idles between runs says so.
+            let gap = presto_bench::tools::web_run_gap(&|k| std::env::var(k).ok());
+            let ran = if platform == Platform::Web && !gap.is_zero() { presto_bench::tools::where_web_tools_ran_idling(presto_bench::tools::Browser::from_env(), gap) } else { ran };
+            meta.insert("Where each tool ran".into(), ran);
             let primary: Vec<String> = chosen.iter().map(|t| t.name.clone()).filter(|n| n != "presto-windows").collect();
             if let Some(dir) = out.parent() {
                 std::fs::create_dir_all(dir)?;

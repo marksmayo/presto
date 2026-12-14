@@ -83,6 +83,27 @@ pub fn where_web_tools_ran(browser: Browser) -> String {
     }
 }
 
+/// `where_web_tools_ran`, said with the idle between runs (`web_run_gap`) when there is one.
+pub fn where_web_tools_ran_idling(browser: Browser, gap: std::time::Duration) -> String {
+    let base = where_web_tools_ran(browser);
+    if gap.is_zero() {
+        return base;
+    }
+    format!("{base} Between runs the harness idles for {} s, outside any run's timer (not measured), so the browser has finished closing the last session: the same for every tool.", gap.as_secs_f64())
+}
+
+/// How long the harness idles between a web field's runs, outside any run's timer, from
+/// PRESTO_BENCH_RUN_GAP_SECS (none when unset, not a number, or negative). Safari: a session started
+/// within about 10 s of the last one ending waits for Safari to finish closing it (9 s against 0.9 s),
+/// whichever tool starts it.
+pub fn web_run_gap(env: &dyn Fn(&str) -> Option<String>) -> std::time::Duration {
+    env("PRESTO_BENCH_RUN_GAP_SECS")
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(std::time::Duration::from_secs_f64)
+        .unwrap_or_default()
+}
+
 /// A Windows runner's "where each tool ran" with presto's native build as the field's
 /// presto and its Linux build (in WSL) as the supplement: what results recorded before it
 /// said becomes what a run now says.
