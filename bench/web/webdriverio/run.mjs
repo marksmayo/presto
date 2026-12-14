@@ -38,10 +38,13 @@ let failed = false;
 try {
   // On GitHub's Windows runners the first navigation of a new session now and then never starts
   // (the page stays Chrome's data:, start page): it is asked for again. Its time is WebdriverIO's.
+  // (The page it opens is the top-level browsing context `browser.url` answers with: where a
+  // flow reaches into frames.)
   const open = async (slug) => {
     const url = `${BASE}/e/${slug}`;
-    await browser.url(url);
-    if (!(await browser.getUrl()).startsWith(BASE)) await browser.url(url);
+    const page = await browser.url(url);
+    if (!(await browser.getUrl()).startsWith(BASE)) return browser.url(url);
+    return page;
   };
   await scenario(browser, open);
   console.log(`${name}: passed`);

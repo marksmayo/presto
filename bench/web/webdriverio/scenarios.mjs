@@ -14,8 +14,10 @@ const text = (t) => `//*[normalize-space(.)=${q(t)}][not(*[normalize-space(.)=${
 const containing = (t) => `//*[contains(normalize-space(.),${q(t)})][not(*[contains(normalize-space(.),${q(t)})])]`;
 const css = (c) => c;
 
+// (`$` is strict in WebdriverIO 10: it throws when a selector finds more than one element. A page
+// with the same text twice is read as the first, as the other tools read it: strict is off.)
 async function visible(browser, sel, timeout = TIMEOUT) {
-  const el = await browser.$(sel);
+  const el = await browser.$(sel, { strict: false });
   await el.waitForDisplayed({ timeout });
   return el;
 }
@@ -84,17 +86,20 @@ async function openShadows(browser) {
   });
 }
 
-// The browser's own dialog, once it is open: its message checked, answered, accepted.
-async function answerDialog(browser, message, answer) {
-  const got = await until(browser, () => browser.getAlertText().catch(() => false), TIMEOUT, 'no dialog opened');
-  if (got !== message) throw new Error(`dialog "${got}", expected "${message}"`);
-  if (answer !== undefined) await browser.sendAlertText(answer);
-  await browser.acceptAlert();
+// The page's dialogs: WebdriverIO hands each to a `dialog` listener (without one it dismisses the
+// dialog itself). This one answers each as the flow expects, in order, [message, answer?]; what
+// it saw is checked once the flow has gone on, by `dialogsSeen`.
+function answerDialogs(browser, expected) {
+  const seen = [];
+  browser.on('dialog', async (dialog) => {
+    seen.push(dialog.message());
+    await dialog.accept(expected[seen.length - 1]?.[1]);
+  });
+  return seen;
 }
-
-async function frame(browser, title) {
-  await browser.switchFrame(null);
-  await browser.switchFrame(await visible(browser, css(`iframe[title="${title}"]`)));
+function dialogsSeen(seen, expected) {
+  const want = expected.map(([message]) => message);
+  if (JSON.stringify(seen) !== JSON.stringify(want)) throw new Error(`dialogs ${JSON.stringify(seen)}, expected ${JSON.stringify(want)}`);
 }
 
 export const SCENARIOS = {
@@ -143,14 +148,21 @@ export const SCENARIOS = {
   },
 
   async iframe_form(browser, open) {
-    await open('iframe-form');
-    await frame(browser, 'coupon-frame');
-    const code = await textMatching(browser, '-', /^[A-Z]+-\d+$/);
-    await frame(browser, 'checkout-frame');
-    await type(browser, css('[placeholder="Coupon code"]'), code);
-    await tap(browser, text('Apply'));
+    const page = await open('iframe-form');
+    await visible(browser, css('iframe[title="coupon-frame"]'));
+    const coupon = await page.frame(css('iframe[title="coupon-frame"]'));
+    const code = await until(browser, async () => {
+      for (const el of await coupon.$$(containing('-'))) {
+        const t = (await el.getText()).trim();
+        if (/^[A-Z]+-\d+$/.test(t)) return t;
+      }
+      return false;
+    });
+    await visible(browser, css('iframe[title="checkout-frame"]'));
+    const checkout = await page.frame(css('iframe[title="checkout-frame"]'));
+    await (await checkout.$(css('[placeholder="Coupon code"]'))).setValue(code);
+    await (await checkout.$(text('Apply'))).click();
     // The page takes the frames down and says so itself.
-    await browser.switchFrame(null);
     await visible(browser, text('Coupon applied'));
   },
 
@@ -217,11 +229,12 @@ export const SCENARIOS = {
 
   async deferred_dialog(browser, open) {
     await open('deferred-dialog');
+    const expected = [['Really submit the report?']];
+    const seen = answerDialogs(browser, expected);
     await (await visible(browser, text('Submit report'))).doubleClick();
-    await answerDialog(browser, 'Really submit the report?');
     await visible(browser, text('Report submitted after deferred confirmation'));
-    const again = await browser.getAlertText().then(() => true, () => false);
-    if (again) throw new Error('a second confirm opened');
+    // (A second confirm would have been seen too.)
+    dialogsSeen(seen, expected);
   },
 
   async new_tab_flow(browser, open) {
@@ -514,10 +527,10 @@ export const SCENARIOS = {
 
   async native_dialogs(browser, open) {
     await open('native-dialogs');
+    const expected = [['Place this order?'], ['Enter your gift code', 'GIFT-7'], ['Order placed. Thank you!']];
+    const seen = answerDialogs(browser, expected);
     await tap(browser, text('Place order'));
-    await answerDialog(browser, 'Place this order?');
-    await answerDialog(browser, 'Enter your gift code', 'GIFT-7');
-    await answerDialog(browser, 'Order placed. Thank you!');
     await visible(browser, text('Order placed with code GIFT-7'));
+    dialogsSeen(seen, expected);
   },
 };
