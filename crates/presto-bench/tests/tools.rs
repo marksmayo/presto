@@ -524,7 +524,7 @@ fn every_job_that_uses_a_local_action_checks_the_repo_out_first() {
     // calls one with no checkout before it fails at its first use ("Can't find 'action.yml'"),
     // as apps-cache did when the artifact steps became retrying wrappers.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for file in ["ios-bench.yml"] {
+    for file in ["ios-bench.yml", "safari-ios-bench.yml"] {
         let wf = std::fs::read_to_string(root.join(".github/workflows").join(file)).unwrap();
         let mut job = String::new();
         let mut checked_out = false;
@@ -822,4 +822,44 @@ fn the_ios_device_tests_run_a_failed_test_again_before_the_job_fails() {
     assert!(wf.contains("Failed device tests, run again"), "no retry of the failed device tests");
     assert!(wf.contains("--exact"), "a failed test is run alone, by its exact name");
     assert!(wf.contains("for attempt in 1 2"), "twice");
+}
+
+#[test]
+fn the_safari_field_on_ios_is_presto_and_maestro_on_the_web_flows() {
+    // Safari in the iOS Simulator: an iOS field (one simulator, a tool at a time), whose scenarios
+    // are web flows translated for it (bench/web-flows/safari-ios: appId com.apple.mobilesafari,
+    // openLink to the page), the same files for both tools. Only presto and Maestro drive it.
+    use presto_bench::tools::tools_for_in;
+    let all = tools_for_in(Path::new("/work/presto"), &Host::Unix, Platform::Ios, true);
+    let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["presto", "maestro"], "{names:?}");
+    for t in &all {
+        assert!(t.flows_dir.replace('\\', "/").ends_with("bench/web-flows/safari-ios"), "{}: {}", t.name, t.flows_dir);
+        let web = t.suite_dirs.get("web").unwrap_or_else(|| panic!("{}: no web suite", t.name));
+        assert!(web.replace('\\', "/").ends_with("bench/web-flows/safari-ios"), "{}: {web}", t.name);
+        let (argv, dir) = presto_bench::orchestrate::invocation(t, "web/filter_deep_link").unwrap();
+        assert_eq!(argv.last().unwrap(), "filter_deep_link.yaml", "{}: {argv:?}", t.name);
+        assert!(dir.replace('\\', "/").ends_with("bench/web-flows/safari-ios"), "{}: {dir}", t.name);
+        assert!(argv.join(" ").contains("--platform ios"), "{}: {argv:?}", t.name);
+    }
+    // Not asked for, an iOS field is what it was: the Settings and app scenarios, every tool.
+    let plain = tools_for_in(Path::new("/work/presto"), &Host::Unix, Platform::Ios, false);
+    assert!(plain.len() > 2 && plain.iter().any(|t| t.name == "speedrun"), "{:?}", plain.iter().map(|t| &t.name).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_safari_field_on_ios_says_it_drove_safari() {
+    use presto_bench::tools::ios_device_label;
+    assert_eq!(ios_device_label("iPhone 17 (iOS 26.0), a simulator".into(), true), "Safari on iPhone 17 (iOS 26.0), a simulator");
+    assert_eq!(ios_device_label("iPhone 17 (iOS 26.0), a simulator".into(), false), "iPhone 17 (iOS 26.0), a simulator");
+}
+
+#[test]
+fn the_safari_flows_are_what_the_generator_writes() {
+    // bench/web-flows/safari-ios is generated from bench/web-flows by bench/ci/safari-ios-flows.py:
+    // a flow changed there is changed here (the script's --check, which needs python3).
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let Some(python) = ["python3", "python"].into_iter().find(|p| std::process::Command::new(p).arg("--version").output().is_ok_and(|o| o.status.success())) else { return };
+    let out = std::process::Command::new(python).args(["bench/ci/safari-ios-flows.py", "--check"]).current_dir(&root).output().unwrap();
+    assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
 }

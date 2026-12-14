@@ -1,0 +1,11 @@
+# Overlay Trap in the simulator's Safari: the flow of bench/web-flows/overlay_trap.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/overlay-trap
+# A cookie banner, then an overlay, before the page's own button.
+- tapOn: Accept cookies
+- tapOn: '(?i).*close overlay.*'
+- tapOn: Continue
+- assertVisible: You made it past the overlay

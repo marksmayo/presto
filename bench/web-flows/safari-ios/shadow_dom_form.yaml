@@ -1,0 +1,12 @@
+# Shadow DOM Form in the simulator's Safari: the flow of bench/web-flows/shadow_dom_form.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/shadow-dom-form
+# The access code is in a hint inside the same shadow root.
+- copyTextFrom: 'Access code hint:.*'
+- tapOn: Access code
+- inputText: ${maestro.copiedText.match(/SHADOW-\d+/)[0]}
+- tapOn: Submit
+- assertVisible: Access granted

@@ -75,7 +75,7 @@ fn main() -> Result<()> {
             meta.insert(
                 "Device".into(),
                 match platform {
-                    Platform::Ios => simulator_description(&serial),
+                    Platform::Ios => presto_bench::tools::ios_device_label(simulator_description(&serial), std::env::var("PRESTO_BENCH_IOS_BROWSER").is_ok_and(|b| b.eq_ignore_ascii_case("safari"))),
                     // The browser every tool drives (CI names its version).
                     // On a device: with the browser's version.
                     Platform::Web => presto_bench::tools::web_browser_label(&|k| std::env::var(k).ok(), &dumpsys),
