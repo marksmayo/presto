@@ -2282,6 +2282,23 @@ fn a_settle_on_a_busy_page_waits_in_the_page_one_wait_on_chrome() {
 }
 
 #[test]
+fn on_safari_a_tap_on_a_screen_read_a_moment_ago_goes_at_once_with_no_second_read() {
+    // Safari's reads and taps are WebDriver commands of 15 to 30 ms each: a screen read just now,
+    // with nothing sent since, is tapped on without being read again to check it (the settle's
+    // screens already are). The other browsers keep the check.
+    if !on_safari() {
+        return;
+    }
+    let Some(mut d) = device() else { return };
+    launch(&mut d, &serve(INPUT), false);
+    let screen = d.screen().unwrap();
+    let (x, y) = by_id(&screen, "b").bounds.center();
+    let before = d.round_trips();
+    assert!(d.tap_if_unchanged(&screen, x, y).unwrap().is_none(), "tapped at once, no screen read again");
+    assert_eq!(d.round_trips() - before, 1, "the tap alone");
+}
+
+#[test]
 fn a_settle_with_a_lookup_next_brings_the_screen_it_settled_on_and_a_tap_on_it_goes_at_once() {
     let Some(mut d) = device() else { return };
     launch(&mut d, &serve(INPUT), false);
