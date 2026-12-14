@@ -54,7 +54,7 @@ class AppScenarios : Base() {
     }
 
     private fun dismissNotify() {
-        if (shows(id("notify-title"), WAIT_MS)) still(id("notify-later")).click()
+        if (shows(id("notify-title"), WAIT_MS)) still(id("notify-later")).tap()
     }
 
     private fun signIn(phone: String, code: String, remember: Boolean) {
@@ -194,8 +194,8 @@ class AppScenarios : Base() {
 
     /** Text into what has focus, after what it has. */
     private fun typeFocused(value: String) {
-        val f = find(By.focused(true))
-        f.text = f.text.orEmpty() + value
+        find(By.focused(true))
+        inputText(value)
     }
 
     private fun lab(screen: String) {
@@ -421,10 +421,10 @@ class AppScenarios : Base() {
     private fun letters(n: Int): String = (1..n).map { ('a'..'z').random() }.joinToString("")
 
     private fun dismissOrderPopups() {
-        if (shows(id("rate-title"), 1_000)) still(id("rate-later")).click()
-        if (shows(id("badge-title"), 1_000)) still(id("badge-close")).click()
+        if (shows(id("rate-title"), 1_000)) still(id("rate-later")).tap()
+        if (shows(id("badge-title"), 1_000)) still(id("badge-close")).tap()
         if (shows(id("survey-title"), 1_000)) {
-            still(id("nps-9")).click()
+            still(id("nps-9")).tap()
             visible(text("Your score: 9"))
             tap(id("nps-submit"))
         }
@@ -487,7 +487,7 @@ class AppScenarios : Base() {
         val from = System.currentTimeMillis()
         fun left() = maxOf(0L, 7_000 - (System.currentTimeMillis() - from))
         if (shows(text("Try Pro free for a month"), left())) tap(text("Not now"))
-        repeat(2) { if (shows(id("notify-title"), left())) still(id("notify-later")).click() }
+        repeat(2) { if (shows(id("notify-title"), left())) still(id("notify-later")).tap() }
         check(System.currentTimeMillis() - from < 12_000) { "the popup checks took 12 s or more" }
     }
 
@@ -724,7 +724,7 @@ class AppScenarios : Base() {
         lab("selectors")
         var taps = 0
         repeat(3) {
-            device.findObjects(text("Item"))[taps].click()
+            device.findObjects(text("Item"))[taps].tap()
             taps++
         }
         visible(text("Picked item 3"))
@@ -747,7 +747,7 @@ class AppScenarios : Base() {
         guest()
         lab("selectors")
         fun chooses() = device.findObjects(text("Choose"))
-        chooses()[1].click()
+        chooses()[1].tap()
         visible(text("Chose Plus"))
         visible(textMatches("(C)(h)(o)(s)(e) (P)(l)(u)(s)(.)?(.)?"))
         // One of 4001 texts.
@@ -755,7 +755,7 @@ class AppScenarios : Base() {
         visible(textMatches(texts.joinToString("|") { java.util.regex.Pattern.quote(it) }))
         // No relative selectors: compared by the elements' frames. "Choose" below "$10".
         val ten = find(text("$10")).visibleBounds
-        chooses().filter { it.visibleBounds.top >= ten.bottom }.minByOrNull { it.visibleBounds.top }!!.click()
+        chooses().filter { it.visibleBounds.top >= ten.bottom }.minByOrNull { it.visibleBounds.top }!!.tap()
         visible(text("Chose Pro"))
         tap(id("plan-basic"))
         visible(text("Chose Basic"))
@@ -768,15 +768,15 @@ class AppScenarios : Base() {
         // One with both "Plus" and "$10" in it.
         val plus = find(id("plan-plus"))
         for (t in listOf("Plus", "$10")) checkNotNull(plus.findObject(text(t))) { "plan-plus has no $t" }
-        device.findObjects(text("Item"))[3].click()
+        device.findObjects(text("Item"))[3].tap()
         visible(text("Picked item 4"))
         // "Item" above the index result: the first of them.
         val result = find(id("index-result")).visibleBounds
-        device.findObjects(text("Item")).first { it.visibleBounds.bottom <= result.top }.click()
+        device.findObjects(text("Item")).first { it.visibleBounds.bottom <= result.top }.tap()
         visible(text("Picked item 1"))
         // "Open" below "States".
         val states = find(text("States")).visibleBounds
-        device.findObjects(text("Open")).first { it.visibleBounds.top >= states.bottom }.click()
+        device.findObjects(text("Open")).first { it.visibleBounds.top >= states.bottom }.tap()
         visible(text("Open was tapped"))
         expectState(id("locked"), "enabled", false)
         // A tap on it, disabled as it is: at its centre.

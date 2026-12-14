@@ -43,13 +43,13 @@ class TamScenarios : Base() {
     /** Typed into: a tap on it, then its text set. */
     private fun type(selector: BySelector, value: String) {
         val f = find(selector)
-        f.click()
+        f.tap()
         f.text = value
     }
 
     private fun typeField(i: Int, value: String) {
         val f = field(i)
-        f.click()
+        f.tap()
         f.text = value
     }
 
@@ -304,7 +304,7 @@ class TamScenarios : Base() {
         open("Control Inventory")
         // One exercise per verb, a tab of controls at a time, each checked by its status line.
         val name = find(id("name-input"))
-        name.click()
+        name.tap()
         name.text = ""
         name.text = "Grace Hopper"
         hideKeyboard()

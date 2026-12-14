@@ -1,7 +1,6 @@
 package dev.presto.uia
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityWindowInfo
@@ -62,7 +61,10 @@ abstract class Base {
 
     protected fun exists(selector: BySelector): Boolean = device.hasObject(selector)
 
-    protected fun tap(selector: BySelector) = find(selector).click()
+    /** A click at the element's middle: UiDevice's, which does not wait for the screen to go idle (this app never does). */
+    protected fun UiObject2.tap() = visibleCenter.let { device.click(it.x, it.y) }
+
+    protected fun tap(selector: BySelector) = find(selector).tap()
 
     protected fun sleep(ms: Long) = Thread.sleep(ms)
 
@@ -98,9 +100,8 @@ abstract class Base {
 
     /** Starts an app from a clean task, as `launchApp` does, and waits for its window. */
     protected fun start(pkg: String) {
-        val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: error("no launcher for $pkg")
-        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        // As a developer starts an app from a shell: monkey, which needs no package visibility.
+        shell("monkey -p $pkg -c android.intent.category.LAUNCHER 1")
         check(device.wait(Until.hasObject(By.pkg(pkg).depth(0)), WAIT_MS)) { "$pkg did not come up" }
     }
 
@@ -142,8 +143,13 @@ abstract class Base {
     /** Text into a field, after a tap on it. */
     protected fun typeInto(selector: BySelector, value: String, keys: Boolean = false) {
         val field = find(selector)
-        field.click()
-        if (keys) typeKeys(value) else field.text = field.text.orEmpty() + value
+        field.tap()
+        if (keys) typeKeys(value) else inputText(value)
+    }
+
+    /** Typed into what has focus, after what it has, as `adb shell input text` types (a field's text is its hint while it is empty). */
+    protected fun inputText(value: String) {
+        shell("input text " + value.replace(" ", "%s"))
     }
 
     protected fun keyboardShown(): Boolean =
