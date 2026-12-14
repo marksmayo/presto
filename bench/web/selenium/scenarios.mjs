@@ -2,6 +2,7 @@
 // given the driver and `open(slug)`, which opens the scenario (the flow's launchApp). Each step
 // waits explicitly for its element, visible, as a Selenium suite's page helpers do.
 import { By, until } from 'selenium-webdriver';
+import { scrollsByScript } from '../browser.mjs';
 
 const TIMEOUT = 17000;
 // An XPath string literal of t: XPath 1 has no escapes, so a text with both quotes is a concat().
@@ -91,8 +92,9 @@ async function scrollUntilThere(driver, by, { over, timeout = 20000 } = {}) {
     for (const el of await driver.findElements(by)) if (await el.isDisplayed().catch(() => false)) return el;
     if (Date.now() > end) throw new Error(`not found after scrolling for ${timeout} ms`);
     // Under chromedriver's mobile emulation (a phone field) its wheel action is refused
-    // ("invalid argument"): the box is scrolled by script there, as Selenium users do.
-    if (process.env.PRESTO_BENCH_EMULATE) await driver.executeScript('arguments[0].scrollBy(0, arguments[1])', box, step);
+    // ("invalid argument"), and safaridriver's does nothing: the box is scrolled by script
+    // there, as Selenium users do.
+    if (scrollsByScript()) await driver.executeScript('arguments[0].scrollBy(0, arguments[1])', box, step);
     else await driver.actions().scroll(0, 0, 0, step, box).perform();
   }
 }

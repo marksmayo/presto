@@ -20,6 +20,10 @@ export function browserName(env = process.env) {
 export const isFirefox = (env = process.env) => browserName(env) === 'firefox';
 export const isSafari = (env = process.env) => browserName(env) === 'safari';
 
+// Selenium's wheel action: chromedriver's phone emulation refuses it, and safaridriver accepts it
+// and scrolls nothing. There the box is scrolled by script, as Selenium users do.
+export const scrollsByScript = (env = process.env) => Boolean(env.PRESTO_BENCH_EMULATE) || isSafari(env);
+
 // Selenium in Safari (safaridriver, the runner image's Safari, desktop only): a window sized so
 // that the page is 1280 x 800 as every tool's is. Safari opens a window of its own size with
 // toolbars, so the page is smaller than the window: it is asked for the window that makes up
