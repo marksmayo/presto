@@ -742,6 +742,75 @@ class AppScenarios : Base() {
         hidden(text("Nothing like this"), 1_000)
     }
 
+    @Test
+    fun selectors() {
+        guest()
+        lab("selectors")
+        fun chooses() = device.findObjects(text("Choose"))
+        chooses()[1].click()
+        visible(text("Chose Plus"))
+        visible(textMatches("(C)(h)(o)(s)(e) (P)(l)(u)(s)(.)?(.)?"))
+        // One of 4001 texts.
+        val texts = (0 until 4000).map { "Plan $it" } + "Chose Plus"
+        visible(textMatches(texts.joinToString("|") { java.util.regex.Pattern.quote(it) }))
+        // No relative selectors: compared by the elements' frames. "Choose" below "$10".
+        val ten = find(text("$10")).visibleBounds
+        chooses().filter { it.visibleBounds.top >= ten.bottom }.minByOrNull { it.visibleBounds.top }!!.click()
+        visible(text("Chose Pro"))
+        tap(id("plan-basic"))
+        visible(text("Chose Basic"))
+        // "Basic" left of the first "Choose".
+        val first = chooses()[0].visibleBounds
+        val basic = find(text("Basic")).visibleBounds
+        check(basic.right <= first.left) { "Basic is not left of the first Choose" }
+        // An element with a "Choose" child, the third.
+        check(device.findObjects(By.hasChild(text("Choose"))).size >= 3) { "no third element with a Choose child" }
+        // One with both "Plus" and "$10" in it.
+        val plus = find(id("plan-plus"))
+        for (t in listOf("Plus", "$10")) checkNotNull(plus.findObject(text(t))) { "plan-plus has no $t" }
+        device.findObjects(text("Item"))[3].click()
+        visible(text("Picked item 4"))
+        // "Item" above the index result: the first of them.
+        val result = find(id("index-result")).visibleBounds
+        device.findObjects(text("Item")).first { it.visibleBounds.bottom <= result.top }.click()
+        visible(text("Picked item 1"))
+        // "Open" below "States".
+        val states = find(text("States")).visibleBounds
+        device.findObjects(text("Open")).first { it.visibleBounds.top >= states.bottom }.click()
+        visible(text("Open was tapped"))
+        expectState(id("locked"), "enabled", false)
+        // A tap on it, disabled as it is: at its centre.
+        val locked = find(id("locked")).visibleCenter
+        device.click(locked.x, locked.y)
+        hidden(text("Locked was tapped"), 1_000)
+        expectState(id("period-Week"), "selected", true)
+        expectState(id("period-Day"), "selected", false)
+        // The period right of Week: the nearest.
+        val week = find(id("period-Week")).visibleBounds
+        val right = listOf("Day", "Week", "Month", "Year")
+            .filter { exists(id("period-$it")) }
+            .map { it to find(id("period-$it")).visibleBounds }
+            .filter { it.second.left >= week.right }
+            .minByOrNull { it.second.left }!!
+        tap(id("period-${right.first}"))
+        expectState(id("period-Month"), "selected", true)
+        visible(text("Showing: Month"))
+        expectState(id("notify-me"), "checked", true)
+        expectState(id("hide-me"), "checked", false)
+        tap(id("hide-me"))
+        expectState(id("hide-me"), "checked", true)
+        scrollTo(id("focus-field"), Direction.UP)
+        tap(id("focus-field"))
+        expectState(id("focus-field"), "focused", true)
+        hideKeyboard()
+        scrollTo(id("slow-button"))
+        tap(id("slow-button"))
+        visible(text("Slow button: done"), 5_000)
+        // An optional tap on what is not there.
+        if (exists(text("Not on this screen"))) tap(text("Not on this screen"))
+        visible(id("box-square"))
+    }
+
     private companion object {
         const val APP = "dev.speedrun.bench"
         // What the app asks for: Maestro's launch grants all of them.

@@ -75,6 +75,7 @@ abstract class Base {
                 "enabled" -> el.isEnabled
                 "checked" -> el.isChecked
                 "selected" -> el.isSelected
+                "focused" -> el.isFocused
                 else -> error("no state $name")
             }
             if (got == want) return
