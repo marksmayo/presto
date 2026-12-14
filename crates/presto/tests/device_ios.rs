@@ -1961,6 +1961,29 @@ fn serve_spike_page() -> String {
     format!("http://127.0.0.1:{port}/")
 }
 
+/// Safari's first-run tips (a popover over the page, "View Bookmarks, Share Menu, and Open Tabs")
+/// take the page out of the tree until closed: tapped away, up to five of them.
+fn close_safari_tips(d: &mut IosDevice) -> usize {
+    let mut closed = 0;
+    for _ in 0..5 {
+        let s = d.screen().unwrap();
+        let Some(e) = s.elements.iter().find(|e| &*e.package == "com.apple.mobilesafari" && (&*e.id == "xmark.circle.fill" || (&*e.class == "Button" && e.label() == "Close"))) else { break };
+        let (x, y) = e.bounds.center();
+        d.tap(x, y).unwrap();
+        settled(d);
+        closed += 1;
+    }
+    closed
+}
+
+fn print_tree(d: &mut IosDevice, what: &str) {
+    let tree = d.screen().unwrap();
+    println!("SPIKE {what}: {} elements", tree.elements.len());
+    for e in tree.elements.iter().filter(|e| !e.label().is_empty() || !e.id.is_empty()).take(60) {
+        println!("SPIKE   {} id={:?} label={:?} bounds={}", e.class, e.id, e.label(), e.bounds);
+    }
+}
+
 #[test]
 fn spike_safari_page() {
     if std::env::var("PRESTO_SAFARI_PAGE").is_err() {
@@ -1968,17 +1991,19 @@ fn spike_safari_page() {
     }
     let Some(mut d) = device() else { return };
     let url = serve_spike_page();
+    // Safari first, its tips closed, then the page.
+    fresh(&mut d, "com.apple.mobilesafari");
+    println!("SPIKE tips closed before the page: {}", close_safari_tips(&mut d));
     let t = std::time::Instant::now();
     d.open_link(&url, None, true).unwrap();
     println!("SPIKE opened {url} in {:?}", t.elapsed());
     let t = std::time::Instant::now();
     let heading = wait_for(&mut d, "Spike page", 30);
     println!("SPIKE the heading {} after {:?}", if heading.is_some() { "is in the tree" } else { "never came" }, t.elapsed());
-    println!("SPIKE tree: {}", seen(&mut d, "safari-spike"));
+    println!("SPIKE tips closed after the page: {}", close_safari_tips(&mut d));
+    print_tree(&mut d, "the tree");
+    let _ = seen(&mut d, "safari-spike");
     let tree = d.screen().unwrap();
-    for e in tree.elements.iter().filter(|e| !e.label().is_empty()).take(40) {
-        println!("SPIKE   {} id={:?} label={:?} bounds={}", e.class, e.id, e.label(), e.bounds);
-    }
     println!("SPIKE the closed root's text {}", if find(&tree, "Inside a closed root").is_some() { "is in the tree" } else { "is not in the tree" });
     if let Some((x, y)) = find(&tree, "Tap me") {
         let t = std::time::Instant::now();
@@ -1999,5 +2024,6 @@ fn spike_safari_page() {
     } else {
         println!("SPIKE no \"Your name\" field in the tree");
     }
+    print_tree(&mut d, "the tree at the end");
     assert!(heading.is_some(), "the page's heading never reached the accessibility tree");
 }
