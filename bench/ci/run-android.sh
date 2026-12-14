@@ -16,6 +16,12 @@ fi
 adb wait-for-device
 adb install -r -t "$RUNNER_TEMP/apps/speedrun-bench.apk"
 adb install -r -t "$RUNNER_TEMP/apps/mobile-benchmark.apk"
+# Raw UiAutomator's app and test APKs, built by the setup (when it is among the tools), installed once.
+uia=bench/uiautomator/apk/build/outputs/apk
+if [ -f "$uia/debug/apk-debug.apk" ] && [ -f "$uia/androidTest/debug/apk-debug-androidTest.apk" ]; then
+  adb install -r -t "$uia/debug/apk-debug.apk"
+  adb install -r -t "$uia/androidTest/debug/apk-debug-androidTest.apk"
+fi
 chmod +x target/release/presto* target/release/presto-bench
 # The version runs (CLI start) once, in the settings job; none in an A/B (PRESTO_AB_BASE_BIN).
 version_runs=0
