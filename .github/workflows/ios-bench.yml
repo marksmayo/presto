@@ -104,6 +104,11 @@ jobs:
     if: needs.apps-cache.outputs.hit != 'true'
     runs-on: macos-26
     steps:
+      # The retrying upload at the end is a local action, read from this repository (the checkout below is of
+      # Tester Army's app, which has none): the job ran only on a cache miss, and failed there at its upload.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
       - uses: actions/checkout@v7
         with:
           repository: tester-army/e2e

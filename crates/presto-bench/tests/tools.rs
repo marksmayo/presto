@@ -141,7 +141,7 @@ fn on_the_web_the_code_tools_run_their_own_port_of_each_flow() {
     // Playwright, Puppeteer, Selenium, WebdriverIO, Cypress and e2e: each test is code, a port of
     // the flow in bench/web/<tool>, run by its run.mjs given the flow's file name.
     let all = tools_for(Path::new("/work/presto"), &Host::Unix, Platform::Web);
-    for name in ["playwright", "puppeteer", "selenium", "webdriverio", "cypress", "e2e"] {
+    for name in ["playwright", "puppeteer", "selenium", "webdriverio", "vibium", "cypress", "e2e"] {
         let tool = all.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("missing {name}"));
         assert!(matches!(tool.runner, presto_bench::measure::Runner::Native), "{name}");
         let (argv, dir) = presto_bench::orchestrate::invocation(tool, "web/login_form").unwrap();
@@ -528,14 +528,29 @@ fn every_job_that_uses_a_local_action_checks_the_repo_out_first() {
         let wf = std::fs::read_to_string(root.join(".github/workflows").join(file)).unwrap();
         let mut job = String::new();
         let mut checked_out = false;
+        // The checkout step being read, and whether it is of another repository (which has no local actions).
+        let mut in_checkout = false;
+        let mut other_repo = false;
         for line in wf.lines() {
             // A job's name: two spaces in, then a name and a colon.
             if line.starts_with("  ") && !line.starts_with("   ") && line.trim_end().ends_with(':') && !line.trim_start().starts_with('#') {
                 job = line.trim().trim_end_matches(':').to_string();
                 checked_out = false;
+                in_checkout = false;
+            }
+            // A step starts at a dash: a checkout step before it, of this repository, is done.
+            if line.trim_start().starts_with("- ") {
+                if in_checkout && !other_repo {
+                    checked_out = true;
+                }
+                in_checkout = false;
             }
             if line.contains("actions/checkout@") {
-                checked_out = true;
+                in_checkout = true;
+                other_repo = false;
+            }
+            if in_checkout && line.trim_start().starts_with("repository:") {
+                other_repo = true;
             }
             if line.contains("uses: ./.github/actions/") {
                 assert!(checked_out, "{file}: job {job} uses a local action before it checks the repo out");
