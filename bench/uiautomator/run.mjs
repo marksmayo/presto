@@ -11,6 +11,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const arg = process.argv[2] ?? '';
 if (arg === '--version') {
@@ -27,6 +28,15 @@ const klass = { app: 'AppScenarios', tam: 'TamScenarios' }[suite] ?? 'Scenarios'
 const test = name;
 const device = process.env.PRESTO_BENCH_DEVICE ?? 'emulator-5554';
 const PACKAGE = 'dev.presto.uia';
+
+// photo_picker's receipt, newest in the gallery: pushed to the device and shown to its media scanner
+// (the host side of that scenario, as an adb script would do it).
+if (suite === 'tam' && name === 'photo_picker') {
+  const photo = fileURLToPath(new URL('../tam-flows/media/receipt.png', import.meta.url));
+  const file = `receipt-${Date.now()}.png`;
+  spawnSync('adb', ['-s', device, 'push', photo, `/sdcard/Pictures/${file}`]);
+  spawnSync('adb', ['-s', device, 'shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', `file:///sdcard/Pictures/${file}`]);
+}
 
 const run = spawnSync(
   'adb',
