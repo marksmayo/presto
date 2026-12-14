@@ -1,0 +1,24 @@
+name: safari-startup-probe
+
+# Where a Safari session's start-up time goes, with no benchmark tool in it (bench/ci/safari-startup-probe.py):
+# presto and Selenium both start a Safari in 2 s on some runs and in 10 s on others.
+on:
+  # TEMPORARY: a new workflow cannot be dispatched until it is on the default branch; pushes to this
+  # branch run it. Removed before it merges, if it merges.
+  push:
+    branches: [safari-startup-probe]
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "Sessions per way"
+        default: "8"
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: safaridriver
+        run: sudo safaridriver --enable
+      - name: The probe
+        run: python3 bench/ci/safari-startup-probe.py "${{ inputs.runs || '8' }}"
