@@ -1802,6 +1802,8 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 Safari runs on the macOS runner only, on the desktop, and only two tools can drive it: presto and Selenium, both through safaridriver, which allows one session at a time. Playwright's WebKit build is not Safari, and Puppeteer, Cypress and e2e have no Safari mode.
 
+Between runs the harness idles for 12 seconds, outside any run's timer, for every tool. A Safari session started within about 10 seconds of the last one ending waits for Safari to finish closing it, whichever tool starts it (9.1 s with no idle, 0.9 s after 10 s: `bench/ci/safari-startup-probe.py`); without the idle, both tools paid that on every flow and a flow's own time (0.5 to 2.3 s for presto) was hidden under it.
+
 <!-- benchmark-safari:start -->
 Each of the 41 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
