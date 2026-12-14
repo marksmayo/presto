@@ -100,6 +100,10 @@ const EARLY_PAGE_LOAD_MS: u64 = 1;
 /// The page load time a session has, put back after such a navigation (WebDriver's default).
 const PAGE_LOAD_MS: u64 = 300_000;
 
+/// How long a look at a new document that is still loading waits before the next: the browser loading
+/// the page is the one answering each look, and a look straight after a look takes its main thread.
+const LOAD_LOOK_PAUSE: Duration = Duration::from_millis(15);
+
 /// How long a navigation let go is looked at for its new document to load.
 const EARLY_LOAD_WAIT: Duration = Duration::from_secs(30);
 
@@ -154,6 +158,7 @@ impl<D: Driver> Classic<D> {
             if std::time::Instant::now() > end {
                 return false;
             }
+            std::thread::sleep(LOAD_LOOK_PAUSE);
         }
     }
 
@@ -814,6 +819,26 @@ mod tests {
             assert_eq!(look.2["args"][1], json!(["window.hook = 1"]), "each look carries the scripts: {look:?}");
         }
         assert_eq!(s[5].2, json!({"pageLoad": PAGE_LOAD_MS}), "and the page load time is put back");
+    }
+
+    #[test]
+    fn a_page_still_loading_is_looked_at_a_few_times_a_second_not_in_a_tight_loop() {
+        // The looks at a new document (to install the scripts and see it has loaded) go to the
+        // browser that is loading the page: not one after another with no pause between.
+        let start = std::time::Instant::now();
+        let mut looks = 0u32;
+        let mut c = cdp(move |m, p, _| match (m, p) {
+            ("POST", "/execute/async") => {
+                looks += 1;
+                Ok(json!({"value": start.elapsed() >= Duration::from_millis(300)}))
+            }
+            _ => Ok(Value::Null),
+        });
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "window.hook = 1"})).unwrap();
+        c.call(Some("tab-1"), "Page.navigate", json!({"url": "http://x/"})).unwrap();
+        let looked = sent(&c).iter().filter(|s| s.1 == "/execute/async").count();
+        assert!(looked <= 30, "{looked} looks in 300 ms of loading");
+        assert!(looked >= 2, "{looked}");
     }
 
     #[test]
