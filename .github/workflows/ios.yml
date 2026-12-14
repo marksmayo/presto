@@ -41,6 +41,9 @@ on:
         description: "Only the Safari spike: can safaridriver drive Safari in the booted simulator? (prints SPIKE lines)"
         type: boolean
         default: false
+      safari_maestro_flows:
+        description: "Only S2: these web flows (comma-separated) as Maestro runs them on iOS in the simulator's Safari (appId com.apple.mobilesafari, openLink to the flow's url), against the web benchmark app on the runner"
+        default: ""
       safari_web_flows:
         description: "Only S2: these web flows (comma-separated names from bench/web-flows) in the simulator's Safari, through presto, against the web benchmark app served on the runner"
         default: ""
@@ -159,6 +162,11 @@ jobs:
           path: ~/Library/Caches/presto
           key: ios-agent-${{ hashFiles('agent/ios/**') }}-xcode26
 
+      - if: inputs.safari_maestro_flows != ''
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
       - name: iOS tests
         env:
           PRESTO_IOS_DEVICE: ${{ env.UDID }}
@@ -176,6 +184,24 @@ jobs:
           status=0
           capture=""
           if [ "${{ inputs.nocapture }}" = "true" ]; then capture="--nocapture"; fi
+          if [ -n "${{ inputs.safari_maestro_flows }}" ]; then
+            # S2: Maestro on iOS opens Safari and the flow's page as its users do, and runs the
+            # flow's steps as written (the launchApp step is Safari's own).
+            bash bench/web/build-app.sh
+            bash bench/web/serve-app.sh
+            curl -fsSL --retry 5 -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip
+            mkdir -p "$RUNNER_TEMP/maestro" && unzip -q -o "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro"
+            out="$RUNNER_TEMP/ios-flows-output"; mkdir -p "$out"
+            for f in $(echo "${{ inputs.safari_maestro_flows }}" | tr ',' ' '); do
+              python3 bench/ci/safari-maestro-flow.py "$f" "$RUNNER_TEMP/maestro-$f.yaml"
+              echo "=== Maestro flow $f in Safari on iOS"
+              cat "$RUNNER_TEMP/maestro-$f.yaml" | head -12
+              "$RUNNER_TEMP/maestro/maestro/bin/maestro" --platform ios --device "$UDID" test "$RUNNER_TEMP/maestro-$f.yaml" > "$out/maestro-$f.txt" 2>&1 || status=1
+              tail -30 "$out/maestro-$f.txt"
+              xcrun simctl io "$UDID" screenshot "$out/maestro-$f.png" || true
+            done
+            exit $status
+          fi
           if [ -n "${{ inputs.safari_web_flows }}" ]; then
             # S2: the web benchmark app on the runner (the simulator shares the Mac's network),
             # and its flows run in the simulator's Safari: a flow's url: is its app.
