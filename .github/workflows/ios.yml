@@ -271,7 +271,26 @@ jobs:
             cargo test -p presto --test ios_flows the_speedrun_app_flows -- --test-threads=1 || status=1
             exit $status
           fi
-          cargo test -p presto --test ios_unit --test device_ios -- --test-threads=1 $capture || status=1
+          # Failed device tests, run again: they assert wall times on a shared runner whose speed
+          # varies by 2x, and a different timing test failed in each of three runs in a row. A
+          # test that fails is run alone, twice more; one that fails all three times fails the job.
+          tests_log="$RUNNER_TEMP/device-tests.log"
+          rc=0
+          cargo test -p presto --test ios_unit --test device_ios -- --test-threads=1 $capture 2>&1 | tee "$tests_log" || rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            failed=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$tests_log")
+            [ -z "$failed" ] && status=1
+            for attempt in 1 2; do
+              still=""
+              for t in $failed; do
+                echo "::warning::$t failed; run $attempt of 2 again"
+                cargo test -p presto --test ios_unit --test device_ios -- --test-threads=1 --exact "$t" $capture || still="$still $t"
+              done
+              failed="$still"
+              [ -z "$failed" ] && break
+            done
+            [ -n "$failed" ] && status=1
+          fi
           cargo test -p presto --test device_ios_reuse || status=1
           pkill -f test-without-building || true
           for i in $(seq 1 50); do pgrep -f test-without-building >/dev/null || break; sleep 0.1; done
