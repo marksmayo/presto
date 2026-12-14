@@ -260,6 +260,8 @@ jobs:
           if [ -n "${{ inputs.device_filter }}" ]; then
             if [ "${{ inputs.trace }}" = "true" ]; then export PRESTO_IOS_TRACE=1; fi
             if [ "${{ inputs.prototype }}" = "true" ]; then export PRESTO_PROTOTYPE=1; fi
+            # S2's spike drives the simulator's Safari on a page of its own: it runs only when asked.
+            case "${{ inputs.device_filter }}" in *spike_safari_page*) export PRESTO_SAFARI_PAGE=1 ;; esac
             cargo test -p presto --test device_ios -- --test-threads=1 $capture "${{ inputs.device_filter }}" || status=1
             exit $status
           fi

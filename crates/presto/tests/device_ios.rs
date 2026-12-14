@@ -1927,3 +1927,77 @@ fn typing_into_an_empty_field_waits_for_its_echo_not_half_a_second() {
     // 700 ms and more); a first key's echo comes in ~100-200 ms.
     assert!(medians.iter().all(|(_, ms)| *ms < 450), "median typing times (ms): {medians:?}");
 }
+
+// S2's spike: can the agent read and drive a web page in the simulator's own Safari? Only with
+// PRESTO_SAFARI_PAGE=1 (the iOS workflow: device_filter=spike_safari_page, nocapture). It prints
+// `SPIKE ...` lines, and fails only if the page's text never reaches the accessibility tree.
+
+const SPIKE_PAGE: &str = "<!doctype html><title>Spike</title><h1>Spike page</h1>\
+<button onclick=\"document.getElementById('out').textContent='Tapped once'\">Tap me</button>\
+<p id=out>Not tapped</p><input placeholder=\"Your name\" aria-label=\"Your name\">\
+<div id=host></div><script>document.getElementById('host').attachShadow({mode:'closed'}).innerHTML='<p>Inside a closed root</p>'</script>";
+
+/// A server on a free port that answers every request with the spike page: its URL. The
+/// simulator shares the Mac's network, so its 127.0.0.1 is the Mac's.
+fn serve_spike_page() -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let Ok(mut s) = s else { continue };
+            std::thread::spawn(move || {
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{SPIKE_PAGE}", SPIKE_PAGE.len());
+            });
+        }
+    });
+    format!("http://127.0.0.1:{port}/")
+}
+
+#[test]
+fn spike_safari_page() {
+    if std::env::var("PRESTO_SAFARI_PAGE").is_err() {
+        return;
+    }
+    let Some(mut d) = device() else { return };
+    let url = serve_spike_page();
+    let t = std::time::Instant::now();
+    d.open_link(&url, None, true).unwrap();
+    println!("SPIKE opened {url} in {:?}", t.elapsed());
+    let t = std::time::Instant::now();
+    let heading = wait_for(&mut d, "Spike page", 30);
+    println!("SPIKE the heading {} after {:?}", if heading.is_some() { "is in the tree" } else { "never came" }, t.elapsed());
+    println!("SPIKE tree: {}", seen(&mut d, "safari-spike"));
+    let tree = d.screen().unwrap();
+    for e in tree.elements.iter().filter(|e| !e.label().is_empty()).take(40) {
+        println!("SPIKE   {} id={:?} label={:?} bounds={}", e.class, e.id, e.label(), e.bounds);
+    }
+    println!("SPIKE the closed root's text {}", if find(&tree, "Inside a closed root").is_some() { "is in the tree" } else { "is not in the tree" });
+    if let Some((x, y)) = find(&tree, "Tap me") {
+        let t = std::time::Instant::now();
+        d.tap(x, y).unwrap();
+        settled(&mut d);
+        let tapped = wait_for(&mut d, "Tapped once", 5).is_some();
+        println!("SPIKE a tap on \"Tap me\" {} ({:?})", if tapped { "worked" } else { "did nothing visible" }, t.elapsed());
+    } else {
+        println!("SPIKE no \"Tap me\" in the tree");
+    }
+    if let Some((x, y)) = find(&d.screen().unwrap(), "Your name") {
+        d.tap(x, y).unwrap();
+        settled(&mut d);
+        let typed = d.input_text("Ann").is_ok();
+        settled(&mut d);
+        let shown = d.screen().unwrap().elements.iter().any(|e| e.label() == "Ann" || e.text.contains("Ann"));
+        println!("SPIKE typing into the field: input {}, the text {} in the tree", if typed { "accepted" } else { "refused" }, if shown { "is" } else { "is not" });
+    } else {
+        println!("SPIKE no \"Your name\" field in the tree");
+    }
+    assert!(heading.is_some(), "the page's heading never reached the accessibility tree");
+}
