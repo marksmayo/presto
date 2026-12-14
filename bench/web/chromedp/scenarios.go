@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
@@ -288,12 +287,10 @@ func (f *flow) scrollUntil(sel, over string, limit time.Duration) {
 			// Under a phone's touch emulation the wheel does nothing: the box is scrolled by script.
 			_, _ = eval[any](f, fmt.Sprintf(`document.querySelector(%s).scrollBy(0, %f)`, jsString(over), step))
 		} else {
-			ctx, cancel := f.stepCtx()
-			_, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{Type: chromedp.MouseWheel, X: box[0], Y: box[1], DeltaY: step})
-			cancel()
-			if err != nil {
-				f.fail("%v", err)
-			}
+			// The wheel event with both deltas (the typed params leave a zero out, and the protocol wants it).
+			f.do(chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+				return t.Call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": box[0], "y": box[1], "deltaX": 0, "deltaY": step}, nil)
+			}))
 		}
 	}
 }
@@ -459,8 +456,14 @@ var scenarios = map[string]func(*flow){
 		tabCtx, cancelTab := chromedp.NewContext(f.ctx, chromedp.WithTargetID(id))
 		tab := &flow{ctx: tabCtx}
 		code := tab.textMatching("TAB-", tabRe)
-		_, _ = chromedp.Call(tabCtx, page.Close, cdp.Empty{})
-		cancelTab()
+		// Cancelling the tab's context closes the tab; it is given ten seconds.
+		closed := make(chan struct{})
+		go func() { cancelTab(); close(closed) }()
+		select {
+		case <-closed:
+		case <-time.After(10 * time.Second):
+			f.fail("the new tab did not close")
+		}
 		f.typ(`[placeholder="Verification code"]`, code)
 		f.tap(text("Verify"))
 		f.visible(text("Verified successfully"))
