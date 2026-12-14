@@ -17,10 +17,10 @@ pids=()
 # The Android field (PRESTO_BENCH_WEB_DEVICE=android): no Cypress (it drives no device), and
 # Appium (the mobile benchmark's install: its server and UiAutomator2 driver).
 android=""; [ "${PRESTO_BENCH_WEB_DEVICE:-}" = android ] && android=1
-for t in playwright puppeteer selenium webdriverio cypress e2e; do
+for t in playwright puppeteer selenium webdriverio vibium cypress e2e; do
   [ -n "$android" ] && [ "$t" = cypress ] && continue
   if wanted "$t"; then
-    (cd "$repo/bench/web/$t" && npm ci --no-audit --no-fund --loglevel=error && echo "$t: $(node run.mjs --version)") &
+    (cd "$repo/bench/web/$t" && VIBIUM_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund --loglevel=error && echo "$t: $(node run.mjs --version)") &
     pids+=("$!")
   fi
 done
