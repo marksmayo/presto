@@ -43,13 +43,17 @@ abstract class Base {
 
     /** An element, waited for. */
     protected fun find(selector: BySelector, ms: Long = WAIT_MS): UiObject2 =
-        device.wait(Until.findObject(selector), ms) ?: error("not found: $selector")
+        device.wait(Until.findObject(selector), ms) ?: error("not found: $selector; on screen: ${onScreen()}")
+
+    /** What is on screen, for a failure's message: the texts and descriptions of the elements. */
+    protected fun onScreen(): String =
+        device.findObjects(By.clazz(Pattern.compile(".*"))).mapNotNull { it.text ?: it.contentDescription }.filter { it.isNotBlank() }.take(40).joinToString(" | ")
 
     /** Whether the element shows within `ms`. */
     protected fun shows(selector: BySelector, ms: Long = WAIT_MS): Boolean = device.wait(Until.hasObject(selector), ms)
 
     protected fun visible(selector: BySelector, ms: Long = WAIT_MS) {
-        check(shows(selector, ms)) { "not visible: $selector" }
+        check(shows(selector, ms)) { "not visible: $selector; on screen: ${onScreen()}" }
     }
 
     protected fun hidden(selector: BySelector, ms: Long = 7_000) {
@@ -101,7 +105,6 @@ abstract class Base {
 
     protected fun back() {
         device.pressBack()
-        device.waitForIdle()
     }
 
     protected fun width() = device.displayWidth
