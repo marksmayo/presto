@@ -92,6 +92,19 @@ enum Outcome {
 
 pub type StepCallback<'a> = Box<dyn FnMut(&StepResult) + 'a>;
 
+/// A step's line for PRESTO_TIMINGS: its time, its status and its name, indented by how deep in
+/// subflows it is, all on one line (a name that holds a newline is cut to one).
+pub fn step_timing_line(r: &StepResult) -> String {
+    let status = match r.status {
+        StepStatus::Passed => "passed",
+        StepStatus::Failed => "failed",
+        StepStatus::Warned => "warned",
+        StepStatus::Skipped => "skipped",
+    };
+    let name = r.name.split_whitespace().collect::<Vec<_>>().join(" ");
+    format!("timing: step {} ms {status}: {}{name}", r.duration.as_millis(), "  ".repeat(r.depth.saturating_sub(1)))
+}
+
 pub struct Runner<'a> {
     dev: &'a mut dyn Device,
     opts: RunOptions,

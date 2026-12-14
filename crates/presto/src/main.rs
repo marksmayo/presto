@@ -842,8 +842,8 @@ fn run_on_device(
     continue_on_failure: bool,
     retries: u32,
 ) -> Result<Vec<FlowReport>> {
-    // PRESTO_TIMINGS: how long the device took to connect and to close, on stderr (a flow's
-    // own time leaves both out).
+    // PRESTO_TIMINGS: how long the device took to connect and to close, and each step's own time,
+    // on stderr (a flow's own time leaves the first two out).
     let timings = std::env::var_os("PRESTO_TIMINGS").is_some();
     let started = std::time::Instant::now();
     let mut dev = connect(platform, serial, !keep_animations)?;
@@ -873,7 +873,12 @@ fn run_on_device(
             let ui2 = ui.clone();
             let result = {
                 let mut runner = Runner::new(dev.as_mut(), o.clone()).with_subflows(subflows.clone());
-                runner.on_step = Some(Box::new(move |s| ui2.step(shard, s)));
+                runner.on_step = Some(Box::new(move |s| {
+                    if timings {
+                        eprintln!("{}", presto::runner::step_timing_line(s));
+                    }
+                    ui2.step(shard, s)
+                }));
                 steps.mark(&format!("flow began ({name})"));
                 let result = runner.run_flow(&flow);
                 steps.mark(&format!("flow ended ({name})"));
