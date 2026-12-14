@@ -117,15 +117,44 @@ abstract class Base {
         device.swipe(x1, y1, x2, y2, (ms / 5).toInt().coerceAtLeast(1))
     }
 
-    /** A tap that is held 100 ms, as a finger's is: a gesture handler counts the presses. */
-    protected fun press(x: Int, y: Int) = device.swipe(x, y, x, y, 20)
+    /** A tap held for `ms` (150 by default: a gesture handler counts a press only after about 130 ms), as a finger's is. */
+    protected fun press(x: Int, y: Int, ms: Long = 150) = device.swipe(x, y, x, y, (ms / 5).toInt())
 
-    /** Two such taps, 80 ms apart: a double tap. */
+    /** Two such taps, 40 ms apart: a double tap. */
     protected fun doubleTap(el: UiObject2) {
         val c = el.visibleCenter
         press(c.x, c.y)
-        sleep(80)
+        sleep(40)
         press(c.x, c.y)
+    }
+
+    /** A swipe from the element's middle, a long way (a fraction of the screen) in the direction: a quick drag. */
+    protected fun swipeFrom(el: UiObject2, direction: Direction, dist: Double = 0.25, ms: Long = 250) {
+        val c = el.visibleCenter
+        val dx = (width() * dist).toInt()
+        val dy = (height() * dist).toInt()
+        val (tx, ty) = when (direction) {
+            Direction.LEFT -> (c.x - dx) to c.y
+            Direction.RIGHT -> (c.x + dx) to c.y
+            Direction.UP -> c.x to (c.y - dy)
+            Direction.DOWN -> c.x to (c.y + dy)
+        }
+        drag(c.x, c.y, tx.coerceIn(1, width() - 1), ty.coerceIn(1, height() - 1), ms)
+    }
+
+    /** The keyboard's action key (Done, Go, Search, Send), as a finger presses it; Enter where there is none. */
+    protected fun enter() {
+        val key = device.findObject(By.pkg("com.google.android.inputmethod.latin").desc(Pattern.compile("(?i)done|go|search|send|enter|next")))
+        if (key != null) key.tap() else device.pressEnter()
+    }
+
+    /** A tap, again when what it should have opened did not: as Maestro's tapOn does, up to three times. */
+    protected fun tapUntil(selector: BySelector, expected: BySelector, ms: Long = 3_000) {
+        repeat(3) {
+            tap(selector)
+            if (shows(expected, ms)) return
+        }
+        visible(expected)
     }
 
     /** Digits and letters typed as the key events a keyboard sends, one key at a time. */

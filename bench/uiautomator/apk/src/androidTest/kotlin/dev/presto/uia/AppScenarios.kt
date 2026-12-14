@@ -140,15 +140,14 @@ class AppScenarios : Base() {
         addToCart("9", "XL")
         addToCart("21", "M")
         visible(text("Cart (3)"))
-        tap(id("cart-button"))
-        visible(text("Trail Cap"))
+        tapUntil(id("cart-button"), text("Trail Cap"))
         visible(text("Classic Sneaker"))
         tap(id("line-plus-0"))
         tap(id("line-plus-0"))
         expectText(id("line-qty-0"), "× 3")
         tap(id("line-minus-0"))
         expectText(id("line-qty-0"), "× 2")
-        find(id("cart-line-1")).swipe(Direction.LEFT, 0.4f)
+        swipeFrom(find(id("cart-line-1")), Direction.LEFT, 0.4)
         tap(id("remove-1"))
         hidden(text("Trail Notebook"))
         hidden(id("cart-line-2"))
@@ -267,7 +266,7 @@ class AppScenarios : Base() {
         scrollTo(id("like-1"), Direction.UP, attempts = 80)
         // Pull to refresh, until it does.
         var i = 0
-        while (i++ < 3 && !exists(textMatches("Refreshed \\d+\u00d7"))) find(id("like-1")).swipe(Direction.DOWN, 0.4f)
+        while (i++ < 3 && !exists(textMatches("Refreshed \\d+\u00d7"))) swipeFrom(find(id("like-1")), Direction.DOWN, 0.4)
         visible(textMatches("Refreshed \\d+\u00d7"), 5_000)
         drag(width() / 2, (height() * 0.7).toInt(), width() / 2, (height() * 0.35).toInt(), 300)
     }
@@ -347,7 +346,7 @@ class AppScenarios : Base() {
         guest()
         lab("gestures")
         for ((n, dir) in listOf(1 to Direction.LEFT, 2 to Direction.RIGHT, 3 to Direction.UP, 4 to Direction.DOWN)) {
-            find(id("swipe-pad")).swipe(dir, 0.25f)
+            swipeFrom(find(id("swipe-pad")), dir, 0.25)
             visible(text("Last swipe: ${dir.name} ($n)"))
         }
         val pad = find(id("tap-pad")).visibleBounds
@@ -398,7 +397,7 @@ class AppScenarios : Base() {
         val y = track.centerY()
         drag(track.left + track.height() / 2, y, (track.left + track.width() * 0.95).toInt(), y, 400)
         visible(textMatches("Volume: (7\\d|8\\d|9\\d|100)"))
-        find(id("drag-card")).swipe(Direction.DOWN, 0.3f)
+        swipeFrom(find(id("drag-card")), Direction.DOWN, 0.3)
         visible(text("Dropped in the zone"))
         // Cards along a row: scrolled the other way across the row until Card 25 shows.
         val row = find(text("Card 1")).visibleCenter.y
@@ -421,9 +420,9 @@ class AppScenarios : Base() {
     private fun letters(n: Int): String = (1..n).map { ('a'..'z').random() }.joinToString("")
 
     private fun dismissOrderPopups() {
-        if (shows(id("rate-title"), 1_000)) still(id("rate-later")).tap()
-        if (shows(id("badge-title"), 1_000)) still(id("badge-close")).tap()
-        if (shows(id("survey-title"), 1_000)) {
+        if (shows(id("rate-title"), 7_000)) still(id("rate-later")).tap()
+        if (shows(id("badge-title"), 7_000)) still(id("badge-close")).tap()
+        if (shows(id("survey-title"), 7_000)) {
             still(id("nps-9")).tap()
             visible(text("Your score: 9"))
             tap(id("nps-submit"))
@@ -496,7 +495,7 @@ class AppScenarios : Base() {
         signIn("5550101234", "123456", remember = false)
         tap(id("tab-shop"))
         typeInto(id("search-input"), "sneaker")
-        device.pressEnter()
+        enter()
         visible(text("Searched for \"sneaker\""))
         visible(text("6 products"), 5_000)
         tap(text("City Sneaker"))
@@ -568,13 +567,13 @@ class AppScenarios : Base() {
             visible(text("Buy milk"))
         }
         typeInto(id("key-input"), "hello")
-        device.pressEnter()
+        enter()
         visible(text("Submitted: hello"))
         tap(id("key-input"))
         repeat(2) { device.pressKeyCode(KeyEvent.KEYCODE_DEL) }
         visible(text("Backspaces: 2"))
         device.pressKeyCode(KeyEvent.KEYCODE_DEL)
-        device.pressEnter()
+        enter()
         visible(text("Submitted: he"))
         // copyTextFrom, pasteText: the text read, then typed.
         typeInto(id("paste-input"), find(id("copy-source")).text)
@@ -686,6 +685,8 @@ class AppScenarios : Base() {
             tap(id("allow-photos"))
             tap(textMatches("Allow Full Access|Allow Access to All Photos|Allow all|Allow"))
         }
+        // The system's permission dialog for the photos, when it comes: Allow.
+        if (shows(text("Allow"), 3_000)) tap(text("Allow"))
         visible(textMatches("Photos: \\d+"))
         // addMedia: the photo pushed to the gallery and shown to the media scanner (run.mjs pushes it).
         tap(id("refresh-device"))

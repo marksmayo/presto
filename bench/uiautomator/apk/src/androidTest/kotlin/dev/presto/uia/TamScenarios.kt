@@ -94,7 +94,7 @@ class TamScenarios : Base() {
     fun modal_flow() {
         open("Modal Flow")
         tap(id("open-modal-button"))
-        tap(id("continue-button"))
+        tapUntil(id("continue-button"), textMatches("(?i)confirm"))
         // The native alert's button, which Android spells in capitals.
         tap(textMatches("(?i)confirm"))
         find(text("Flow completed"))
@@ -148,8 +148,7 @@ class TamScenarios : Base() {
         open("Debounced Search")
         type(id("search-input"), "benchmark target")
         hideKeyboard()
-        tap(id("result-Benchmark Target"))
-        find(text("Selected Benchmark Target"))
+        tapUntil(id("result-Benchmark Target"), text("Selected Benchmark Target"))
     }
 
     @Test
@@ -228,7 +227,7 @@ class TamScenarios : Base() {
         hideKeyboard()
         type(into(id("last-name-input")), "Merchant")
         hideKeyboard()
-        tap(id("continue-button"))
+        tapUntil(id("continue-button"), id("phone-input"))
         type(id("phone-input"), "0612435678")
         hideKeyboard()
         tap(id("continue-button"))
