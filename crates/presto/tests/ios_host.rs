@@ -288,9 +288,10 @@ fn the_prompt_poll_asks_only_for_a_screen_that_changed() {
 }
 
 #[test]
-fn an_app_that_is_a_web_address_is_launched_as_safari_and_opens_the_address() {
-    // A web flow's `url:` is its app. On a phone that is Safari: launched (as the app it is),
-    // then the address opened in it, so a web flow runs in the simulator's browser.
+fn an_app_that_is_a_web_address_brings_safari_forward_and_opens_the_address() {
+    // A web flow's `url:` is its app. On a phone that is Safari, brought forward as it is (not
+    // stopped and started again for every flow: a cold start brings its first-run tip back), then
+    // the address opened in it, so a web flow runs in the simulator's browser.
     use presto::device::LaunchOptions;
     let _one = serial();
     let (mut d, log) = device("web-address", Duration::ZERO, |req| match req["op"].as_str() {
@@ -300,10 +301,10 @@ fn an_app_that_is_a_web_address_is_launched_as_safari_and_opens_the_address() {
     let n = simctl_runs();
     let o = LaunchOptions { stop_app: true, clear_state: true, ..Default::default() };
     d.launch_app("http://127.0.0.1:4280/e/login-form", &o).unwrap();
-    assert_eq!(simctl_runs(), n + 3, "Safari granted location, launched, then the address opened");
+    assert_eq!(simctl_runs(), n + 1, "only the address opened by simctl: Safari was not launched by it");
     let seen = log.lock().unwrap().clone();
-    let wait = seen.iter().find(|s| s.req["op"] == "launched").expect("the wait for Safari");
-    assert_eq!(wait.req["app"], "com.apple.mobilesafari", "{seen:?}");
+    let launch = seen.iter().find(|s| s.req["op"] == "launch").expect("Safari brought forward by the agent");
+    assert_eq!((&launch.req["app"], &launch.req["activate"]), (&serde_json::json!("com.apple.mobilesafari"), &serde_json::json!(true)), "{seen:?}");
     assert!(!seen.iter().any(|s| s.req["app"] == "http://127.0.0.1:4280/e/login-form"), "the address is never an app id: {seen:?}");
 }
 

@@ -1454,13 +1454,11 @@ impl Device for IosDevice {
     }
 
     fn launch_app(&mut self, app: &str, o: &LaunchOptions) -> Result<()> {
-        // A web flow's `url:` is its app: on a phone that is Safari, with the address opened in
-        // it. Safari is stopped and started as any app is; its website data is not cleared.
+        // A web flow's `url:` is its app: on a phone that is Safari, brought forward as it is
+        // (stopping and starting it for each flow brings its first-run tip back, and takes 20 s
+        // or more), with the address opened in it. Its website data is not cleared.
         if app.starts_with("http://") || app.starts_with("https://") {
-            // (A page's location prompt answered; Safari is given no other grant: the default one
-            // is every permission, written into the privacy database.)
-            let permissions = if o.permissions.is_empty() { vec![("location".to_string(), "allow".to_string())] } else { o.permissions.clone() };
-            let safari = LaunchOptions { clear_state: false, stop_app: true, permissions, ..o.clone() };
+            let safari = LaunchOptions { clear_state: false, stop_app: false, ..o.clone() };
             self.launch_app(SAFARI, &safari)?;
             return self.open_link(app, None, true);
         }

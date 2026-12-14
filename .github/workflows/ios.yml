@@ -192,6 +192,10 @@ jobs:
             curl -fsSL --retry 5 -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip
             mkdir -p "$RUNNER_TEMP/maestro" && unzip -q -o "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro"
             out="$RUNNER_TEMP/ios-flows-output"; mkdir -p "$out"
+            # The same neutral prep as presto's run has: Safari's first-run tip closed once, by presto.
+            cargo build -q --release -p presto
+            target/release/presto --platform ios --device "$UDID" test --no-ansi bench/ci/safari-ios-prep.yaml > "$out/prep.txt" 2>&1 || true
+            tail -12 "$out/prep.txt"
             for f in $(echo "${{ inputs.safari_maestro_flows }}" | tr ',' ' '); do
               python3 bench/ci/safari-maestro-flow.py "$f" "$RUNNER_TEMP/maestro-$f.yaml"
               echo "=== Maestro flow $f in Safari on iOS"
@@ -209,6 +213,9 @@ jobs:
             bash bench/web/serve-app.sh
             cargo build -q --release -p presto
             out="$RUNNER_TEMP/ios-flows-output"; mkdir -p "$out"
+            # Safari's first-run tip closed once, before the tool runs (bench/ci/safari-ios-prep.yaml).
+            target/release/presto --platform ios --device "$UDID" test --no-ansi bench/ci/safari-ios-prep.yaml > "$out/prep.txt" 2>&1 || true
+            tail -12 "$out/prep.txt"
             for f in $(echo "${{ inputs.safari_web_flows }}" | tr ',' ' '); do
               echo "=== web flow $f in Safari on iOS"
               PRESTO_IOS_TRACE=1 target/release/presto --platform ios --device "$UDID" test --no-ansi "bench/web-flows/$f.yaml" > "$out/web-$f.txt" 2>&1 || status=1
