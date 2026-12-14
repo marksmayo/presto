@@ -50,12 +50,25 @@ install_appium() {
   APPIUM_HOME="$HOME/.appium" npx --prefix bench/appium appium driver install uiautomator2@8.0.0
 }
 
+# Raw UiAutomator: the app and test APKs of bench/uiautomator (run-android.sh installs them on the
+# emulator), built by its Gradle wrapper with the job's JDK and Android SDK.
+install_uiautomator() {
+  # Maven Central answers 429 now and then (run 49285176018): the build is tried up to three times.
+  for attempt in 1 2 3; do
+    (cd bench/uiautomator && bash ./gradlew --no-daemon -q :apk:assembleDebug :apk:assembleDebugAndroidTest) && break
+    [ "$attempt" = 3 ] && return 1
+    sleep 20
+  done
+  ls -l bench/uiautomator/apk/build/outputs/apk/debug/*.apk bench/uiautomator/apk/build/outputs/apk/androidTest/debug/*.apk
+}
+
 # Each wanted tool in the background; any one failing fails the setup.
 pids=()
 if wanted maestro; then install_maestro & pids+=("$!"); fi
 if wanted maestro-runner; then install_maestro_runner & pids+=("$!"); fi
 if wanted speedrun; then install_speedrun & pids+=("$!"); fi
 if wanted appium; then install_appium & pids+=("$!"); fi
+if wanted uiautomator; then install_uiautomator & pids+=("$!"); fi
 # e2e and Argent at their pinned versions.
 if wanted e2e; then npm_ci bench/e2e & pids+=("$!"); fi
 if wanted argent; then npm_ci bench/argent & pids+=("$!"); fi

@@ -18,4 +18,7 @@
 /bench/web/cypress/cypress/downloads/
 # Coverage runs leave these where a test binary ran
 *.profraw
+/bench/uiautomator/.gradle/
+/bench/uiautomator/**/build/
+/bench/uiautomator/local.properties
 /bench/web/chromedp/chromedp-bench*

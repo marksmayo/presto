@@ -840,6 +840,33 @@ fn the_ios_device_tests_run_a_failed_test_again_before_the_job_fails() {
 }
 
 #[test]
+fn raw_uiautomator_is_an_android_tool_of_instrumentation_tests_run_by_a_wrapper() {
+    // Google's UiAutomator library as an Android developer writes it: Kotlin instrumentation tests
+    // (bench/uiautomator/apk), one per scenario, run through `am instrument` by run.mjs. Android's
+    // Settings, the Speedrun Bench app and Tester Army's benchmark; not the invalid flow, not iOS.
+    let android = tools_for(Path::new("/work/presto"), &Host::Unix, Platform::Android);
+    let uia = android.iter().find(|t| t.name == "uiautomator").expect("uiautomator on Android");
+    let (argv, dir) = presto_bench::orchestrate::invocation(uia, "taps").unwrap();
+    assert_eq!(argv[0], "node");
+    assert!(argv[1].replace('\\', "/").ends_with("bench/uiautomator/run.mjs"), "{argv:?}");
+    assert_eq!(argv.last().unwrap(), "taps.yaml");
+    assert!(dir.replace('\\', "/").ends_with("bench/flows"), "{dir}");
+    let (argv, dir) = presto_bench::orchestrate::invocation(uia, "app/cart").unwrap();
+    assert_eq!(argv.last().unwrap(), "cart.yaml");
+    assert!(dir.replace('\\', "/").ends_with("bench/uiautomator/app"), "{dir}");
+    let (_, dir) = presto_bench::orchestrate::invocation(uia, "tam/async_states").unwrap();
+    assert!(dir.replace('\\', "/").ends_with("bench/uiautomator/tam"), "{dir}");
+    assert!(presto_bench::orchestrate::invocation(uia, "invalid").is_none(), "no flow file to reject");
+    assert_eq!(uia.version_argv.last().unwrap(), "--version");
+    assert!(uia.env.iter().any(|(k, _)| k == "PRESTO_BENCH_DEVICE"), "{:?}", uia.env);
+    assert!(uia.agent_processes.contains(&"dev.presto.uia".to_string()), "{:?}", uia.agent_processes);
+    assert!(uia.install_files.iter().all(|f| f.replace('\\', "/").contains("bench/uiautomator/apk/build/outputs/apk")), "{:?}", uia.install_files);
+    // An Android tool: not on a simulator.
+    let ios = tools_for(Path::new("/work/presto"), &Host::Unix, Platform::Ios);
+    assert!(!ios.iter().any(|t| t.name == "uiautomator"));
+}
+
+#[test]
 fn the_safari_field_on_ios_is_presto_and_maestro_on_the_web_flows() {
     // Safari in the iOS Simulator: an iOS field (one simulator, a tool at a time), whose scenarios
     // are web flows translated for it (bench/web-flows/safari-ios: appId com.apple.mobilesafari,

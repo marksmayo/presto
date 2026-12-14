@@ -42,6 +42,19 @@ if (Wanted "appium") {
     npx --prefix bench\appium appium driver install uiautomator2@8.0.0
     "APPIUM_HOME=$env:APPIUM_HOME" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 }
+# Raw UiAutomator: the app and test APKs of bench\uiautomator (run-android-windows.ps1 installs them on
+# the emulator), built by its Gradle wrapper with the job's JDK 17 and Android SDK.
+if (Wanted "uiautomator") {
+    Push-Location bench\uiautomator
+    # Maven Central answers 429 now and then: the build is tried up to three times.
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        .\gradlew.bat --no-daemon -q :apk:assembleDebug :apk:assembleDebugAndroidTest
+        if ($LASTEXITCODE -eq 0) { break }
+        if ($attempt -eq 3) { throw "the UiAutomator APKs did not build" }
+        Start-Sleep 20
+    }
+    Pop-Location
+}
 if (Wanted "e2e") { Npm-Ci bench\e2e }
 if (Wanted "argent") { Npm-Ci bench\argent }
 

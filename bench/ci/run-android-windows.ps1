@@ -28,6 +28,12 @@ function Install-Apk([string]$apk) {
 }
 Install-Apk "$env:RUNNER_TEMP\apps\speedrun-bench.apk"
 Install-Apk "$env:RUNNER_TEMP\apps\mobile-benchmark.apk"
+# Raw UiAutomator's app and test APKs, built by the setup (when it is among the tools), installed once.
+$uia = "bench\uiautomator\apk\build\outputs\apk"
+if ((Test-Path "$uia\debug\apk-debug.apk") -and (Test-Path "$uia\androidTest\debug\apk-debug-androidTest.apk")) {
+    Install-Apk "$uia\debug\apk-debug.apk"
+    Install-Apk "$uia\androidTest\debug\apk-debug-androidTest.apk"
+}
 # Settled before any tool runs, the same for all of them: the boot leaves app compilation
 # pending (done at once now, not during a run), and the guest stays busy for minutes after
 # booting on WHPX (an app's start took 13 s against 4-5 s in a run's first minutes). Until its
