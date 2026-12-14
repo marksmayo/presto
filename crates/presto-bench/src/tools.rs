@@ -383,7 +383,7 @@ pub fn web_tools_in(repo: &Path, phone: Option<&str>, browser: Browser) -> Vec<T
     }
     if browser == Browser::Firefox {
         // (WebdriverIO's port drives Chrome only so far.)
-        all.retain(|t| t.name != "maestro" && t.name != "webdriverio");
+        all.retain(|t| t.name != "maestro" && t.name != "webdriverio" && t.name != "chromedp");
         for t in &mut all {
             match t.name.as_str() {
                 "presto" => t.test_argv.splice(3..3, ["--device".to_string(), "firefox".to_string()]).for_each(drop),
@@ -414,7 +414,7 @@ pub fn web_android_tools(repo: &Path) -> Vec<Tool> {
     // Chrome on Android cannot make, and its persistent mode fails there ("the default context
     // identity is unavailable").
     // WebdriverIO's port drives desktop Chrome only so far.
-    let mut all: Vec<Tool> = web_tools_for(repo, None).into_iter().filter(|t| t.name != "cypress" && t.name != "e2e" && t.name != "webdriverio").collect();
+    let mut all: Vec<Tool> = web_tools_for(repo, None).into_iter().filter(|t| t.name != "cypress" && t.name != "e2e" && t.name != "webdriverio" && t.name != "chromedp").collect();
     for t in &mut all {
         t.flow_variant = Some("android".into());
         match t.name.as_str() {
@@ -644,6 +644,23 @@ pub fn web_tools_for(repo: &Path, phone: Option<&str>) -> Vec<Tool> {
             flow_variant: phone.map(String::from),
         });
     }
+    // chromedp: its tests are Go, one binary (bench/web/chromedp, built by setup-web.sh) run with the
+    // flow's file name as run.mjs is; its install is that binary (Go and Chrome are not counted).
+    let chromedp = repo.join("bench").join("web").join("chromedp").join(if cfg!(windows) { "chromedp-bench.exe" } else { "chromedp-bench" }).display().to_string();
+    all.push(Tool {
+        name: "chromedp".into(),
+        runner: Runner::Native,
+        test_argv: vec![chromedp.clone()],
+        version_argv: vec![chromedp.clone(), "--version".into()],
+        env: phone.map(|p| vec![("PRESTO_BENCH_EMULATE".to_string(), p.to_string())]).unwrap_or_default(),
+        flows_dir: flows.display().to_string(),
+        suite_dirs: web(&flows),
+        flow_ext: "yaml".into(),
+        skips: vec![],
+        install_files: vec![chromedp],
+        agent_processes: vec![],
+        flow_variant: phone.map(String::from),
+    });
     all
 }
 
