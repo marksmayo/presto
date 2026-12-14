@@ -864,3 +864,25 @@ fn between_runs_a_safari_field_idles_so_safari_has_finished_closing_the_last_ses
     let near = &wf[at.saturating_sub(300)..(at + 120).min(wf.len())];
     assert!(near.contains("safari"), "only on the Safari field: {near}");
 }
+
+#[test]
+fn chromedp_is_a_go_binary_beside_the_node_code_tools_in_chrome_only() {
+    // chromedp's tests are Go: one binary (bench/web/chromedp, built by setup-web.sh), run with the
+    // flow's file name as the node tools' run.mjs is. Chrome only: it speaks Chrome's DevTools protocol.
+    use presto_bench::tools::{web_android_tools, web_tools_in, Browser};
+    let repo = Path::new("/work/presto");
+    let all = tools_for(repo, &Host::Unix, Platform::Web);
+    let tool = all.iter().find(|t| t.name == "chromedp").expect("chromedp in the Chrome field");
+    let (argv, dir) = presto_bench::orchestrate::invocation(tool, "web/login_form").unwrap();
+    assert!(argv[0].replace('\\', "/").trim_end_matches(".exe").ends_with("bench/web/chromedp/chromedp-bench"), "{argv:?}");
+    assert_eq!(argv.last().unwrap(), "login_form.yaml");
+    assert!(dir.replace('\\', "/").ends_with("bench/web-flows"), "{dir}");
+    assert_eq!(tool.version_argv.last().unwrap(), "--version");
+    assert!(tool.install_files[0].replace('\\', "/").trim_end_matches(".exe").ends_with("bench/web/chromedp/chromedp-bench"), "{:?}", tool.install_files);
+    for browser in [Browser::Firefox, Browser::Safari] {
+        let names: Vec<String> = web_tools_in(repo, None, browser).into_iter().map(|t| t.name).collect();
+        assert!(!names.contains(&"chromedp".to_string()), "{browser:?}: {names:?}");
+    }
+    let device: Vec<String> = web_android_tools(repo).into_iter().map(|t| t.name).collect();
+    assert!(!device.contains(&"chromedp".to_string()), "{device:?}");
+}

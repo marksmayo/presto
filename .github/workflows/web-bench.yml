@@ -113,6 +113,11 @@ jobs:
           git worktree add ../base FETCH_HEAD
           (cd ../base && cargo build --release -p presto)
           echo "A/B base ${{ inputs.ab_base }}: $(git -C ../base rev-parse HEAD); PR: $(git rev-parse HEAD)"
+      # chromedp's tests are Go: the toolchain its module names, for the binary setup-web.sh builds.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: bench/web/chromedp/go.mod
+          cache-dependency-path: bench/web/chromedp/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: 22

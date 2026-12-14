@@ -92,6 +92,7 @@ fn repo(tool: &str) -> Option<&'static str> {
         "selenium" => "https://github.com/SeleniumHQ/selenium",
         "webdriverio" => "https://github.com/webdriverio/webdriverio",
         "vibium" => "https://github.com/VibiumDev/vibium",
+        "chromedp" => "https://github.com/chromedp/chromedp",
         "cypress" => "https://github.com/cypress-io/cypress",
         _ => return None,
     })

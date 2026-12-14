@@ -451,6 +451,7 @@ fn the_web_tools_link_to_their_repositories_too() {
     // The web field's code tools, as the README's web tables name them (the sample has three).
     for (names, links) in [
         (["playwright", "puppeteer", "selenium"], [("playwright", "https://github.com/microsoft/playwright"), ("puppeteer", "https://github.com/puppeteer/puppeteer"), ("selenium", "https://github.com/SeleniumHQ/selenium")]),
+        (["chromedp", "cypress", "selenium"], [("chromedp", "https://github.com/chromedp/chromedp"), ("cypress", "https://github.com/cypress-io/cypress"), ("selenium", "https://github.com/SeleniumHQ/selenium")]),
         (["webdriverio", "cypress", "selenium"], [("webdriverio", "https://github.com/webdriverio/webdriverio"), ("cypress", "https://github.com/cypress-io/cypress"), ("selenium", "https://github.com/SeleniumHQ/selenium")]),
         (["vibium", "puppeteer", "playwright"], [("vibium", "https://github.com/VibiumDev/vibium"), ("puppeteer", "https://github.com/puppeteer/puppeteer"), ("playwright", "https://github.com/microsoft/playwright")]),
     ] {
