@@ -1,0 +1,17 @@
+# The simulator's Safari, ready for a web flow (S2): its first-run tip closed once, before any tool
+# runs, so every tool meets the same Safari. Run by presto (whichever tool is under test); a tip
+# that is not there is no error.
+appId: com.apple.mobilesafari
+---
+- launchApp
+- openLink: http://127.0.0.1:4280/
+- runFlow:
+    when:
+      visible: Close
+    commands:
+      - tapOn: Close
+- runFlow:
+    when:
+      visible: Close
+    commands:
+      - tapOn: Close
