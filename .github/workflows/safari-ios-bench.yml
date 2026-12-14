@@ -6,6 +6,10 @@ name: safari-ios-bench
 # shares the Mac's network). An iOS field of the harness (presto-bench run --platform ios) with
 # PRESTO_BENCH_IOS_BROWSER=safari.
 on:
+  # TEMPORARY: a new workflow cannot be dispatched until it is on the default branch; this branch's
+  # pushes run it, on the defaults below. Removed before it merges.
+  push:
+    branches: [s2-safari-ios-field]
   workflow_dispatch:
     inputs:
       iterations:
@@ -97,7 +101,7 @@ jobs:
           scenarios=$(echo "$flows" | tr ',' '\n' | sed 's|^|web/|' | paste -sd, -)
           tools="${{ inputs.tools }}"; [ -n "$tools" ] || tools=presto,maestro
           target/harness/presto-bench run --platform ios --device "$UDID" --tools "$tools" \
-            --scenarios "$scenarios" --iterations "${{ inputs.iterations }}" \
+            --scenarios "$scenarios" --iterations "${{ inputs.iterations || '2' }}" \
             --version-runs 0 --out results.json --outputs outputs
       - uses: ./.github/actions/upload-retry
         if: always()
