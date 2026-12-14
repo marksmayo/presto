@@ -37,3 +37,7 @@ schemes:
     build:
       targets:
         XCUIBenchTests: [test]
+    # The test action: without it `xcodebuild test-without-building` says the scheme is not configured for it.
+    test:
+      targets:
+        - XCUIBenchTests
