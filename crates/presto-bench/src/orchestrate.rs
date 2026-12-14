@@ -558,6 +558,11 @@ impl Plan<'_> {
             // A desktop run's browser is its own and each flow clears the site's state: nothing
             // to reset. Chrome on a device is shared: its flags and debug-app setting reset.
             crate::tools::Platform::Web => {
+                // The run gap (see `web_run_gap`): idle here, before the run's timer starts.
+                let gap = crate::tools::web_run_gap(&|k| std::env::var(k).ok());
+                if !gap.is_zero() {
+                    std::thread::sleep(gap);
+                }
                 if let Some(pkg) = self.web_android_browser {
                     reset_chrome_with(self.serial, pkg, &|args: &[&str]| {
                         Command::new("adb").args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()

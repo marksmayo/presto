@@ -14,10 +14,12 @@ import os
 import re
 import sys
 
+# The flows at least one tool passes in Safari on the iOS simulator (run 49248396273: 15 flows tried, both tools
+# failed context_menu_trap, date_picker, native_dialogs, new_tab_flow, playbook_cleanup and stale_dom, whose
+# steps need a button with no text of its own, text Safari's tree splits, a system alert or a second tab).
 FLOWS = [
-    "aria_hidden_flow", "context_menu_trap", "date_picker", "deferred_dialog", "div_soup",
-    "filter_deep_link", "iframe_form", "native_dialogs", "new_tab_flow", "overlay_trap",
-    "playbook_cleanup", "price_sorting", "product_reviews", "shadow_dom_form", "stale_dom",
+    "aria_hidden_flow", "deferred_dialog", "div_soup", "filter_deep_link", "iframe_form",
+    "overlay_trap", "price_sorting", "product_reviews", "shadow_dom_form",
 ]
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))

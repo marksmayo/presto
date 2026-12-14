@@ -101,7 +101,7 @@ jobs:
           scenarios=$(echo "$flows" | tr ',' '\n' | sed 's|^|web/|' | paste -sd, -)
           tools="${{ inputs.tools }}"; [ -n "$tools" ] || tools=presto,maestro
           target/harness/presto-bench run --platform ios --device "$UDID" --tools "$tools" \
-            --scenarios "$scenarios" --iterations "${{ inputs.iterations || '2' }}" \
+            --scenarios "$scenarios" --iterations "${{ inputs.iterations || '5' }}" \
             --version-runs 0 --out results.json --outputs outputs
       - uses: ./.github/actions/upload-retry
         if: always()

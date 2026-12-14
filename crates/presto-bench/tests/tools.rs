@@ -141,7 +141,7 @@ fn on_the_web_the_code_tools_run_their_own_port_of_each_flow() {
     // Playwright, Puppeteer, Selenium, WebdriverIO, Cypress and e2e: each test is code, a port of
     // the flow in bench/web/<tool>, run by its run.mjs given the flow's file name.
     let all = tools_for(Path::new("/work/presto"), &Host::Unix, Platform::Web);
-    for name in ["playwright", "puppeteer", "selenium", "webdriverio", "cypress", "e2e"] {
+    for name in ["playwright", "puppeteer", "selenium", "webdriverio", "vibium", "cypress", "e2e"] {
         let tool = all.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("missing {name}"));
         assert!(matches!(tool.runner, presto_bench::measure::Runner::Native), "{name}");
         let (argv, dir) = presto_bench::orchestrate::invocation(tool, "web/login_form").unwrap();
@@ -528,14 +528,29 @@ fn every_job_that_uses_a_local_action_checks_the_repo_out_first() {
         let wf = std::fs::read_to_string(root.join(".github/workflows").join(file)).unwrap();
         let mut job = String::new();
         let mut checked_out = false;
+        // The checkout step being read, and whether it is of another repository (which has no local actions).
+        let mut in_checkout = false;
+        let mut other_repo = false;
         for line in wf.lines() {
             // A job's name: two spaces in, then a name and a colon.
             if line.starts_with("  ") && !line.starts_with("   ") && line.trim_end().ends_with(':') && !line.trim_start().starts_with('#') {
                 job = line.trim().trim_end_matches(':').to_string();
                 checked_out = false;
+                in_checkout = false;
+            }
+            // A step starts at a dash: a checkout step before it, of this repository, is done.
+            if line.trim_start().starts_with("- ") {
+                if in_checkout && !other_repo {
+                    checked_out = true;
+                }
+                in_checkout = false;
             }
             if line.contains("actions/checkout@") {
-                checked_out = true;
+                in_checkout = true;
+                other_repo = false;
+            }
+            if in_checkout && line.trim_start().starts_with("repository:") {
+                other_repo = true;
             }
             if line.contains("uses: ./.github/actions/") {
                 assert!(checked_out, "{file}: job {job} uses a local action before it checks the repo out");
@@ -862,4 +877,52 @@ fn the_safari_flows_are_what_the_generator_writes() {
     let Some(python) = ["python3", "python"].into_iter().find(|p| std::process::Command::new(p).arg("--version").output().is_ok_and(|o| o.status.success())) else { return };
     let out = std::process::Command::new(python).args(["bench/ci/safari-ios-flows.py", "--check"]).current_dir(&root).output().unwrap();
     assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn between_runs_a_safari_field_idles_so_safari_has_finished_closing_the_last_session() {
+    // A Safari session started within ~10 s of the last one ending waits for Safari to finish closing it (9 s
+    // against 0.9 s: bench/ci/safari-startup-probe.py): the same for every tool, so the harness idles between
+    // runs, outside any run's timer, as long as PRESTO_BENCH_RUN_GAP_SECS says. None asked for, none.
+    use presto_bench::tools::{web_run_gap, where_web_tools_ran, where_web_tools_ran_idling, Browser};
+    use std::time::Duration;
+    let env = |v: &'static str| move |k: &str| (k == "PRESTO_BENCH_RUN_GAP_SECS").then(|| v.to_string());
+    assert_eq!(web_run_gap(&env("12")), Duration::from_secs(12));
+    assert_eq!(web_run_gap(&env("0.5")), Duration::from_millis(500));
+    assert_eq!(web_run_gap(&|_| None), Duration::ZERO, "none asked for");
+    assert_eq!(web_run_gap(&env("soon")), Duration::ZERO, "not a number: none");
+    assert_eq!(web_run_gap(&env("-3")), Duration::ZERO, "never negative");
+    // The field says so, where each tool ran: the README carries it. Only when a gap was asked for.
+    let safari = where_web_tools_ran_idling(Browser::Safari, Duration::from_secs(12));
+    assert!(safari.contains("idles for 12 s") && safari.contains("not measured") && safari.starts_with(&where_web_tools_ran(Browser::Safari)), "{safari}");
+    assert_eq!(where_web_tools_ran_idling(Browser::Safari, Duration::ZERO), where_web_tools_ran(Browser::Safari));
+    assert!(!where_web_tools_ran(Browser::Chrome).contains("idles"));
+    // The workflow asks for it on the Safari field, and on no other.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let wf = std::fs::read_to_string(root.join(".github/workflows/web-bench.yml")).unwrap();
+    let at = wf.find("PRESTO_BENCH_RUN_GAP_SECS").expect("web-bench.yml sets the run gap");
+    let near = &wf[at.saturating_sub(300)..(at + 120).min(wf.len())];
+    assert!(near.contains("safari"), "only on the Safari field: {near}");
+}
+
+#[test]
+fn chromedp_is_a_go_binary_beside_the_node_code_tools_in_chrome_only() {
+    // chromedp's tests are Go: one binary (bench/web/chromedp, built by setup-web.sh), run with the
+    // flow's file name as the node tools' run.mjs is. Chrome only: it speaks Chrome's DevTools protocol.
+    use presto_bench::tools::{web_android_tools, web_tools_in, Browser};
+    let repo = Path::new("/work/presto");
+    let all = tools_for(repo, &Host::Unix, Platform::Web);
+    let tool = all.iter().find(|t| t.name == "chromedp").expect("chromedp in the Chrome field");
+    let (argv, dir) = presto_bench::orchestrate::invocation(tool, "web/login_form").unwrap();
+    assert!(argv[0].replace('\\', "/").trim_end_matches(".exe").ends_with("bench/web/chromedp/chromedp-bench"), "{argv:?}");
+    assert_eq!(argv.last().unwrap(), "login_form.yaml");
+    assert!(dir.replace('\\', "/").ends_with("bench/web-flows"), "{dir}");
+    assert_eq!(tool.version_argv.last().unwrap(), "--version");
+    assert!(tool.install_files[0].replace('\\', "/").trim_end_matches(".exe").ends_with("bench/web/chromedp/chromedp-bench"), "{:?}", tool.install_files);
+    for browser in [Browser::Firefox, Browser::Safari] {
+        let names: Vec<String> = web_tools_in(repo, None, browser).into_iter().map(|t| t.name).collect();
+        assert!(!names.contains(&"chromedp".to_string()), "{browser:?}: {names:?}");
+    }
+    let device: Vec<String> = web_android_tools(repo).into_iter().map(|t| t.name).collect();
+    assert!(!device.contains(&"chromedp".to_string()), "{device:?}");
 }
