@@ -331,6 +331,92 @@ class AppScenarios : Base() {
         visible(text("Let's start with your phone number"))
     }
 
+    private fun closeScene() {
+        tap(id("header-back"))
+        hidden(id("lab-tap"))
+    }
+
+    /** A press held for `ms` on the element's middle: a swipe in place of that many 5 ms steps. */
+    private fun hold(el: androidx.test.uiautomator.UiObject2, ms: Long) {
+        val c = el.visibleCenter
+        device.swipe(c.x, c.y, c.x, c.y, (ms / 5).toInt())
+    }
+
+    @Test
+    fun gestures() {
+        guest()
+        lab("gestures")
+        for ((n, dir) in listOf(1 to Direction.LEFT, 2 to Direction.RIGHT, 3 to Direction.UP, 4 to Direction.DOWN)) {
+            find(id("swipe-pad")).swipe(dir, 0.25f)
+            visible(text("Last swipe: ${dir.name} ($n)"))
+        }
+        val pad = find(id("tap-pad")).visibleBounds
+        device.click((pad.left + pad.width() * 0.15).toInt(), (pad.top + pad.height() * 0.2).toInt())
+        visible(text("Tapped top left"))
+        device.click((pad.left + pad.width() * 0.85).toInt(), (pad.top + pad.height() * 0.8).toInt())
+        visible(text("Tapped bottom right"))
+        doubleTap(find(id("double-tap-target")))
+        visible(text("Single: 0 \u00b7 Double: 1"))
+        tap(id("double-tap-target"))
+        visible(text("Single: 1 \u00b7 Double: 1"))
+        // Held a second, as Maestro's longPressOn.
+        hold(find(id("long-press-target")), 1_000)
+        visible(text("Long presses: 1"))
+    }
+
+    @Test
+    fun timing() {
+        guest()
+        lab("animations")
+        scene("confetti")
+        scrollTo(id("scene-delayed"))
+        tap(id("scene-delayed"))
+        visible(id("lab-tap"))
+        expectState(id("lab-tap"), "enabled", false)
+        val end = System.currentTimeMillis() + 5_000
+        while (!find(id("lab-tap")).isEnabled) {
+            check(System.currentTimeMillis() < end) { "lab-tap never turned on" }
+            sleep(100)
+        }
+        tap(id("lab-tap"))
+        visible(text("Taps: 1"))
+        closeScene()
+        scene("shift")
+        openScene("busy")
+        tap(id("lab-tap"))
+        visible(text("Taps: 1"))
+        tap(id("lab-tap"))
+        visible(text("Taps: 2"))
+    }
+
+    @Test
+    fun drag() {
+        guest()
+        lab("drag")
+        // From the handle across the track: the handle is drawn at the track's start until it is first dragged.
+        val track = still(id("slider-track")).visibleBounds
+        val y = track.centerY()
+        drag(track.left + track.height() / 2, y, (track.left + track.width() * 0.95).toInt(), y, 400)
+        visible(textMatches("Volume: (7\\d|8\\d|9\\d|100)"))
+        find(id("drag-card")).swipe(Direction.DOWN, 0.3f)
+        visible(text("Dropped in the zone"))
+        // Cards along a row: scrolled the other way across the row until Card 25 shows.
+        val row = find(text("Card 1")).visibleCenter.y
+        var i = 0
+        while (!exists(text("Card 25")) && i++ < 40) {
+            drag((width() * 0.8).toInt(), row, (width() * 0.2).toInt(), row, 300)
+            sleep(400)
+        }
+        visible(text("Card 25"))
+        tap(id("open-long-list"))
+        scrollTo(text("Row 120"), attempts = 120)
+        tap(text("Row 120"))
+        visible(text("Picked row 120"))
+        scrollTo(text("Row 3"), Direction.UP, attempts = 120)
+        tap(text("Row 3"))
+        visible(text("Picked row 3"))
+    }
+
     private companion object {
         const val APP = "dev.speedrun.bench"
         // What the app asks for: Maestro's launch grants all of them.
