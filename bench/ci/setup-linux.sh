@@ -53,7 +53,12 @@ install_appium() {
 # Raw UiAutomator: the app and test APKs of bench/uiautomator (run-android.sh installs them on the
 # emulator), built by its Gradle wrapper with the job's JDK and Android SDK.
 install_uiautomator() {
-  (cd bench/uiautomator && bash ./gradlew --no-daemon -q :apk:assembleDebug :apk:assembleDebugAndroidTest)
+  # Maven Central answers 429 now and then (run 49285176018): the build is tried up to three times.
+  for attempt in 1 2 3; do
+    (cd bench/uiautomator && bash ./gradlew --no-daemon -q :apk:assembleDebug :apk:assembleDebugAndroidTest) && break
+    [ "$attempt" = 3 ] && return 1
+    sleep 20
+  done
   ls -l bench/uiautomator/apk/build/outputs/apk/debug/*.apk bench/uiautomator/apk/build/outputs/apk/androidTest/debug/*.apk
 }
 

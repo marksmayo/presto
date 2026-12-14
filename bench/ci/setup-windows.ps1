@@ -46,8 +46,13 @@ if (Wanted "appium") {
 # the emulator), built by its Gradle wrapper with the job's JDK 17 and Android SDK.
 if (Wanted "uiautomator") {
     Push-Location bench\uiautomator
-    .\gradlew.bat --no-daemon -q :apk:assembleDebug :apk:assembleDebugAndroidTest
-    if ($LASTEXITCODE -ne 0) { throw "the UiAutomator APKs did not build" }
+    # Maven Central answers 429 now and then: the build is tried up to three times.
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        .\gradlew.bat --no-daemon -q :apk:assembleDebug :apk:assembleDebugAndroidTest
+        if ($LASTEXITCODE -eq 0) { break }
+        if ($attempt -eq 3) { throw "the UiAutomator APKs did not build" }
+        Start-Sleep 20
+    }
     Pop-Location
 }
 if (Wanted "e2e") { Npm-Ci bench\e2e }
