@@ -4,8 +4,8 @@
 // of three), and what it costs.
 
 const TIMEOUT = 17000;
-// An element by the accessible name a person reads it by (its text, label or aria-label).
-const named = (name) => ({ name });
+// An element by the text on the page that a person reads it by.
+const named = (text) => ({ text });
 // A visible element, waited for.
 const visible = async (page, selector) => {
   const el = page.find(selector, { timeout: TIMEOUT });
@@ -16,8 +16,8 @@ const visible = async (page, selector) => {
 export const SCENARIOS = {
   async login_form(page, open) {
     await open('login-form');
-    await (await visible(page, { css: '[placeholder="Email"]' })).fill('tester@tester.army');
-    await (await visible(page, { css: '[placeholder="Password"]' })).fill('benchmark123');
+    await (await visible(page, { placeholder: 'Email' })).fill('tester@tester.army');
+    await (await visible(page, { placeholder: 'Password' })).fill('benchmark123');
     await (await visible(page, named('Log in'))).click();
     await visible(page, named('Logged in successfully'));
     await (await visible(page, named('Log out'))).click();
