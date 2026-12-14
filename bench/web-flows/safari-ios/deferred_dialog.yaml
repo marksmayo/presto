@@ -1,0 +1,12 @@
+# Deferred Dialog in the simulator's Safari: the flow of bench/web-flows/deferred_dialog.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/deferred-dialog
+# The confirm comes after a delay; a double tap must still open only one.
+- doubleTapOn: Submit report
+- assertVisible: Really submit the report?
+- tapOn: OK
+- assertVisible: Report submitted after deferred confirmation
+- assertNotVisible: Really submit the report?

@@ -685,10 +685,35 @@ pub fn web_tools_for(repo: &Path, phone: Option<&str>) -> Vec<Tool> {
     all
 }
 
+/// Whether an iOS field drives Safari: PRESTO_BENCH_IOS_BROWSER is `safari`, in any case.
+pub fn ios_browser_is_safari(env: &dyn Fn(&str) -> Option<String>) -> bool {
+    env("PRESTO_BENCH_IOS_BROWSER").is_some_and(|b| b.eq_ignore_ascii_case("safari"))
+}
+
+/// An iOS field's device line: the simulator, and in the Safari field (`safari`) what the tools drove
+/// in it.
+pub fn ios_device_label(simulator: String, safari: bool) -> String {
+    if safari {
+        format!("Safari on {simulator}")
+    } else {
+        simulator
+    }
+}
+
 /// The tools for a platform: on iOS, each told so its own way (a flag, or for the tools whose
 /// tests are code, PRESTO_BENCH_PLATFORM). Agent memory is sampled through adb, so on iOS no
 /// tool has device processes to sample; the native Windows build has no part (iOS is a Mac's).
 pub fn tools_for(repo: &Path, host: &Host, platform: Platform) -> Vec<Tool> {
+    // The iOS field of Safari (PRESTO_BENCH_IOS_BROWSER=safari): see `tools_for_in`.
+    let safari = ios_browser_is_safari(&|k| std::env::var(k).ok());
+    tools_for_in(repo, host, platform, safari)
+}
+
+/// `tools_for`, with the iOS field of Safari given (`safari`): the tools that can drive the
+/// simulator's Safari, presto and Maestro, each on the web flows translated for it (the same
+/// files for both: bench/web-flows/safari-ios), the field an iOS one otherwise (one simulator, a
+/// tool at a time).
+pub fn tools_for_in(repo: &Path, host: &Host, platform: Platform, safari: bool) -> Vec<Tool> {
     if platform == Platform::Web {
         return web_tools(repo);
     }
@@ -733,6 +758,15 @@ pub fn tools_for(repo: &Path, host: &Host, platform: Platform) -> Vec<Tool> {
                 for s in ["app/appearance", "app/device", "app/inputs", "app/remember_me", "app/scripting"] {
                     t.skips.push(s.to_string());
                 }
+            }
+        }
+        if safari {
+            // Safari: presto and Maestro, on the same translated flows (their `web/<flow>` scenarios).
+            let flows = repo.join("bench").join("web-flows").join("safari-ios").display().to_string();
+            all.retain(|t| t.name == "presto" || t.name == "maestro");
+            for t in &mut all {
+                t.flows_dir = flows.clone();
+                t.suite_dirs = [("web".to_string(), flows.clone())].into_iter().collect();
             }
         }
     }

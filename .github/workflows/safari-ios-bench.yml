@@ -1,0 +1,115 @@
+name: safari-ios-bench
+
+# S3's iOS half: web flows in the simulator's Safari (bench/web-flows/safari-ios, translated by
+# bench/ci/safari-ios-flows.py), presto and Maestro on one simulator, a tool at a time (their
+# XCTest drivers cannot share it), the web benchmark app served on the runner (the simulator
+# shares the Mac's network). An iOS field of the harness (presto-bench run --platform ios) with
+# PRESTO_BENCH_IOS_BROWSER=safari.
+on:
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: "Recorded runs per tool and flow"
+        default: "5"
+      only:
+        description: "Only these flows (comma-separated names from bench/web-flows/safari-ios); empty for all"
+        default: ""
+      tools:
+        description: "Tools to run (comma-separated: presto, maestro); empty for both"
+        default: ""
+
+env:
+  # The same toolchain, Xcode and simulator runtime as the iOS field: a runner image update
+  # otherwise changes them between batches that are compared.
+  RUST_TOOLCHAIN: "1.99.1"
+  XCODE: newest-26
+  IOS_RUNTIME: "26.2"
+
+jobs:
+  bench:
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      PRESTO_BENCH_HOST: "GitHub macos-26 runner (Apple Silicon, 3 vCPU, 7 GB)"
+      PRESTO_BENCH_IOS_BROWSER: safari
+    steps:
+      # Booting takes a minute or more: started first, waited for once the rest is set up.
+      - name: Xcode, and a simulator booting
+        run: |
+          sudo mdutil -a -i off >/dev/null || true
+          x="$XCODE"; [ -d "$x" ] || x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$x"; echo "Xcode: $x ($(xcodebuild -version | head -1))"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          runtime=$(xcrun simctl list runtimes -j | jq -r --arg v "$IOS_RUNTIME" '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] as $r | ([$r[] | select(.version == $v)] | first) // ($r | last)')
+          rid=$(echo "$runtime" | jq -r .identifier)
+          dtype=$(echo "$runtime" | jq -r '[.supportedDeviceTypes[] | select(.name | test("^iPhone [0-9]+$"))] | last | .identifier')
+          udid=$(xcrun simctl create bench "$dtype" "$rid")
+          xcrun simctl boot "$udid"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          echo "Booting $dtype on $rid: $udid"
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: inputs.tools == '' || contains(inputs.tools, 'maestro')
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # No ANDROID_HOME: the Android agent is not built into an iOS run's binary.
+      - name: Build presto and the harness
+        run: |
+          ANDROID_HOME= ANDROID_SDK_ROOT= cargo build --release -p presto
+          ANDROID_HOME= ANDROID_SDK_ROOT= cargo build --profile harness -p presto-bench
+          bash bench/web/build-app.sh
+          bash bench/web/serve-app.sh
+      - if: inputs.tools == '' || contains(inputs.tools, 'maestro')
+        name: Maestro
+        run: |
+          mkdir -p bench/tools/maestro-2.12.1
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip
+          unzip -q -o "$RUNNER_TEMP/maestro.zip" -d bench/tools/maestro-2.12.1
+      - name: Wait for the simulator, and for the Mac to be quiet
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          # A simulator just booted indexes and installs for a while: the first tool's runs
+          # would pay for it. Up to a minute for the Mac to be mostly idle twice in a row.
+          quiet=0
+          for i in $(seq 1 30); do
+            busy=$(ps -A -o %cpu= | awk '{ s += $1 } END { printf "%d", s }')
+            if [ "$busy" -lt 100 ]; then quiet=$((quiet + 1)); else quiet=0; fi
+            [ "$quiet" -ge 2 ] && break
+            sleep 2
+          done
+          echo "Processes using ${busy}% CPU (of 300) after ${i} checks"
+      # The same Safari for every tool: its first-run tip closed once, by presto, before any run.
+      - name: Safari's first-run tip
+        run: |
+          target/release/presto --platform ios --device "$UDID" test --no-ansi bench/ci/safari-ios-prep.yaml > prep.txt 2>&1 || true
+          tail -12 prep.txt
+      - name: Run
+        run: |
+          flows="${{ inputs.only }}"
+          if [ -z "$flows" ]; then flows=$(ls bench/web-flows/safari-ios/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' | paste -sd, -); fi
+          scenarios=$(echo "$flows" | tr ',' '\n' | sed 's|^|web/|' | paste -sd, -)
+          tools="${{ inputs.tools }}"; [ -n "$tools" ] || tools=presto,maestro
+          target/harness/presto-bench run --platform ios --device "$UDID" --tools "$tools" \
+            --scenarios "$scenarios" --iterations "${{ inputs.iterations || '5' }}" \
+            --version-runs 0 --out results.json --outputs outputs
+      - uses: ./.github/actions/upload-retry
+        if: always()
+        with:
+          name: safari-ios-results
+          path: results.json
+          if-no-files-found: ignore
+      - uses: ./.github/actions/upload-retry
+        if: always()
+        with:
+          name: safari-ios-outputs
+          path: |
+            outputs
+            prep.txt
+          if-no-files-found: ignore
