@@ -22,14 +22,15 @@ if (arg === '--version') {
 
 const name = basename(arg).replace(/\.ya?ml$/, '');
 const suite = ['app', 'tam'].includes(basename(process.cwd())) ? basename(process.cwd()) : '';
-// A suite's tests are named <suite>_<scenario>; Settings' by the scenario.
-const test = suite ? `${suite}_${name}` : name;
+// A suite's tests are in a class of its own, named by the scenario.
+const klass = { app: 'AppScenarios', tam: 'TamScenarios' }[suite] ?? 'Scenarios';
+const test = name;
 const device = process.env.PRESTO_BENCH_DEVICE ?? 'emulator-5554';
 const PACKAGE = 'dev.presto.uia';
 
 const run = spawnSync(
   'adb',
-  ['-s', device, 'shell', 'am', 'instrument', '-w', '-r', '-e', 'class', `${PACKAGE}.Scenarios#${test}`, `${PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner`],
+  ['-s', device, 'shell', 'am', 'instrument', '-w', '-r', '-e', 'class', `${PACKAGE}.${klass}#${test}`, `${PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner`],
   { encoding: 'utf8' },
 );
 const out = `${run.stdout ?? ''}${run.stderr ?? ''}`;

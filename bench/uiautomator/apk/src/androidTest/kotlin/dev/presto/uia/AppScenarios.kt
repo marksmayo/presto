@@ -1,0 +1,205 @@
+package dev.presto.uia
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.view.KeyEvent
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.Direction
+import org.junit.Test
+
+/**
+ * The Speedrun Bench app's flows (github.com/hubastard/speedrun, bench/app/flows) as UiAutomator
+ * instrumentation tests, step for step with the flow files. What Maestro does in one command
+ * (launchApp with clearState, permissions) is `pm clear`, `pm grant` and `am start`, as a developer
+ * would script it.
+ */
+class AppScenarios : Base() {
+    private fun id(v: String): BySelector = By.res(v)
+
+    /** launchApp: the app stopped, its data cleared when asked (clearState), every permission granted, then opened. */
+    private fun launchApp(clear: Boolean = false) {
+        // The app never stops animating: UiAutomator's waits for an idle screen, before each lookup and after
+        // each click, would run out every time, and a toast or a loading bar of 2 s would be gone by the
+        // next step: both switched off, as its documentation advises for such an app.
+        Configurator.getInstance().apply {
+            waitForIdleTimeout = 0
+            actionAcknowledgmentTimeout = 0
+        }
+        shell("am force-stop $APP")
+        if (clear) {
+            shell("pm clear $APP")
+            for (p in PERMISSIONS) shell("pm grant $APP $p")
+        }
+        shell("am start -n $APP/.MainActivity")
+        check(device.wait(androidx.test.uiautomator.Until.hasObject(By.pkg(APP).depth(0)), WAIT_MS)) { "$APP did not come up" }
+    }
+
+    private fun guest() {
+        launchApp(clear = true)
+        tap(id("onboarding-skip"))
+        tap(id("guest"))
+        visible(id("tab-home"))
+    }
+
+    /** Home, or the notification prompt over it: either means the sign in is done. */
+    private fun home() {
+        val end = System.currentTimeMillis() + 15_000
+        while (!exists(id("tab-home")) && !exists(id("notify-title"))) {
+            check(System.currentTimeMillis() < end) { "no home screen after the sign in" }
+            sleep(200)
+        }
+    }
+
+    private fun dismissNotify() {
+        if (shows(id("notify-title"), WAIT_MS)) still(id("notify-later")).click()
+    }
+
+    private fun signIn(phone: String, code: String, remember: Boolean) {
+        launchApp(clear = true)
+        tap(id("onboarding-skip"))
+        typeInto(id("phone-input"), phone, keys = true)
+        if (remember) tap(id("remember-me"))
+        tap(id("next"))
+        visible(id("code-input"))
+        typeInto(id("code-input"), code, keys = true)
+        home()
+        dismissNotify()
+        visible(textMatches("Hi, .*"))
+    }
+
+    private fun addToCart(product: String, size: String) {
+        tap(id("tab-shop"))
+        // A tap as the list settles is lost: again when the product did not open, as Maestro's tapOn.
+        var i = 0
+        while (true) {
+            scrollTo(id("product-$product"))
+            tap(id("product-$product"))
+            if (shows(id("size-$size"), 3_000)) break
+            check(++i < 3) { "product-$product did not open" }
+        }
+        tap(id("size-$size"))
+        tap(id("add-to-cart"))
+        visible(text("Added to cart"))
+        tap(id("header-back"))
+    }
+
+    // ---- the flows -------------------------------------------------------------------------------------
+
+    @Test
+    fun sign_in() {
+        launchApp(clear = true)
+        tap(id("onboarding-skip"))
+        expectState(id("next"), "enabled", false)
+        typeInto(id("phone-input"), "5550101234", keys = true)
+        visible(text("(555) 010-1234"))
+        expectState(id("next"), "enabled", true)
+        repeat(4) { device.pressKeyCode(KeyEvent.KEYCODE_DEL) }
+        visible(text("(555) 010"))
+        typeInto(id("phone-input"), "1234", keys = true)
+        tap(id("next"))
+        visible(text("Sent to (555) 010-1234"))
+        typeInto(id("code-input"), "111111", keys = true)
+        visible(text("Wrong code, try again"), 5_000)
+        typeInto(id("code-input"), "123456", keys = true)
+        home()
+        if (exists(id("notify-title"))) tap(id("notify-on"))
+        visible(text("Hi, Alex"))
+    }
+
+    @Test
+    fun onboarding() {
+        launchApp(clear = true)
+        visible(text("Discover"))
+        visible(text("Page 1 of 3"))
+        val w = width()
+        val y = height() / 2
+        fun across(from: Double, to: Double) = drag((w * from).toInt(), y, (w * to).toInt(), y, 250)
+        across(0.8, 0.2)
+        visible(text("Page 2 of 3"))
+        across(0.9, 0.1)
+        visible(text("Page 3 of 3"))
+        visible(text("Share"))
+        scrollTo(text("Discover"), Direction.LEFT)
+        visible(text("Page 1 of 3"))
+        scrollTo(text("Share"), Direction.RIGHT)
+        visible(text("Page 3 of 3"))
+        tap(text("Get started"))
+        visible(text("Let's start with your phone number"))
+        launchApp()
+        visible(text("Let's start with your phone number"))
+        hidden(text("Discover"), 1_000)
+    }
+
+    @Test
+    fun cart() {
+        guest()
+        addToCart("5", "S")
+        addToCart("9", "XL")
+        addToCart("21", "M")
+        visible(text("Cart (3)"))
+        tap(id("cart-button"))
+        visible(text("Trail Cap"))
+        visible(text("Classic Sneaker"))
+        tap(id("line-plus-0"))
+        tap(id("line-plus-0"))
+        expectText(id("line-qty-0"), "× 3")
+        tap(id("line-minus-0"))
+        expectText(id("line-qty-0"), "× 2")
+        find(id("cart-line-1")).swipe(Direction.LEFT, 0.4f)
+        tap(id("remove-1"))
+        hidden(text("Trail Notebook"))
+        hidden(id("cart-line-2"))
+        visible(textMatches("Total \\$.*"))
+    }
+
+    @Test
+    fun chat() {
+        guest()
+        tap(id("tab-chats"))
+        tap(id("chat-bot"))
+        visible(text("Hi! Ask me anything."))
+        expectState(id("send"), "enabled", false)
+        typeInto(id("message-input"), "Hello there")
+        tap(id("send"))
+        visible(text("You said: Hello there"))
+        doubleTap(find(id("message-1")))
+        visible(textMatches(".*❤️ Loved"))
+        find(id("message-2")).longClick()
+        tap(id("menu-copy"))
+        visible(text("Copied"))
+        find(id("message-2")).longClick()
+        visible(id("menu-delete"))
+        press(width() / 2, (height() * 0.1).toInt())
+        hidden(id("menu-delete"))
+        find(id("message-2")).longClick()
+        tap(id("menu-delete"))
+        hidden(text("You said: Hello there"))
+        // setClipboard, then a paste into the field with Android's paste key.
+        instrumentation.runOnMainSync {
+            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                .setPrimaryClip(ClipData.newPlainText("text", "Pasted hello"))
+        }
+        tap(id("message-input"))
+        device.pressKeyCode(KeyEvent.KEYCODE_PASTE)
+        tap(id("send"))
+        visible(text("You said: Pasted hello"))
+        tap(id("quick-Track my order"))
+        visible(text("You said: Track my order"))
+    }
+
+    private companion object {
+        const val APP = "dev.speedrun.bench"
+        // What the app asks for: Maestro's launch grants all of them.
+        val PERMISSIONS = listOf(
+            "android.permission.CAMERA",
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.RECORD_AUDIO",
+        )
+    }
+}
