@@ -1466,8 +1466,8 @@ Each of the 41 performance events is a medal event. A performance metric is an e
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 33 | 6 | 0 | 39 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 20 | 18 | 0 | 38 |
+| [presto](https://github.com/marksmayo/presto) | 29 | 12 | 0 | 41 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 23 | 16 | 0 | 39 |
 
 ### Safari (macOS runner)
 
@@ -1479,8 +1479,8 @@ Not measured: playwright, puppeteer, cypress, e2e and maestro: none drives Safar
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 33 | 6 | 0 | 39 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 20 | 18 | 0 | 38 |
+| [presto](https://github.com/marksmayo/presto) | 29 | 12 | 0 | 41 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 23 | 16 | 0 | 39 |
 
 ![Safari (macOS runner): every scenario](docs/bench/safari-macos-runner-scenarios.svg)
 
@@ -1489,46 +1489,46 @@ Not measured: playwright, puppeteer, cypress, e2e and maestro: none drives Safar
 | Metric | presto | selenium |
 |---|---:|---:|
 | Install size | **2.5 MB** | 25.7 MB |
-| CLI start (--version) | **3 ms** | 63 ms |
-| Peak host memory | **54.3 MB** | 66.5 MB |
-| Host CPU time, whole suite | **7.63 s** | 18.58 s |
-| Runs passed | **97%** | 95% |
-| aria_hidden_flow | **10.51 s** | **10.61 s** |
-| async_states | **9.91 s** | 10.27 s |
-| cart_totals | **10.27 s** | **10.43 s** |
-| checkout_review | **10.08 s** | 10.66 s |
-| context_menu_trap | **10.68 s** | **10.51 s** |
-| control_inventory | **8.65 s** | 11.53 s |
-| date_picker | **10.14 s** | 10.59 s |
-| debounced_search | **10.59 s** | **10.72 s** |
-| deferred_dialog | 10.62 s | **10.23 s** |
-| div_soup | **10.10 s** | 10.71 s |
-| filter_deep_link | **10.89 s** | **10.81 s** |
-| gift_card_purchase | **10.32 s** | 10.59 s |
-| iframe_form | **10.18 s** | **10.13 s** |
-| infinite_scroll | **10.20 s** | **10.35 s** |
-| kanban_board | **10.03 s** | 10.61 s |
-| login_form | **10.18 s** | **10.22 s** |
-| lying_labels | **10.54 s** | **10.56 s** |
-| native_dialogs | 10.96 s | **9.91 s** |
-| new_tab_flow | 10.74 s | **10.42 s** |
-| newsletter_signup | **10.36 s** | 10.61 s |
-| onboarding_wizard | 10.68 s | **9.58 s** |
-| order_history | **10.53 s** | 10.80 s |
-| otp_auto_advance | **9.90 s** | 11.07 s |
-| overlay_trap | **10.58 s** | **10.43 s** |
-| playbook_cleanup | 10.45 s | **10.22 s** |
-| price_sorting | **10.00 s** | 10.47 s |
-| product_reviews | **10.36 s** | **10.51 s** |
-| promo_storefront | **10.08 s** | **10.25 s** |
-| saved_addresses | **10.32 s** | **10.49 s** |
-| shadow_dom_form | — | — |
-| stale_dom | **10.27 s** | 10.74 s |
-| sticky_chrome | 10.97 s | **10.00 s** |
-| virtualized_table | **10.46 s** | — |
-| wishlist | **10.15 s** | **10.18 s** |
-| Whole app suite (sum) | — | — |
-| App flows passed | **97%** | 95% |
+| CLI start (--version) | **3 ms** | 95 ms |
+| Peak host memory | **54.3 MB** | 66.4 MB |
+| Host CPU time, whole suite | **7.62 s** | 18.87 s |
+| Runs passed | **100%** | 94% |
+| aria_hidden_flow | **10.30 s** | 10.65 s |
+| async_states | **10.35 s** | 10.74 s |
+| cart_totals | 10.66 s | **10.02 s** |
+| checkout_review | 10.24 s | **9.90 s** |
+| context_menu_trap | 11.31 s | **9.96 s** |
+| control_inventory | **8.52 s** | 12.27 s |
+| date_picker | **10.39 s** | **10.30 s** |
+| debounced_search | **10.72 s** | 11.20 s |
+| deferred_dialog | 11.14 s | **10.04 s** |
+| div_soup | 11.01 s | **10.24 s** |
+| filter_deep_link | 10.93 s | **10.66 s** |
+| gift_card_purchase | **10.66 s** | **10.72 s** |
+| iframe_form | **10.58 s** | **10.41 s** |
+| infinite_scroll | 10.82 s | **9.86 s** |
+| kanban_board | **9.90 s** | 10.69 s |
+| login_form | **9.94 s** | **10.12 s** |
+| lying_labels | **10.70 s** | **10.50 s** |
+| native_dialogs | **10.80 s** | **10.66 s** |
+| new_tab_flow | **10.63 s** | 11.03 s |
+| newsletter_signup | 10.68 s | **9.92 s** |
+| onboarding_wizard | 11.28 s | **9.99 s** |
+| order_history | 11.09 s | **10.11 s** |
+| otp_auto_advance | 11.00 s | **10.27 s** |
+| overlay_trap | **10.02 s** | 10.26 s |
+| playbook_cleanup | **10.25 s** | **10.10 s** |
+| price_sorting | **10.46 s** | **10.65 s** |
+| product_reviews | **10.31 s** | **10.44 s** |
+| promo_storefront | **10.09 s** | **10.23 s** |
+| saved_addresses | **10.13 s** | 10.56 s |
+| shadow_dom_form | **1.69 s** | — |
+| stale_dom | **9.93 s** | 11.00 s |
+| sticky_chrome | **10.63 s** | **10.69 s** |
+| virtualized_table | 10.72 s | **10.36 s** |
+| wishlist | **10.01 s** | 10.51 s |
+| Whole app suite (sum) | **347.91 s** | — |
+| App flows passed | **100%** | 94% |
 
 </details>
 <!-- benchmark-safari:end -->
