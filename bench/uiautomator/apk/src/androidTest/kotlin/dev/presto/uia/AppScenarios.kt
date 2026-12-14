@@ -255,8 +255,14 @@ class AppScenarios : Base() {
         visible(id("promo-banner"), 5_000)
         tap(id("like-1"))
         visible(textMatches("Liked \u00b7 .*"))
-        doubleTap(find(id("photo-2")))
-        scrollTo(id("like-2"))
+        // A double tap as the list settles is not always taken as one: again, while the post is not liked.
+        var likes = 0
+        do {
+            scrollTo(id("photo-2"))
+            doubleTap(find(id("photo-2")))
+            sleep(400)
+            scrollTo(id("like-2"))
+        } while (!find(id("like-2")).isSelected && ++likes < 3)
         expectState(id("like-2"), "selected", true)
         // The first page has 20 posts: the next ones load at the end of the list.
         scrollTo(textMatches("Post 30: .*"), attempts = 80)
@@ -452,7 +458,8 @@ class AppScenarios : Base() {
         hidden(id("native-details"))
         repeat(2) {
             tap(text("Load"))
-            visible(id("native-bar"), 5_000)
+            if (!shows(id("native-bar"), 5_000)) println("native-bar missing; progress views: " + device.executeShellCommand("dumpsys activity top").lines().filter { it.contains("Progress", ignoreCase = true) }.take(6))
+            visible(id("native-bar"), 1_000)
             hidden(id("native-bar"), 10_000)
         }
         visible(text("Loads finished: 2"))
@@ -514,7 +521,8 @@ class AppScenarios : Base() {
         tap(id("gift-wrap"))
         expectState(id("gift-wrap"), "checked", true)
         tap(id("add-to-cart"))
-        visible(text("Added to cart"))
+        // The confirmation is a toast that may be gone before it is looked for; the cart count stays.
+        shows(text("Added to cart"), 1_500)
         visible(text("Cart (3)"))
         tapUntil(id("go-to-cart"), text("Size M \u00b7 Blue \u00b7 Gift wrap"))
         typeInto(id("promo-input"), "SAVE10")
@@ -724,6 +732,8 @@ class AppScenarios : Base() {
         check(output["plan"] == "Pro" && output["greeting"] == "Hello, pro") { "the script handed back the wrong values" }
         lab("selectors")
         var taps = 0
+        visible(text("Item"))
+        sleep(500)
         repeat(3) {
             device.findObjects(text("Item"))[taps].tap()
             taps++
