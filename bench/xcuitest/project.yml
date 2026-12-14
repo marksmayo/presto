@@ -1,0 +1,39 @@
+# Raw XCUITest on the iOS benchmark: Apple's own UI-testing framework, written as the Swift UI tests Xcode's
+# documentation shows (XCUIApplication, XCUIElementQuery, XCUICoordinate), one test per scenario. The empty host
+# app is only what a UI test bundle needs to attach to. Simulator builds need no signing.
+# `xcodegen generate` writes XCUIBench.xcodeproj.
+name: XCUIBench
+options:
+  bundleIdPrefix: dev.presto
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  XCUIHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.presto.xcuihost
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  XCUIBenchTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: XCUIHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.presto.xcuibench
+        TEST_TARGET_NAME: XCUIHost
+schemes:
+  XCUIBenchTests:
+    build:
+      targets:
+        XCUIBenchTests: [test]

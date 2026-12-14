@@ -823,3 +823,25 @@ fn the_ios_device_tests_run_a_failed_test_again_before_the_job_fails() {
     assert!(wf.contains("--exact"), "a failed test is run alone, by its exact name");
     assert!(wf.contains("for attempt in 1 2"), "twice");
 }
+
+#[test]
+fn raw_xcuitest_is_an_ios_tool_of_ui_tests_run_by_a_wrapper() {
+    // Apple's own XCUITest as an iOS developer writes it: Swift UI tests (bench/xcuitest), one per scenario,
+    // built once and run through xcodebuild by run.mjs. iOS's Settings, the Speedrun Bench app and Tester Army's
+    // benchmark; not the invalid flow, not Android.
+    let ios = tools_for(Path::new("/work/presto"), &Host::Unix, Platform::Ios);
+    let x = ios.iter().find(|t| t.name == "xcuitest").expect("xcuitest on iOS");
+    let (argv, dir) = presto_bench::orchestrate::invocation(x, "taps").unwrap();
+    assert_eq!(argv[0], "node");
+    assert!(argv[1].replace('\\', "/").ends_with("bench/xcuitest/run.mjs"), "{argv:?}");
+    assert_eq!(argv.last().unwrap(), "taps.yaml");
+    assert!(dir.replace('\\', "/").ends_with("bench/flows-ios"), "{dir}");
+    assert!(presto_bench::orchestrate::invocation(x, "invalid").is_none(), "no flow file to reject");
+    assert_eq!(x.version_argv.last().unwrap(), "--version");
+    assert!(x.env.iter().any(|(k, v)| k == "PRESTO_BENCH_PLATFORM" && v == "ios"), "{:?}", x.env);
+    assert!(x.agent_processes.is_empty(), "nothing to sample on a simulator: {:?}", x.agent_processes);
+    for platform in [Platform::Android, Platform::Web] {
+        let others = tools_for(Path::new("/work/presto"), &Host::Unix, platform);
+        assert!(!others.iter().any(|t| t.name == "xcuitest"), "{platform:?}");
+    }
+}

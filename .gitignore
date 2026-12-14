@@ -18,3 +18,5 @@
 /bench/web/cypress/cypress/downloads/
 # Coverage runs leave these where a test binary ran
 *.profraw
+/bench/xcuitest/XCUIBench.xcodeproj/
+/bench/xcuitest/.build/

@@ -166,6 +166,9 @@ pub fn tools(repo: &Path, host: &Host) -> Vec<Tool> {
     let appium_dir = repo.join("bench").join("appium");
     let appium_home = PathBuf::from(env_or("APPIUM_HOME", &dirs_home().join(".appium").display().to_string()));
     let appium_run = appium_dir.join("run.mjs").display().to_string();
+    // Raw XCUITest: Swift UI tests (bench/xcuitest), built once and run through xcodebuild by run.mjs.
+    let xcui_dir = repo.join("bench").join("xcuitest");
+    let xcui_run = xcui_dir.join("run.mjs").display().to_string();
     // Tester Army's e2e and Software Mansion's Argent: tests of their own, one folder per suite.
     let e2e_dir = repo.join("bench").join("e2e");
     let e2e_run = e2e_dir.join("run.mjs").display().to_string();
@@ -258,7 +261,7 @@ pub fn tools(repo: &Path, host: &Host) -> Vec<Tool> {
             test_argv: vec!["node".into(), appium_run.clone()],
             version_argv: vec!["node".into(), appium_run, "--version".into()],
             env: vec![("APPIUM_HOME".into(), appium_home.display().to_string()), ("PRESTO_BENCH_DEVICE".into(), DEVICE.into())],
-            flows_dir: flows_s,
+            flows_dir: flows_s.clone(),
             // Its tests are code, not flow files: the Speedrun Bench app's flows and Tester Army's
             // mobile benchmark have Appium versions (app/scenarios.mjs and tam/scenarios.mjs, run
             // from their folders); the invalid flow does not.
@@ -268,6 +271,24 @@ pub fn tools(repo: &Path, host: &Host) -> Vec<Tool> {
             // The server and its UiAutomator2 driver; the Node.js runtime is not counted.
             install_files: vec![appium_dir.join("node_modules").display().to_string(), appium_home.display().to_string()],
             agent_processes: vec!["io.appium.uiautomator2.server".into(), "io.appium.settings".into()],
+            flow_variant: None,
+        },
+        Tool {
+            name: "xcuitest".into(),
+            runner: Runner::Native,
+            test_argv: vec!["node".into(), xcui_run.clone()],
+            version_argv: vec!["node".into(), xcui_run, "--version".into()],
+            env: vec![("PRESTO_BENCH_DEVICE".into(), DEVICE.into())],
+            flows_dir: flows_s.clone(),
+            // Its tests are code: a test per scenario of iOS's Settings (bench/flows-ios, as iOS runs the
+            // Settings flows), the Speedrun Bench app (run from app/) and Tester Army's benchmark (tam/);
+            // the invalid flow has none.
+            suite_dirs: suites(&[("app", xcui_dir.join("app").as_path()), ("tam", xcui_dir.join("tam").as_path())], false),
+            flow_ext: "yaml".into(),
+            skips: vec!["invalid".into()],
+            // The Swift tests' project; Xcode and the simulator are not counted.
+            install_files: vec![xcui_dir.join("Tests").display().to_string()],
+            agent_processes: vec![],
             flow_variant: None,
         },
         Tool {
@@ -658,6 +679,7 @@ pub fn tools_for(repo: &Path, host: &Host, platform: Platform) -> Vec<Tool> {
     if platform == Platform::Android {
         // An A/B job (android-bench's ab_base): the base ref's build of the field's presto.
         let base = std::env::var("PRESTO_AB_BASE_BIN").ok().filter(|s| !s.is_empty());
+        all.retain(|t| t.name != "xcuitest");
         return with_ab_base_of(all, base.as_deref(), &ab_base_of(std::env::var("PRESTO_AB_BASE_OF").ok()));
     }
     if platform == Platform::Ios {
