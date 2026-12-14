@@ -131,7 +131,8 @@ func poll[T any](f *flow, expr string) T {
 }
 
 // visible waits for an element sel finds to be on screen.
-func (f *flow) visible(sel string) { poll[any](f, shownJS(sel)) }
+// (The element itself cannot come back over the protocol: the poll answers whether there is one.)
+func (f *flow) visible(sel string) { poll[bool](f, shownJS(sel)+` !== null`) }
 
 // point is where the middle of the first element sel finds that is on screen is, once it is
 // scrolled into view.
