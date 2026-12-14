@@ -4,8 +4,11 @@
 // of three), and what it costs.
 
 const TIMEOUT = 17000;
-// An element by the text on the page that a person reads it by.
-const named = (text) => ({ text });
+// An XPath string literal of t: XPath 1 has no escapes, so a text with both quotes is a concat().
+const q = (t) => (!t.includes('"') ? `"${t}"` : !t.includes("'") ? `'${t}'` : `concat(${t.split('"').map((p) => `"${p}"`).join(`, '"', `)})`);
+// The innermost element whose whole text is t, as every tool here reads a page's text: Vibium's own
+// text selector matches text it contains, and "Tap me" is in a flow's instructions too.
+const named = (t) => ({ xpath: `//*[normalize-space(.)=${q(t)}][not(*[normalize-space(.)=${q(t)}])]` });
 // A visible element, waited for.
 const visible = async (page, selector) => {
   const el = page.find(selector, { timeout: TIMEOUT });
