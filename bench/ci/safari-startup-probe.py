@@ -103,6 +103,52 @@ def table(title, rows):
     print(f"total ms: min {totals[0]:.0f}, median {totals[len(totals) // 2]:.0f}, max {totals[-1]:.0f}")
 
 
+def ending_run(how):
+    """A restart-style run whose end is done the way `how` says; what follows it is what is measured."""
+    warm = safari_running()
+    proc, port, ready = start_driver()
+    t0 = time.monotonic()
+    status, body = call(port, "POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "safari", "unhandledPromptBehavior": "ignore"}}})
+    sid = body["value"]["sessionId"]
+    create = (time.monotonic() - t0) * 1000
+    t0 = time.monotonic()
+    call(port, "POST", f"/session/{sid}/url", {"url": PAGE})
+    navigate = (time.monotonic() - t0) * 1000
+    t0 = time.monotonic()
+    if how != "no delete":
+        call(port, "DELETE", f"/session/{sid}")
+    delete = (time.monotonic() - t0) * 1000
+    t0 = time.monotonic()
+    if how.startswith("wait "):
+        time.sleep(float(how.split()[1]))
+    if how == "SIGINT":
+        proc.send_signal(2)
+    elif how == "SIGKILL":
+        proc.kill()
+    elif how == "quit Safari":
+        subprocess.run(["osascript", "-e", 'tell application "Safari" to quit'], capture_output=True)
+        time.sleep(1)
+        proc.terminate()
+    else:
+        proc.terminate()
+    proc.wait()
+    stop = (time.monotonic() - t0) * 1000
+    return warm, ready, create, navigate, delete, stop
+
+
+def endings(runs):
+    """How the previous run ended, against how long the next one's session takes to create."""
+    print("\n== the next session's creation time, by how the run before it ended (ms; 6 runs each)")
+    for how in ("terminate", "wait 3", "wait 10", "SIGINT", "SIGKILL", "no delete", "quit Safari"):
+        times = []
+        for _ in range(runs):
+            ending_run(how)
+            nxt = one_run()
+            times.append(nxt[2])
+        times.sort()
+        print(f"  after {how:12s}: next session creation min {times[0]:6.0f}  median {times[len(times) // 2]:6.0f}  max {times[-1]:6.0f}   all {[round(t) for t in times]}")
+
+
 def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 8
     print("Safari:", subprocess.run(["defaults", "read", "/Applications/Safari.app/Contents/Info", "CFBundleShortVersionString"], capture_output=True, text=True).stdout.strip(), "| runner:", os.uname().release)
@@ -119,6 +165,7 @@ def main():
         time.sleep(gap)
         rows.append(one_run())
     table("restart after a gap of 0, 5, 15 and 30 s", rows)
+    endings(6)
 
 
 main()
