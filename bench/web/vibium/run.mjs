@@ -30,7 +30,8 @@ let failed = false;
 try {
   bro = await vibium.start({
     headless: true,
-    executablePath: process.env.PRESTO_CHROME || undefined,
+    // Vibium's own Chrome for Testing and its chromedriver, installed together by `npm ci` (it
+    // drives Chrome through that chromedriver, so a Chrome of ours would not pair with it).
     args: ['--window-size=1280,800'],
   });
   const page = await bro.page();
