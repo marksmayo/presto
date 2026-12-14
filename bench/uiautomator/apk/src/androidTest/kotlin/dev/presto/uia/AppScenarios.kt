@@ -190,6 +190,147 @@ class AppScenarios : Base() {
         visible(text("You said: Track my order"))
     }
 
+    // ---- more flows --------------------------------------------------------------------------------
+
+    /** Text into what has focus, after what it has. */
+    private fun typeFocused(value: String) {
+        val f = find(By.focused(true))
+        f.text = f.text.orEmpty() + value
+    }
+
+    private fun lab(screen: String) {
+        tap(id("tab-lab"))
+        tap(id("lab-$screen"))
+    }
+
+    /** Opens a scene from the list; a tap as the list slides back in is lost, so again when nothing opened. */
+    private fun openScene(name: String) {
+        repeat(3) {
+            scrollTo(id("scene-$name"))
+            tap(id("scene-$name"))
+            if (shows(id("lab-tap"), 3_000)) return
+        }
+        error("scene-$name did not open")
+    }
+
+    private fun scene(name: String) {
+        openScene(name)
+        // The layout shift's banner comes after 1 s and pushes the Tap button down: taps after it.
+        if (name == "shift") {
+            visible(id("shift-banner"))
+            still(id("lab-tap"))
+        }
+        repeat(3) { tap(id("lab-tap")) }
+        visible(text("Taps: 3"))
+        tap(id("header-back"))
+        hidden(id("lab-tap"))
+    }
+
+    @Test
+    fun animations() {
+        guest()
+        lab("animations")
+        for (name in listOf("still", "reanimated", "native-driver", "js-driver", "lottie", "spinner", "ticker", "counter", "marquee", "shimmer", "carousel", "progress")) scene(name)
+    }
+
+    @Test
+    fun remember_me() {
+        signIn("5550109999", "123456", remember = true)
+        // clearState: the app's data gone, then opened again.
+        shell("am force-stop $APP")
+        shell("pm clear $APP")
+        shell("am start -n $APP/.MainActivity")
+        check(device.wait(androidx.test.uiautomator.Until.hasObject(By.pkg(APP).depth(0)), WAIT_MS)) { "$APP did not come up" }
+        tap(id("onboarding-skip"))
+        visible(text("Let's start with your phone number"))
+        launchApp(clear = true)
+        tap(id("onboarding-skip"))
+        visible(text("Let's start with your phone number"))
+    }
+
+    @Test
+    fun feed() {
+        signIn("5550101234", "123456", remember = false)
+        visible(textMatches("Post 1: .*"))
+        visible(id("announcement"))
+        visible(id("promo-banner"), 5_000)
+        tap(id("like-1"))
+        visible(textMatches("Liked \u00b7 .*"))
+        doubleTap(find(id("photo-2")))
+        scrollTo(id("like-2"))
+        expectState(id("like-2"), "selected", true)
+        // The first page has 20 posts: the next ones load at the end of the list.
+        scrollTo(textMatches("Post 30: .*"), attempts = 80)
+        scrollTo(id("like-30"))
+        tap(id("like-30"))
+        expectState(id("like-30"), "selected", true)
+        scrollTo(id("like-1"), Direction.UP, attempts = 80)
+        // Pull to refresh, until it does.
+        var i = 0
+        while (i++ < 3 && !exists(textMatches("Refreshed \\d+\u00d7"))) find(id("like-1")).swipe(Direction.DOWN, 0.4f)
+        visible(textMatches("Refreshed \\d+\u00d7"), 5_000)
+        drag(width() / 2, (height() * 0.7).toInt(), width() / 2, (height() * 0.35).toInt(), 300)
+    }
+
+    @Test
+    fun profile() {
+        signIn("5550101234", "123456", remember = false)
+        tap(id("tab-profile"))
+        expectText(id("profile-name"), "Alex")
+        tap(id("edit-profile"))
+        // eraseText, then the new name.
+        find(id("profile-name-input")).text = ""
+        typeInto(id("profile-name-input"), "Jordan")
+        typeInto(id("profile-email-input"), "jordan")
+        tap(id("bio-input"))
+        visible(text("Enter a valid email"))
+        typeFocused("Runner and coffee lover.")
+        typeInto(id("profile-email-input"), "@example.com")
+        hideKeyboard()
+        tap(id("units-imperial"))
+        expectState(id("units-imperial"), "checked", true)
+        expectState(id("units-metric"), "checked", false)
+        tap(id("public-profile"))
+        expectState(id("public-profile"), "checked", true)
+        tap(id("save-profile"))
+        visible(text("Profile saved"))
+        expectText(id("profile-name"), "Jordan")
+        tap(id("edit-profile"))
+        visible(text("Saved: Imperial, public, jordan@example.com"))
+        tap(id("header-back"))
+        tap(id("settings"))
+        expectState(id("switch-push"), "checked", true)
+        tap(id("switch-push"))
+        expectState(id("switch-push"), "checked", false)
+        tap(id("switch-emails"))
+        expectState(id("switch-emails"), "checked", true)
+        tap(id("clear-cache"))
+        tap(textMatches("Clear|CLEAR"))
+        visible(text("Cache cleared"))
+        scrollTo(id("version"))
+        visible(text("Version 1.0.0"))
+        tap(id("header-back"))
+        tap(id("security"))
+        // The screen loads under an overlay that takes the taps for 1.5 s from when it opens; its spinner
+        // stays in the tree, faded out, so there is nothing to wait for but the time.
+        visible(text("Create a PIN"))
+        sleep(1_500)
+        fun keys(k: String) {
+            for (c in k) tap(id(if (c == '<') "key-del" else "key-$c"))
+        }
+        keys("1234")
+        visible(text("Confirm your PIN"))
+        keys("1235")
+        visible(text("PINs don't match"))
+        keys("4<1234")
+        visible(text("Confirm your PIN"))
+        keys("1234")
+        visible(text("PIN set"))
+        tap(id("sign-out"))
+        tap(textMatches("Yes, sign out|YES, SIGN OUT"))
+        visible(text("Let's start with your phone number"))
+    }
+
     private companion object {
         const val APP = "dev.speedrun.bench"
         // What the app asks for: Maestro's launch grants all of them.
