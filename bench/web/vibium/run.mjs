@@ -23,13 +23,16 @@ if (!scenario) {
   process.exit(2);
 }
 const BASE = process.env.PRESTO_BENCH_WEB_URL ?? 'http://127.0.0.1:4280';
-const bro = await vibium.start({
-  headless: true,
-  executablePath: process.env.PRESTO_CHROME || undefined,
-  args: ['--window-size=1280,800'],
-});
+// Vibium's binary says why it fails to start on its stderr, which the client forwards on request.
+process.env.VIBIUM_STDERR ??= '1';
+let bro;
 let failed = false;
 try {
+  bro = await vibium.start({
+    headless: true,
+    executablePath: process.env.PRESTO_CHROME || undefined,
+    args: ['--window-size=1280,800'],
+  });
   const page = await bro.page();
   // On GitHub's Windows runners the first navigation of a new session now and then never starts
   // (the page stays Chrome's start page): it is asked for again. Its time is Vibium's.
@@ -44,6 +47,6 @@ try {
   failed = true;
   console.error(`${name}: FAILED\n${e?.message ?? e}`);
 } finally {
-  await bro.stop();
+  await bro?.stop();
 }
 process.exit(failed ? 1 : 0);
