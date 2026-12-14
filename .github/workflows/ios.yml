@@ -41,6 +41,9 @@ on:
         description: "Only the Safari spike: can safaridriver drive Safari in the booted simulator? (prints SPIKE lines)"
         type: boolean
         default: false
+      safari_web_flows:
+        description: "Only S2: these web flows (comma-separated names from bench/web-flows) in the simulator's Safari, through presto, against the web benchmark app served on the runner"
+        default: ""
       prototype:
         description: "With device_filter: run the prototype device tests too (PRESTO_PROTOTYPE), which measure and print"
         type: boolean
@@ -173,6 +176,21 @@ jobs:
           status=0
           capture=""
           if [ "${{ inputs.nocapture }}" = "true" ]; then capture="--nocapture"; fi
+          if [ -n "${{ inputs.safari_web_flows }}" ]; then
+            # S2: the web benchmark app on the runner (the simulator shares the Mac's network),
+            # and its flows run in the simulator's Safari: a flow's url: is its app.
+            bash bench/web/build-app.sh
+            bash bench/web/serve-app.sh
+            cargo build -q --release -p presto
+            out="$RUNNER_TEMP/ios-flows-output"; mkdir -p "$out"
+            for f in $(echo "${{ inputs.safari_web_flows }}" | tr ',' ' '); do
+              echo "=== web flow $f in Safari on iOS"
+              PRESTO_IOS_TRACE=1 target/release/presto --platform ios --device "$UDID" test --no-ansi "bench/web-flows/$f.yaml" > "$out/web-$f.txt" 2>&1 || status=1
+              tail -40 "$out/web-$f.txt"
+              xcrun simctl io "$UDID" screenshot "$out/web-$f.png" || true
+            done
+            exit $status
+          fi
           if [ "${{ inputs.safari_spike }}" = "true" ]; then
             # safaridriver drives nothing until it is enabled, once, as root.
             sudo safaridriver --enable
