@@ -138,10 +138,10 @@ fn on_the_web_presto_and_maestro_run_the_web_flows_in_chrome() {
 
 #[test]
 fn on_the_web_the_code_tools_run_their_own_port_of_each_flow() {
-    // Playwright, Puppeteer, Selenium, Cypress and e2e: each test is code, a port of the flow in
-    // bench/web/<tool>, run by its run.mjs given the flow's file name.
+    // Playwright, Puppeteer, Selenium, WebdriverIO, Cypress and e2e: each test is code, a port of
+    // the flow in bench/web/<tool>, run by its run.mjs given the flow's file name.
     let all = tools_for(Path::new("/work/presto"), &Host::Unix, Platform::Web);
-    for name in ["playwright", "puppeteer", "selenium", "cypress", "e2e"] {
+    for name in ["playwright", "puppeteer", "selenium", "webdriverio", "cypress", "e2e"] {
         let tool = all.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("missing {name}"));
         assert!(matches!(tool.runner, presto_bench::measure::Runner::Native), "{name}");
         let (argv, dir) = presto_bench::orchestrate::invocation(tool, "web/login_form").unwrap();

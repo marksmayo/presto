@@ -382,7 +382,8 @@ pub fn web_tools_in(repo: &Path, phone: Option<&str>, browser: Browser) -> Vec<T
         return all;
     }
     if browser == Browser::Firefox {
-        all.retain(|t| t.name != "maestro");
+        // (WebdriverIO's port drives Chrome only so far.)
+        all.retain(|t| t.name != "maestro" && t.name != "webdriverio");
         for t in &mut all {
             match t.name.as_str() {
                 "presto" => t.test_argv.splice(3..3, ["--device".to_string(), "firefox".to_string()]).for_each(drop),
@@ -412,7 +413,8 @@ pub fn web_android_tools(repo: &Path) -> Vec<Tool> {
     // Cypress drives no device; e2e's web engine needs a fresh browser context per attempt, which
     // Chrome on Android cannot make, and its persistent mode fails there ("the default context
     // identity is unavailable").
-    let mut all: Vec<Tool> = web_tools_for(repo, None).into_iter().filter(|t| t.name != "cypress" && t.name != "e2e").collect();
+    // WebdriverIO's port drives desktop Chrome only so far.
+    let mut all: Vec<Tool> = web_tools_for(repo, None).into_iter().filter(|t| t.name != "cypress" && t.name != "e2e" && t.name != "webdriverio").collect();
     for t in &mut all {
         t.flow_variant = Some("android".into());
         match t.name.as_str() {
@@ -622,7 +624,7 @@ pub fn web_tools_for(repo: &Path, phone: Option<&str>) -> Vec<Tool> {
     ];
     // The tools whose tests are code: each its own port of every flow in bench/web/<tool>, run by
     // its run.mjs given the flow's file name, from bench/web-flows like the rest.
-    for name in ["playwright", "puppeteer", "selenium", "cypress", "e2e"] {
+    for name in ["playwright", "puppeteer", "selenium", "webdriverio", "cypress", "e2e"] {
         let dir = repo.join("bench").join("web").join(name);
         let run = dir.join("run.mjs").display().to_string();
         all.push(Tool {
