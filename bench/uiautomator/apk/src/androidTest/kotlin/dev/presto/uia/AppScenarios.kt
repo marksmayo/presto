@@ -730,7 +730,11 @@ class AppScenarios : Base() {
         }
         visible(text("Picked item 3"))
         check(taps == 3) { "repeat ran the wrong number of times" }
-        while (!exists(text("Chose ${output["plan"]}"))) tap(id("plan-${plan.lowercase()}"))
+        var chooses = 0
+        while (!exists(text("Chose ${output["plan"]}"))) {
+            check(chooses++ < 5) { "Chose ${output["plan"]} never showed" }
+            choose("plan-${plan.lowercase()}").tap()
+        }
         if (greeting == "Hello") tap(id("open-button"))
         visible(text("Open was tapped"))
         expectState(id("hide-me"), "checked", false)
@@ -742,6 +746,10 @@ class AppScenarios : Base() {
         check(tries == 2) { "retry ran the wrong number of times" }
         hidden(text("Nothing like this"), 1_000)
     }
+
+    /** The "Choose" button inside a plan's card (Maestro's childOf). */
+    private fun choose(card: String): androidx.test.uiautomator.UiObject2 =
+        checkNotNull(find(id(card)).findObject(text("Choose"))) { "no Choose in $card" }
 
     @Test
     fun selectors() {
@@ -758,7 +766,7 @@ class AppScenarios : Base() {
         val ten = find(text("$10")).visibleBounds
         chooses().filter { it.visibleBounds.top >= ten.bottom }.minByOrNull { it.visibleBounds.top }!!.tap()
         visible(text("Chose Pro"))
-        tap(id("plan-basic"))
+        choose("plan-basic").tap()
         visible(text("Chose Basic"))
         // "Basic" left of the first "Choose".
         val first = chooses()[0].visibleBounds
