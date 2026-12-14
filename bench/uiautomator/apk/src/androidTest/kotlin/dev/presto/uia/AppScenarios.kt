@@ -516,8 +516,7 @@ class AppScenarios : Base() {
         tap(id("add-to-cart"))
         visible(text("Added to cart"))
         visible(text("Cart (3)"))
-        tap(id("go-to-cart"))
-        visible(text("Size M \u00b7 Blue \u00b7 Gift wrap"))
+        tapUntil(id("go-to-cart"), text("Size M \u00b7 Blue \u00b7 Gift wrap"))
         typeInto(id("promo-input"), "SAVE10")
         // The promo service fails now and then: again, up to twice more.
         var attempt = 0
@@ -757,6 +756,8 @@ class AppScenarios : Base() {
         guest()
         lab("selectors")
         fun chooses() = device.findObjects(text("Choose"))
+        visible(text("Choose"))
+        sleep(500)
         chooses()[1].tap()
         visible(text("Chose Plus"))
         visible(textMatches("(C)(h)(o)(s)(e) (P)(l)(u)(s)(.)?(.)?"))

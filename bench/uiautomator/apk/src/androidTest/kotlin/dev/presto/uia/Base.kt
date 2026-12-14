@@ -28,6 +28,10 @@ abstract class Base {
     @Before
     fun setUp() {
         device = UiDevice.getInstance(instrumentation)
+        // Views Android does not mark important for accessibility (a progress bar) are left out of the tree
+        // unless asked for, as the Appium driver does by default.
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS }
     }
 
     // ---- selectors ------------------------------------------------------------------------------
