@@ -92,6 +92,20 @@ const OPENING_POLL: Duration = Duration::from_millis(20);
 /// page answers.
 const LOADED_JS: &str = "return location.href !== 'about:blank' && document.readyState === 'complete'";
 
+/// The page load time a navigation is given when scripts are to run first: a moment, so that
+/// safaridriver lets the navigation go (it answers once the page has loaded, or the time is up
+/// and the page goes on loading) and the scripts can go in as the new document begins.
+const EARLY_PAGE_LOAD_MS: u64 = 1;
+
+/// The page load time a session has, put back after such a navigation (WebDriver's default).
+const PAGE_LOAD_MS: u64 = 300_000;
+
+/// How long a navigation let go is looked at for its new document to load.
+const EARLY_LOAD_WAIT: Duration = Duration::from_secs(30);
+
+/// Whether the new document has loaded (see `LOADED_JS`), as an expression a look runs.
+const LOADED_EXPRESSION: &str = "location.href !== 'about:blank' && document.readyState === 'complete'";
+
 /// How long after input calls look for the tabs it opened or closed (as the web tracker counts a
 /// tab a page opens as work pending for 5 s).
 const TAB_WATCH: Duration = Duration::from_secs(5);
@@ -120,6 +134,27 @@ impl<D: Driver> Classic<D> {
             _ => {}
         }
         r
+    }
+
+    /// Looks at the document a navigation let go has, running the scripts every document is to
+    /// run first on it, until it has loaded: classic WebDriver has no such scripts of its own,
+    /// and a page that builds a closed shadow root as it starts has built it by the time the
+    /// navigation answers. A look at the document being left, or at one being replaced, is
+    /// no more than a look again. False when a dialog held a look up, or the page did not
+    /// load in time.
+    fn install_until_loaded(&mut self, ctx: Option<&str>) -> bool {
+        let end = std::time::Instant::now() + EARLY_LOAD_WAIT;
+        let args = json!([LOADED_EXPRESSION, self.preload, false, true]);
+        loop {
+            match self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args}))) {
+                Ok(v) if v.get("value") == Some(&json!(true)) => return true,
+                Err(e) if e.error == HELD => return false,
+                _ => {}
+            }
+            if std::time::Instant::now() > end {
+                return false;
+            }
+        }
     }
 
     /// A dialog held a command up: told of, once, as Chrome's opening is. WebDriver tells a
@@ -197,7 +232,22 @@ impl<D: Driver> Classic<D> {
             // The top frame alone: frames from other origins are not read on Safari.
             "Page.getFrameTree" => Ok(json!({"frameTree": {"frame": {"id": ctx, "url": ""}, "childFrames": []}})),
             "Page.navigate" => {
-                let r = self.on(ctx, "POST", "/url", Some(&json!({"url": params["url"]})));
+                // With scripts every document is to run first, the navigation is let go: they go
+                // in as the new document begins (see `install_until_loaded`).
+                let early = !self.preload.is_empty();
+                if early {
+                    let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": EARLY_PAGE_LOAD_MS})));
+                }
+                let mut r = self.on(ctx, "POST", "/url", Some(&json!({"url": params["url"]})));
+                if early {
+                    if matches!(&r, Err(e) if e.error == "timeout") {
+                        r = Ok(Value::Null);
+                    }
+                    if r.is_ok() && !self.install_until_loaded(ctx) {
+                        r = Err(WdError::new(HELD, ""));
+                    }
+                    let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": PAGE_LOAD_MS})));
+                }
                 // Held up by a dialog the page opened as it loaded (which Safari can answer as
                 // done): back with it open.
                 if matches!(&r, Err(e) if e.error == HELD) || self.dialog_shown(ctx) {
@@ -733,6 +783,50 @@ mod tests {
         let n = s.len();
         assert_eq!((s[n - 2].1.as_str(), &s[n - 2].2), ("/alert/text", &json!({"text": "Ann"})));
         assert_eq!(s[n - 1].1, "/alert/accept");
+    }
+
+    #[test]
+    fn a_navigation_with_scripts_to_run_first_is_let_go_and_the_scripts_go_in_as_the_new_document_begins() {
+        // Classic WebDriver answers a navigation once its page has loaded: past the moment a page
+        // that builds a closed shadow root as it starts has built it, and the scripts every
+        // document is to run first (the shadow root hook) go in on the next call. With such
+        // scripts the navigation is let go at once (a page load time of a moment), the scripts
+        // go in on looks at the new document, and the navigation is over when it has loaded.
+        let mut looks = 0;
+        let mut c = cdp(move |m, p, _| match (m, p) {
+            ("POST", "/timeouts") => Ok(Value::Null),
+            ("POST", "/url") => Err(WdError::new("timeout", "")),
+            ("POST", "/execute/async") => {
+                looks += 1;
+                Ok(json!({"value": looks >= 3}))
+            }
+            _ => Ok(Value::Null),
+        });
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "window.hook = 1"})).unwrap();
+        let r = c.call(Some("tab-1"), "Page.navigate", json!({"url": "http://x/"})).unwrap();
+        assert_eq!(r, json!({"frameId": "", "loaderId": "1"}));
+        assert_eq!(c.queued_event().unwrap()["method"], json!("Page.loadEventFired"));
+        let s = sent(&c);
+        let kinds: Vec<&str> = s.iter().map(|s| s.1.as_str()).collect();
+        assert_eq!(kinds, ["/timeouts", "/url", "/execute/async", "/execute/async", "/execute/async", "/timeouts", "/alert/text"], "{s:?}");
+        assert_eq!(s[0].2, json!({"pageLoad": EARLY_PAGE_LOAD_MS}));
+        for look in &s[2..5] {
+            assert_eq!(look.2["args"][1], json!(["window.hook = 1"]), "each look carries the scripts: {look:?}");
+        }
+        assert_eq!(s[5].2, json!({"pageLoad": PAGE_LOAD_MS}), "and the page load time is put back");
+    }
+
+    #[test]
+    fn a_navigation_with_scripts_to_run_first_that_a_dialog_holds_up_ends_unloaded() {
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("POST", "/execute/async") => Err(WdError::new(HELD, "")),
+            ("GET", "/alert/text") => Ok(json!("Sure?")),
+            ("POST", "/alert/text") => Err(WdError::new("element not interactable", "")),
+            _ => Ok(Value::Null),
+        });
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "window.hook = 1"})).unwrap();
+        let r = c.call(Some("tab-1"), "Page.navigate", json!({"url": "http://x/"})).unwrap();
+        assert_eq!(r, json!({"frameId": ""}));
     }
 
     #[test]
