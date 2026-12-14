@@ -51,3 +51,44 @@ class Base: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: 2), "not found after scrolling: \(element)")
     }
 }
+
+extension Base {
+    /// A text of an element, its label or its value.
+    func text(_ app: XCUIApplication, _ t: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", t, t)).firstMatch
+    }
+
+    func textMatching(_ app: XCUIApplication, _ regex: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@ OR value MATCHES %@", regex, regex)).firstMatch
+    }
+
+    /// Typed into: a tap on it, then the text.
+    func type(_ app: XCUIApplication, _ field: XCUIElement, _ value: String) {
+        tap(field)
+        app.typeText(value)
+    }
+
+    /// The keyboard down: its Done or Return key, else a tap on the screen's title, away from the field.
+    func hideKeyboard(_ app: XCUIApplication) {
+        guard app.keyboards.count > 0 else { return }
+        for key in ["Done", "Return", "return"] where app.keyboards.buttons[key].exists {
+            app.keyboards.buttons[key].tap()
+            return
+        }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+    }
+
+    /// Waits for `check` to hold, a text read changing as the app says.
+    func until(_ what: String, timeout: TimeInterval = Base.wait, file: StaticString = #filePath, line: UInt = #line, _ check: () -> Bool) {
+        let end = Date().addingTimeInterval(timeout)
+        while !check() {
+            if Date() > end { XCTFail("not so in \(timeout) s: \(what)", file: file, line: line); return }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
+    func expectText(_ element: XCUIElement, _ want: String, file: StaticString = #filePath, line: UInt = #line) {
+        visible(element)
+        until("text is \(want)", file: file, line: line) { (element.label == want) || ((element.value as? String) == want) }
+    }
+}

@@ -24,6 +24,17 @@ const suite = ['app', 'tam'].includes(basename(process.cwd())) ? basename(proces
 // A suite's tests are in a class of its own, named test_<scenario>.
 const klass = { app: 'AppTests', tam: 'TamTests' }[suite] ?? 'SettingsTests';
 const device = process.env.PRESTO_BENCH_DEVICE ?? 'booted';
+// The app's state, set up from the host as a developer scripts it: stopped, its data cleared (a clean start),
+// every permission granted, and the receipt added to the photo library for the picker.
+const APPS = { app: 'dev.speedrun.bench', tam: 'dev.e2e.benchmark' };
+if (suite) {
+  const xc = (...a) => spawnSync('xcrun', ['simctl', ...a], { encoding: 'utf8' });
+  xc('terminate', device, APPS[suite]);
+  const data = xc('get_app_container', device, APPS[suite], 'data').stdout?.trim();
+  if (data) spawnSync('sh', ['-c', `rm -rf "${data}/Documents"/* "${data}/Library"/* "${data}/tmp"/*`]);
+  xc('privacy', device, 'grant', 'all', APPS[suite]);
+  if (suite === 'tam' && name === 'photo_picker') xc('addmedia', device, new URL('../tam-flows/media/receipt.png', import.meta.url).pathname);
+}
 const here = new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const run = spawnSync(
   'xcodebuild',
