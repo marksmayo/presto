@@ -1977,10 +1977,20 @@ fn close_safari_tips(d: &mut IosDevice) -> usize {
 }
 
 fn print_tree(d: &mut IosDevice, what: &str) {
-    let tree = d.screen().unwrap();
-    println!("SPIKE {what}: {} elements", tree.elements.len());
-    for e in tree.elements.iter().filter(|e| !e.label().is_empty() || !e.id.is_empty()).take(60) {
-        println!("SPIKE   {} id={:?} label={:?} bounds={}", e.class, e.id, e.label(), e.bounds);
+    // The front app's tree as the agent finds it, and Safari's by its bundle id: every element,
+    // labelled or not (the page's web content may be a node of its own).
+    let front = d.screen().unwrap();
+    let safari = d.app_screen("com.apple.mobilesafari");
+    for (name, tree) in [("front", Ok(front)), ("by bundle id", safari)] {
+        match tree {
+            Ok(tree) => {
+                println!("SPIKE {what}, {name}: {} elements", tree.elements.len());
+                for e in tree.elements.iter().take(80) {
+                    println!("SPIKE   {} id={:?} label={:?} text={:?} bounds={} flags={}", e.class, e.id, e.label(), e.text, e.bounds, e.flags);
+                }
+            }
+            Err(e) => println!("SPIKE {what}, {name}: no tree: {e:#}"),
+        }
     }
 }
 
