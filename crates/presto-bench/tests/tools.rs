@@ -867,6 +867,12 @@ fn the_safari_field_on_ios_says_it_drove_safari() {
     use presto_bench::tools::ios_device_label;
     assert_eq!(ios_device_label("iPhone 17 (iOS 26.0), a simulator".into(), true), "Safari on iPhone 17 (iOS 26.0), a simulator");
     assert_eq!(ios_device_label("iPhone 17 (iOS 26.0), a simulator".into(), false), "iPhone 17 (iOS 26.0), a simulator");
+    // The field is Safari when PRESTO_BENCH_IOS_BROWSER says so, in any case; unset or another browser is not.
+    use presto_bench::tools::ios_browser_is_safari;
+    assert!(ios_browser_is_safari(&|k| (k == "PRESTO_BENCH_IOS_BROWSER").then(|| "safari".to_string())));
+    assert!(ios_browser_is_safari(&|k| (k == "PRESTO_BENCH_IOS_BROWSER").then(|| "Safari".to_string())));
+    assert!(!ios_browser_is_safari(&|_| None));
+    assert!(!ios_browser_is_safari(&|k| (k == "PRESTO_BENCH_IOS_BROWSER").then(|| "chrome".to_string())));
 }
 
 #[test]

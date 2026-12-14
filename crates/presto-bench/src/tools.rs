@@ -685,6 +685,11 @@ pub fn web_tools_for(repo: &Path, phone: Option<&str>) -> Vec<Tool> {
     all
 }
 
+/// Whether an iOS field drives Safari: PRESTO_BENCH_IOS_BROWSER is `safari`, in any case.
+pub fn ios_browser_is_safari(env: &dyn Fn(&str) -> Option<String>) -> bool {
+    env("PRESTO_BENCH_IOS_BROWSER").is_some_and(|b| b.eq_ignore_ascii_case("safari"))
+}
+
 /// An iOS field's device line: the simulator, and in the Safari field (`safari`) what the tools drove
 /// in it.
 pub fn ios_device_label(simulator: String, safari: bool) -> String {
@@ -700,7 +705,7 @@ pub fn ios_device_label(simulator: String, safari: bool) -> String {
 /// tool has device processes to sample; the native Windows build has no part (iOS is a Mac's).
 pub fn tools_for(repo: &Path, host: &Host, platform: Platform) -> Vec<Tool> {
     // The iOS field of Safari (PRESTO_BENCH_IOS_BROWSER=safari): see `tools_for_in`.
-    let safari = std::env::var("PRESTO_BENCH_IOS_BROWSER").is_ok_and(|b| b.eq_ignore_ascii_case("safari"));
+    let safari = ios_browser_is_safari(&|k| std::env::var(k).ok());
     tools_for_in(repo, host, platform, safari)
 }
 
