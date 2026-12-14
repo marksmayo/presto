@@ -42,7 +42,7 @@ try {
     await page.go(url);
     if (!(await page.url()).startsWith(BASE)) await page.go(url);
   };
-  await scenario(page, open);
+  await scenario(page, open, bro);
   console.log(`${name}: passed`);
 } catch (e) {
   failed = true;
