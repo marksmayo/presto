@@ -85,4 +85,10 @@ if [ -n "$firefox" ]; then
     fi
   done
 fi
+# chromedp (Go): its tests are one binary, built here. Chrome fields only: it drives Chrome's DevTools
+# protocol (Firefox and Safari have none, and an Android device is reached another way).
+if wanted chromedp && [ -z "$firefox" ] && [ -z "$safari" ] && [ -z "$android" ]; then
+  ext=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ext=.exe ;; esac
+  (cd "$repo/bench/web/chromedp" && go build -o "chromedp-bench$ext" . && echo "chromedp: $(./chromedp-bench$ext --version)")
+fi
 bash "$repo/bench/web/serve-app.sh"
