@@ -96,7 +96,7 @@ class AppScenarios : Base() {
         typeInto(id("phone-input"), "5550101234", keys = true)
         visible(text("(555) 010-1234"))
         expectState(id("next"), "enabled", true)
-        repeat(4) { device.pressKeyCode(KeyEvent.KEYCODE_DEL) }
+        backspace(4)
         visible(text("(555) 010"))
         typeInto(id("phone-input"), "1234", keys = true)
         tap(id("next"))
@@ -570,9 +570,9 @@ class AppScenarios : Base() {
         enter()
         visible(text("Submitted: hello"))
         tap(id("key-input"))
-        repeat(2) { device.pressKeyCode(KeyEvent.KEYCODE_DEL) }
+        backspace(2)
         visible(text("Backspaces: 2"))
-        device.pressKeyCode(KeyEvent.KEYCODE_DEL)
+        backspace()
         enter()
         visible(text("Submitted: he"))
         // copyTextFrom, pasteText: the text read, then typed.
@@ -660,6 +660,7 @@ class AppScenarios : Base() {
         fun locate(lat: Double, lon: Double) {
             shell("appops set com.android.shell android:mock_location allow")
             for (p in listOf("gps", "network")) {
+                shell("cmd location providers remove-test-provider $p") // the last run's mock stays until removed
                 shell("cmd location providers add-test-provider $p")
                 shell("cmd location providers set-test-provider-enabled $p true")
                 shell("cmd location providers set-test-provider-location $p --location $lat,$lon")

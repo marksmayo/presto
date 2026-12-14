@@ -3,7 +3,6 @@ package dev.presto.uia
 import android.content.Context
 import android.graphics.Rect
 import android.view.KeyEvent
-import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -123,9 +122,17 @@ abstract class Base {
     /** Two such taps, 40 ms apart: a double tap. */
     protected fun doubleTap(el: UiObject2) {
         val c = el.visibleCenter
-        press(c.x, c.y)
-        sleep(40)
-        press(c.x, c.y)
+        device.click(c.x, c.y)
+        sleep(60)
+        device.click(c.x, c.y)
+    }
+
+    /** Backspace as a finger presses it: the keyboard's own delete key (an injected key code does not reach the app's key counter). */
+    protected fun backspace(times: Int = 1) {
+        repeat(times) {
+            val key = device.findObject(By.pkg("com.google.android.inputmethod.latin").desc(Pattern.compile("(?i)delete|backspace")))
+            if (key != null) key.tap() else device.pressKeyCode(KeyEvent.KEYCODE_DEL)
+        }
     }
 
     /** A swipe from the element's middle, a long way (a fraction of the screen) in the direction: a quick drag. */
@@ -173,6 +180,11 @@ abstract class Base {
     protected fun typeInto(selector: BySelector, value: String, keys: Boolean = false) {
         val field = find(selector)
         field.tap()
+        // A tap that did not focus the field is made again: the text would go to what has the focus.
+        if (!field.isFocused) {
+            sleep(300)
+            field.tap()
+        }
         if (keys) typeKeys(value) else inputText(value)
     }
 
@@ -181,8 +193,7 @@ abstract class Base {
         shell("input text " + value.replace(" ", "%s"))
     }
 
-    protected fun keyboardShown(): Boolean =
-        instrumentation.uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    protected fun keyboardShown(): Boolean = shell("dumpsys input_method").contains("mInputShown=true")
 
     /** The keyboard down: Back takes it down. */
     protected fun hideKeyboard() {
