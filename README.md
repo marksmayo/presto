@@ -1882,6 +1882,57 @@ Not measured: playwright, puppeteer, cypress, e2e and maestro: none drives Safar
 
 
 
+### Web benchmark in Safari on iOS
+
+Safari on the iOS simulator, on the macOS runner, with two tools that can drive it: presto, which launches Safari and drives it through the simulator, and Maestro, which drives the same Safari through the accessibility tree. The flows are the nine web flows at least one tool passes there, translated by `bench/ci/safari-ios-flows.py` into text-only steps (the first run tried 15; six, among them `date_picker`, `native_dialogs` and `new_tab_flow`, failed for both tools because their steps need a button with no text of its own, a system alert or a second tab). Selenium's safaridriver does not run on iOS, and Playwright, Puppeteer, Cypress and e2e have no Safari mode.
+
+<!-- benchmark-safari-ios:start -->
+Each of the 16 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (iOS simulator)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+
+**Performance**
+
+| Tool | 🥇 | 🥈 | 🥉 | Total |
+|---|---:|---:|---:|---:|
+| [presto](https://github.com/marksmayo/presto) | 15 | 0 | 0 | 15 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 11 | 0 | 11 |
+
+### Safari (iOS simulator)
+
+![Safari (iOS simulator)](docs/bench/safari-ios-simulator.svg)
+
+Safari on bench (iOS 26.2 simulator); GitHub macos-26 runner (Apple Silicon, 3 vCPU, 7 GB).
+
+| Tool | 🥇 | 🥈 | 🥉 | Total |
+|---|---:|---:|---:|---:|
+| [presto](https://github.com/marksmayo/presto) | 15 | 0 | 0 | 15 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 11 | 0 | 11 |
+
+![Safari (iOS simulator): every scenario](docs/bench/safari-ios-simulator-scenarios.svg)
+
+<details><summary>Every metric's scores</summary>
+
+| Metric | presto | maestro |
+|---|---:|---:|
+| Install size | **2.5 MB** | 396.3 MB |
+| CLI start (--version) | — | — |
+| Peak host memory | **20.8 MB** | 228.9 MB |
+| Host CPU time, whole suite | **2.19 s** | 221.42 s |
+| Runs passed | **100%** | 67% |
+| aria_hidden_flow | **108.33 s** | — |
+| deferred_dialog | **11.32 s** | 42.59 s |
+| div_soup | **12.20 s** | — |
+| filter_deep_link | **10.78 s** | 44.53 s |
+| iframe_form | **12.03 s** | 53.29 s |
+| overlay_trap | **11.03 s** | 40.43 s |
+| price_sorting | **47.43 s** | — |
+| product_reviews | **9.20 s** | 42.30 s |
+| shadow_dom_form | **11.52 s** | 51.58 s |
+| Whole app suite (sum) | **233.83 s** | — |
+| App flows passed | **100%** | 67% |
+
+</details>
+<!-- benchmark-safari-ios:end -->
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The faker word lists in `crates/presto/src/datafaker` come from
