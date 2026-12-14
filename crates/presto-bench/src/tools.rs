@@ -83,6 +83,27 @@ pub fn where_web_tools_ran(browser: Browser) -> String {
     }
 }
 
+/// `where_web_tools_ran`, said with the idle between runs (`web_run_gap`) when there is one.
+pub fn where_web_tools_ran_idling(browser: Browser, gap: std::time::Duration) -> String {
+    let base = where_web_tools_ran(browser);
+    if gap.is_zero() {
+        return base;
+    }
+    format!("{base} Between runs the harness idles for {} s, outside any run's timer (not measured), so the browser has finished closing the last session: the same for every tool.", gap.as_secs_f64())
+}
+
+/// How long the harness idles between a web field's runs, outside any run's timer, from
+/// PRESTO_BENCH_RUN_GAP_SECS (none when unset, not a number, or negative). Safari: a session started
+/// within about 10 s of the last one ending waits for Safari to finish closing it (9 s against 0.9 s),
+/// whichever tool starts it.
+pub fn web_run_gap(env: &dyn Fn(&str) -> Option<String>) -> std::time::Duration {
+    env("PRESTO_BENCH_RUN_GAP_SECS")
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(std::time::Duration::from_secs_f64)
+        .unwrap_or_default()
+}
+
 /// A Windows runner's "where each tool ran" with presto's native build as the field's
 /// presto and its Linux build (in WSL) as the supplement: what results recorded before it
 /// said becomes what a run now says.
@@ -403,8 +424,8 @@ pub fn web_tools_in(repo: &Path, phone: Option<&str>, browser: Browser) -> Vec<T
         return all;
     }
     if browser == Browser::Firefox {
-        // (WebdriverIO's port drives Chrome only so far.)
-        all.retain(|t| t.name != "maestro" && t.name != "webdriverio");
+        // (WebdriverIO's, Vibium's and chromedp's ports drive Chrome only so far.)
+        all.retain(|t| t.name != "maestro" && t.name != "webdriverio" && t.name != "vibium" && t.name != "chromedp");
         for t in &mut all {
             match t.name.as_str() {
                 "presto" => t.test_argv.splice(3..3, ["--device".to_string(), "firefox".to_string()]).for_each(drop),
@@ -434,8 +455,8 @@ pub fn web_android_tools(repo: &Path) -> Vec<Tool> {
     // Cypress drives no device; e2e's web engine needs a fresh browser context per attempt, which
     // Chrome on Android cannot make, and its persistent mode fails there ("the default context
     // identity is unavailable").
-    // WebdriverIO's port drives desktop Chrome only so far.
-    let mut all: Vec<Tool> = web_tools_for(repo, None).into_iter().filter(|t| t.name != "cypress" && t.name != "e2e" && t.name != "webdriverio").collect();
+    // WebdriverIO's, Vibium's and chromedp's ports drive desktop Chrome only so far.
+    let mut all: Vec<Tool> = web_tools_for(repo, None).into_iter().filter(|t| t.name != "cypress" && t.name != "e2e" && t.name != "webdriverio" && t.name != "vibium" && t.name != "chromedp").collect();
     for t in &mut all {
         t.flow_variant = Some("android".into());
         match t.name.as_str() {
@@ -645,7 +666,7 @@ pub fn web_tools_for(repo: &Path, phone: Option<&str>) -> Vec<Tool> {
     ];
     // The tools whose tests are code: each its own port of every flow in bench/web/<tool>, run by
     // its run.mjs given the flow's file name, from bench/web-flows like the rest.
-    for name in ["playwright", "puppeteer", "selenium", "webdriverio", "cypress", "e2e"] {
+    for name in ["playwright", "puppeteer", "selenium", "webdriverio", "vibium", "cypress", "e2e"] {
         let dir = repo.join("bench").join("web").join(name);
         let run = dir.join("run.mjs").display().to_string();
         all.push(Tool {
@@ -665,13 +686,55 @@ pub fn web_tools_for(repo: &Path, phone: Option<&str>) -> Vec<Tool> {
             flow_variant: phone.map(String::from),
         });
     }
+    // chromedp: its tests are Go, one binary (bench/web/chromedp, built by setup-web.sh) run with the
+    // flow's file name as run.mjs is; its install is that binary (Go and Chrome are not counted).
+    let chromedp = repo.join("bench").join("web").join("chromedp").join(if cfg!(windows) { "chromedp-bench.exe" } else { "chromedp-bench" }).display().to_string();
+    all.push(Tool {
+        name: "chromedp".into(),
+        runner: Runner::Native,
+        test_argv: vec![chromedp.clone()],
+        version_argv: vec![chromedp.clone(), "--version".into()],
+        env: phone.map(|p| vec![("PRESTO_BENCH_EMULATE".to_string(), p.to_string())]).unwrap_or_default(),
+        flows_dir: flows.display().to_string(),
+        suite_dirs: web(&flows),
+        flow_ext: "yaml".into(),
+        skips: vec![],
+        install_files: vec![chromedp],
+        agent_processes: vec![],
+        flow_variant: phone.map(String::from),
+    });
     all
+}
+
+/// Whether an iOS field drives Safari: PRESTO_BENCH_IOS_BROWSER is `safari`, in any case.
+pub fn ios_browser_is_safari(env: &dyn Fn(&str) -> Option<String>) -> bool {
+    env("PRESTO_BENCH_IOS_BROWSER").is_some_and(|b| b.eq_ignore_ascii_case("safari"))
+}
+
+/// An iOS field's device line: the simulator, and in the Safari field (`safari`) what the tools drove
+/// in it.
+pub fn ios_device_label(simulator: String, safari: bool) -> String {
+    if safari {
+        format!("Safari on {simulator}")
+    } else {
+        simulator
+    }
 }
 
 /// The tools for a platform: on iOS, each told so its own way (a flag, or for the tools whose
 /// tests are code, PRESTO_BENCH_PLATFORM). Agent memory is sampled through adb, so on iOS no
 /// tool has device processes to sample; the native Windows build has no part (iOS is a Mac's).
 pub fn tools_for(repo: &Path, host: &Host, platform: Platform) -> Vec<Tool> {
+    // The iOS field of Safari (PRESTO_BENCH_IOS_BROWSER=safari): see `tools_for_in`.
+    let safari = ios_browser_is_safari(&|k| std::env::var(k).ok());
+    tools_for_in(repo, host, platform, safari)
+}
+
+/// `tools_for`, with the iOS field of Safari given (`safari`): the tools that can drive the
+/// simulator's Safari, presto and Maestro, each on the web flows translated for it (the same
+/// files for both: bench/web-flows/safari-ios), the field an iOS one otherwise (one simulator, a
+/// tool at a time).
+pub fn tools_for_in(repo: &Path, host: &Host, platform: Platform, safari: bool) -> Vec<Tool> {
     if platform == Platform::Web {
         return web_tools(repo);
     }
@@ -716,6 +779,15 @@ pub fn tools_for(repo: &Path, host: &Host, platform: Platform) -> Vec<Tool> {
                 for s in ["app/appearance", "app/device", "app/inputs", "app/remember_me", "app/scripting"] {
                     t.skips.push(s.to_string());
                 }
+            }
+        }
+        if safari {
+            // Safari: presto and Maestro, on the same translated flows (their `web/<flow>` scenarios).
+            let flows = repo.join("bench").join("web-flows").join("safari-ios").display().to_string();
+            all.retain(|t| t.name == "presto" || t.name == "maestro");
+            for t in &mut all {
+                t.flows_dir = flows.clone();
+                t.suite_dirs = [("web".to_string(), flows.clone())].into_iter().collect();
             }
         }
     }

@@ -1,0 +1,14 @@
+# Product Reviews in the simulator's Safari: the flow of bench/web-flows/product_reviews.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/product-reviews
+# A planted bug: the running-shoe page lists coffee-grinder reviews.
+- assertVisible: Peak Trail Running Shoes
+- assertVisible: \$139.00 - Sizes 6 to 13 - Ships in 2 days
+- assertVisible: '.*4\.7 out of 5.*'
+- assertVisible: '.*Marta.*'
+- assertVisible: '.*Deon.*'
+- assertVisible: '.*Priya.*'
+- assertVisible: '.*Grinds beans perfectly evenly.*'

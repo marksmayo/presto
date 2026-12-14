@@ -75,7 +75,7 @@ fn main() -> Result<()> {
             meta.insert(
                 "Device".into(),
                 match platform {
-                    Platform::Ios => simulator_description(&serial),
+                    Platform::Ios => presto_bench::tools::ios_device_label(simulator_description(&serial), presto_bench::tools::ios_browser_is_safari(&|k| std::env::var(k).ok())),
                     // The browser every tool drives (CI names its version).
                     // On a device: with the browser's version.
                     Platform::Web => presto_bench::tools::web_browser_label(&|k| std::env::var(k).ok(), &dumpsys),
@@ -88,7 +88,11 @@ fn main() -> Result<()> {
             if let Some(why) = presto_bench::tools::not_measured(std::env::var("PRESTO_BENCH_NOT_MEASURED").ok(), unreadable) {
                 meta.insert("Not measured".into(), why);
             }
-            meta.insert("Where each tool ran".into(), presto_bench::tools::where_tools_ran(&Host::here(), platform));
+            let ran = presto_bench::tools::where_tools_ran(&Host::here(), platform);
+            // A web field that idles between runs says so.
+            let gap = presto_bench::tools::web_run_gap(&|k| std::env::var(k).ok());
+            let ran = if platform == Platform::Web && !gap.is_zero() { presto_bench::tools::where_web_tools_ran_idling(presto_bench::tools::Browser::from_env(), gap) } else { ran };
+            meta.insert("Where each tool ran".into(), ran);
             let primary: Vec<String> = chosen.iter().map(|t| t.name.clone()).filter(|n| n != "presto-windows").collect();
             if let Some(dir) = out.parent() {
                 std::fs::create_dir_all(dir)?;

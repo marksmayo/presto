@@ -17,7 +17,7 @@ pids=()
 # The Android field (PRESTO_BENCH_WEB_DEVICE=android): no Cypress (it drives no device), and
 # Appium (the mobile benchmark's install: its server and UiAutomator2 driver).
 android=""; [ "${PRESTO_BENCH_WEB_DEVICE:-}" = android ] && android=1
-for t in playwright puppeteer selenium webdriverio cypress e2e; do
+for t in playwright puppeteer selenium webdriverio vibium cypress e2e; do
   [ -n "$android" ] && [ "$t" = cypress ] && continue
   if wanted "$t"; then
     (cd "$repo/bench/web/$t" && npm ci --no-audit --no-fund --loglevel=error && echo "$t: $(node run.mjs --version)") &
@@ -84,5 +84,11 @@ if [ -n "$firefox" ]; then
       (cd "$repo/bench/web/$t" && npx --no-install playwright-core install $deps firefox)
     fi
   done
+fi
+# chromedp (Go): its tests are one binary, built here. Chrome fields only: it drives Chrome's DevTools
+# protocol (Firefox and Safari have none, and an Android device is reached another way).
+if wanted chromedp && [ -z "$firefox" ] && [ -z "$safari" ] && [ -z "$android" ]; then
+  ext=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ext=.exe ;; esac
+  (cd "$repo/bench/web/chromedp" && go build -o "chromedp-bench$ext" . && echo "chromedp: $(./chromedp-bench$ext --version)")
 fi
 bash "$repo/bench/web/serve-app.sh"

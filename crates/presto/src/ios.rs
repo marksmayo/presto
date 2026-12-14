@@ -78,6 +78,9 @@ pub fn agent_cache_dir(home: &Path, sources_hash: u64, developer_dir: Option<&Pa
 
 /// UIKit's animation length, as a multiple of its own, with fast animations: UIKit reads the
 /// `UIAnimationDragCoefficient` default (10 is the Simulator's slow animations).
+/// The browser a web address is opened in.
+const SAFARI: &str = "com.apple.mobilesafari";
+
 const FAST_ANIMATIONS: &str = "0.1";
 
 /// The app's launch arguments: the flow's, each `-key value`, then the faster animations when the
@@ -1451,6 +1454,14 @@ impl Device for IosDevice {
     }
 
     fn launch_app(&mut self, app: &str, o: &LaunchOptions) -> Result<()> {
+        // A web flow's `url:` is its app: on a phone that is Safari, brought forward as it is
+        // (stopping and starting it for each flow brings its first-run tip back, and takes 20 s
+        // or more), with the address opened in it. Its website data is not cleared.
+        if app.starts_with("http://") || app.starts_with("https://") {
+            let safari = LaunchOptions { clear_state: false, stop_app: false, ..o.clone() };
+            self.launch_app(SAFARI, &safari)?;
+            return self.open_link(app, None, true);
+        }
         self.pay_due()?;
         // The permissions the flow names (set here, `launch_sets_permissions`), else every one.
         // `simctl privacy` takes ~0.3 s: the default grant this run made already is not made

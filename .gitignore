@@ -21,3 +21,4 @@
 /bench/uiautomator/.gradle/
 /bench/uiautomator/**/build/
 /bench/uiautomator/local.properties
+/bench/web/chromedp/chromedp-bench*
