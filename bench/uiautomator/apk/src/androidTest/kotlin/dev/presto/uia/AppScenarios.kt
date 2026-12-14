@@ -417,6 +417,197 @@ class AppScenarios : Base() {
         visible(text("Picked row 3"))
     }
 
+    private fun <T> pick(a: List<T>): T = a.random()
+    private fun letters(n: Int): String = (1..n).map { ('a'..'z').random() }.joinToString("")
+
+    private fun dismissOrderPopups() {
+        if (shows(id("rate-title"), 1_000)) still(id("rate-later")).click()
+        if (shows(id("badge-title"), 1_000)) still(id("badge-close")).click()
+        if (shows(id("survey-title"), 1_000)) {
+            still(id("nps-9")).click()
+            visible(text("Your score: 9"))
+            tap(id("nps-submit"))
+        }
+    }
+
+    private fun checkout(order: String) {
+        tap(id("checkout"))
+        for ((f, v) in listOf("name-input" to "Alex Rivera", "email-input" to "alex@example.com", "street-input" to "1 Main Street", "city-input" to "Montreal", "postal-input" to "H2X 1Y4")) typeInto(id(f), v)
+        // The keyboard covers the sticky footer.
+        hideKeyboard()
+        tap(id("place-order"))
+        visible(text("Order #$order"))
+    }
+
+    @Test
+    fun native() {
+        guest()
+        lab("native")
+        tap(text("Add"))
+        tap(text("Add"))
+        tap(id("native-add"))
+        visible(text("Count: 3"))
+        tap(text("Details"))
+        visible(id("native-details"))
+        tap(text("Details"))
+        hidden(id("native-details"))
+        repeat(2) {
+            tap(text("Load"))
+            visible(id("native-bar"), 5_000)
+            hidden(id("native-bar"), 10_000)
+        }
+        visible(text("Loads finished: 2"))
+        tap(text("Card"))
+        tap(text("Card button"))
+        visible(text("Card taps: 1"))
+        // A loading overlay takes the taps for 1.5 s: the tap after it waits for it to go.
+        tap(text("Lock"))
+        shows(id("native-overlay"), 1_000)
+        hidden(id("native-overlay"), 5_000)
+        tap(text("Add"))
+        visible(text("Count: 4"))
+        tap(text("List"))
+        scrollTo(text("Item 80"))
+        tap(text("Item 80"))
+        visible(text("Picked: Item 80"))
+    }
+
+    @Test
+    fun popups() {
+        guest()
+        tap(id("tab-lab"))
+        tap(id("lab-popups-first"))
+        dismissOrderPopups()
+        hidden(id("badge-title"), 1_000)
+        tap(id("lab-popups-second"))
+        dismissOrderPopups()
+        hidden(id("survey-title"), 1_000)
+        visible(id("lab-device"))
+        // Checks for popups that do not show share one wait (7 s, as Maestro's), not 7 s each.
+        val from = System.currentTimeMillis()
+        fun left() = maxOf(0L, 7_000 - (System.currentTimeMillis() - from))
+        if (shows(text("Try Pro free for a month"), left())) tap(text("Not now"))
+        repeat(2) { if (shows(id("notify-title"), left())) still(id("notify-later")).click() }
+        check(System.currentTimeMillis() - from < 12_000) { "the popup checks took 12 s or more" }
+    }
+
+    @Test
+    fun shop_checkout() {
+        signIn("5550101234", "123456", remember = false)
+        tap(id("tab-shop"))
+        typeInto(id("search-input"), "sneaker")
+        device.pressEnter()
+        visible(text("Searched for \"sneaker\""))
+        visible(text("6 products"), 5_000)
+        tap(text("City Sneaker"))
+        expectText(id("product-name"), "City Sneaker")
+        expectState(id("add-to-cart"), "enabled", false)
+        tap(id("size-M"))
+        expectState(id("size-M"), "selected", true)
+        tap(id("color-Blue"))
+        expectState(id("color-Blue"), "checked", true)
+        repeat(2) {
+            tap(id("qty-plus"))
+            sleep(300)
+        }
+        visible(text("Qty 3"))
+        scrollTo(id("gift-wrap"))
+        tap(id("gift-wrap"))
+        expectState(id("gift-wrap"), "checked", true)
+        tap(id("add-to-cart"))
+        visible(text("Added to cart"))
+        visible(text("Cart (3)"))
+        tap(id("go-to-cart"))
+        visible(text("Size M \u00b7 Blue \u00b7 Gift wrap"))
+        typeInto(id("promo-input"), "SAVE10")
+        // The promo service fails now and then: again, up to twice more.
+        var attempt = 0
+        while (true) {
+            tap(id("apply-promo"))
+            if (shows(id("promo-applied"), 2_000)) break
+            check(attempt++ < 2) { "the promo never applied" }
+        }
+        hideKeyboard()
+        tap(id("checkout"))
+        typeInto(id("name-input"), pick(listOf("Ava Martin", "Noah Tremblay", "Mia Roy")))
+        typeInto(id("email-input"), "alex@")
+        tap(id("street-input"))
+        visible(text("Enter a valid email"))
+        typeFocused("1 Main Street")
+        typeInto(id("email-input"), "example.com")
+        typeInto(id("city-input"), pick(listOf("Laval", "Ottawa", "Toronto")))
+        typeInto(id("postal-input"), "H2X 1Y4")
+        hideKeyboard()
+        tap(id("ship-express"))
+        tap(id("place-order"))
+        visible(id("order-confirmed"))
+        expectText(id("order-number"), "Order #10001")
+        tap(id("done"))
+        dismissOrderPopups()
+        addToCart("31", "L")
+        tap(id("cart-button"))
+        checkout("10002")
+        tap(id("done"))
+        dismissOrderPopups()
+        tap(id("tab-profile"))
+        expectText(id("profile-orders"), "2")
+    }
+
+    @Test
+    fun inputs() {
+        guest()
+        lab("inputs")
+        visible(text("Keyboard: hidden"))
+        typeInto(id("note-input"), "Buy milk")
+        hideKeyboard()
+        visible(text("Keyboard: hidden"))
+        // The note survives a stop, and a kill.
+        repeat(2) {
+            launchApp()
+            lab("inputs")
+            visible(text("Buy milk"))
+        }
+        typeInto(id("key-input"), "hello")
+        device.pressEnter()
+        visible(text("Submitted: hello"))
+        tap(id("key-input"))
+        repeat(2) { device.pressKeyCode(KeyEvent.KEYCODE_DEL) }
+        visible(text("Backspaces: 2"))
+        device.pressKeyCode(KeyEvent.KEYCODE_DEL)
+        device.pressEnter()
+        visible(text("Submitted: he"))
+        // copyTextFrom, pasteText: the text read, then typed.
+        typeInto(id("paste-input"), find(id("copy-source")).text)
+        visible(text("Pasted the code"))
+        hideKeyboard()
+        // inputRandom...: values of each kind, made here.
+        val values = linkedMapOf(
+            "rand-text" to letters(8),
+            "rand-number" to (10_000 + (0 until 90_000).random()).toString(),
+            "rand-email" to "${letters(6)}@example.com",
+            "rand-name" to pick(listOf("Ava Martin", "Noah Tremblay", "Mia Roy")),
+            "rand-city" to pick(listOf("Laval", "Ottawa", "Toronto")),
+            "rand-country" to pick(listOf("Canada", "France", "Japan")),
+            "rand-color" to pick(listOf("teal", "maroon", "olive")),
+        )
+        for ((f, v) in values) {
+            scrollTo(id(f))
+            typeInto(id(f), v)
+            hideKeyboard()
+        }
+        scrollTo(id("rand-check"))
+        visible(textMatches("text \\d+ chars \u00b7 number digits \u00b7 email valid \u00b7 name \\d+ words \u00b7 city set \u00b7 country set \u00b7 color set"))
+        scrollTo(id("catch-back"))
+        tap(id("catch-back"))
+        back()
+        visible(text("Back presses: 1"))
+        tap(id("catch-back"))
+        back()
+        hidden(id("back-presses"))
+        launchApp(clear = true)
+        visible(text("Discover"))
+    }
+
     private companion object {
         const val APP = "dev.speedrun.bench"
         // What the app asks for: Maestro's launch grants all of them.
