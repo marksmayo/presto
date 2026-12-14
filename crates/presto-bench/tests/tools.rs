@@ -528,14 +528,26 @@ fn every_job_that_uses_a_local_action_checks_the_repo_out_first() {
         let wf = std::fs::read_to_string(root.join(".github/workflows").join(file)).unwrap();
         let mut job = String::new();
         let mut checked_out = false;
+        // The checkout step being read: whether it is of another repository (which has no local actions).
+        let mut in_checkout = false;
         for line in wf.lines() {
             // A job's name: two spaces in, then a name and a colon.
             if line.starts_with("  ") && !line.starts_with("   ") && line.trim_end().ends_with(':') && !line.trim_start().starts_with('#') {
                 job = line.trim().trim_end_matches(':').to_string();
                 checked_out = false;
+                in_checkout = false;
+            }
+            // A step starts at a dash: the one before it is over.
+            if line.trim_start().starts_with("- ") {
+                in_checkout = false;
             }
             if line.contains("actions/checkout@") {
+                // This repository's, until its `with:` names another (tester-army/e2e has no .github/actions).
                 checked_out = true;
+                in_checkout = true;
+            }
+            if in_checkout && line.trim_start().starts_with("repository:") {
+                checked_out = false;
             }
             if line.contains("uses: ./.github/actions/") {
                 assert!(checked_out, "{file}: job {job} uses a local action before it checks the repo out");
