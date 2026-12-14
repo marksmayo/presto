@@ -33,6 +33,7 @@ if (suite) {
   const data = xc('get_app_container', device, APPS[suite], 'data').stdout?.trim();
   if (data) spawnSync('sh', ['-c', `rm -rf "${data}/Documents"/* "${data}/Library"/* "${data}/tmp"/*`]);
   xc('privacy', device, 'grant', 'all', APPS[suite]);
+  if (suite === 'app') xc('keychain', device, 'reset');
   if (suite === 'tam' && name === 'photo_picker') xc('addmedia', device, new URL('../tam-flows/media/receipt.png', import.meta.url).pathname);
 }
 const here = new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
