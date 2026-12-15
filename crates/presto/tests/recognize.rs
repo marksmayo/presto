@@ -2,7 +2,7 @@
 
 use serde_json::json;
 use presto::flow::Selector;
-use presto::recognize::{applies, describe, enabled, find, merged_frames, parse, Line};
+use presto::recognize::{applies, describe, enabled, find, joined, merged_frames, parse, Line};
 use presto::screen::{Element, Rect, ScreenTree, ENABLED, VISIBLE};
 
 fn line(text: &str, b: [i32; 4]) -> Line {
@@ -166,4 +166,51 @@ fn a_pattern_is_matched_as_it_is_not_loosely() {
     // A regex that is not plain text keeps its meaning: the looser match is for plain texts.
     let lines = [line("Progress: 1/ 3", [10, 20, 200, 40])];
     assert!(find(&lines, &tree(&[]), &text("Progress: [0-9] / [0-9]")).unwrap().is_none());
+}
+
+// A text the tree splits into an element a word or number (iOS Safari's "Progress:", "1", "/",
+// "3"): found, with no screenshot, as the neighbours on one line that make it.
+
+#[test]
+fn a_text_the_tree_splits_over_neighbours_on_one_line_is_found_as_one() {
+    let screen = tree(&[("Progress:", [10, 100, 80, 120]), ("1", [84, 100, 92, 120]), ("/", [96, 100, 104, 120]), ("3", [108, 100, 116, 120]), ("Slot", [10, 140, 50, 160])]);
+    let found = joined(&screen, &text("Progress: 1 / 3")).expect("found");
+    assert_eq!(found.text, "Progress: 1 / 3");
+    assert_eq!(found.bounds, Rect { left: 10, top: 100, right: 116, bottom: 120 }, "the frame of all of them: a tap lands in the middle");
+}
+
+#[test]
+fn a_currency_sign_the_tree_splits_off_joins_with_no_space() {
+    let screen = tree(&[("$", [10, 100, 18, 120]), ("54.00", [19, 100, 70, 120])]);
+    assert!(joined(&screen, &text("\\$54.00")).is_some());
+    assert!(joined(&screen, &text("\\$ 54.00")).is_some(), "or with one");
+}
+
+#[test]
+fn a_part_of_a_longer_line_is_found_among_the_others() {
+    let screen = tree(&[("Appointment booked for", [10, 100, 200, 120]), ("September 17, 2026", [204, 100, 330, 120]), ("Thanks", [334, 100, 390, 120])]);
+    assert_eq!(joined(&screen, &text("Appointment booked for September 17, 2026")).expect("found").bounds, Rect { left: 10, top: 100, right: 330, bottom: 120 });
+}
+
+#[test]
+fn texts_on_other_lines_or_far_along_one_are_not_joined() {
+    let other_lines = tree(&[("Progress:", [10, 100, 80, 120]), ("1", [10, 130, 18, 150])]);
+    assert!(joined(&other_lines, &text("Progress: 1")).is_none());
+    let far = tree(&[("Progress:", [10, 100, 80, 120]), ("1", [600, 100, 608, 120])]);
+    assert!(joined(&far, &text("Progress: 1")).is_none());
+}
+
+#[test]
+fn one_element_is_not_a_join_and_another_text_is_not_found() {
+    let screen = tree(&[("Progress:", [10, 100, 80, 120]), ("1", [84, 100, 92, 120])]);
+    assert!(joined(&screen, &text("Progress:")).is_none(), "the tree already has it as it is");
+    assert!(joined(&screen, &text("Progress: 2")).is_none());
+    assert!(joined(&screen, &text("Progress")).is_none(), "a part of a text is still not the text");
+}
+
+#[test]
+fn only_a_selector_of_text_alone_is_joined() {
+    let screen = tree(&[("Progress:", [10, 100, 80, 120]), ("1", [84, 100, 92, 120])]);
+    let with_id = Selector { text: Some("Progress: 1".into()), id: Some("x".into()), ..Default::default() };
+    assert!(joined(&screen, &with_id).is_none());
 }

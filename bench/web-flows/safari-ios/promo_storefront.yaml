@@ -6,13 +6,11 @@ appId: com.apple.mobilesafari
 - openLink: http://127.0.0.1:4280/e/promo-storefront
 # The cookie banner and the support chat out of the way, then the headphones deal.
 - tapOn: Accept
-- assertNotVisible:
-    id: cookie-banner
-- tapOn: 💬
+- assertNotVisible: Accept
+- tapOn: Open support chat
 - assertVisible: Hi! How can we help?
 - tapOn: Close
-- assertNotVisible:
-    id: chat-panel
+- assertNotVisible: Hi! How can we help?
 - assertVisible: '.*Great bass.*'
 - assertVisible: 50% OFF
 - tapOn:

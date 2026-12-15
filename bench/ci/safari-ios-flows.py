@@ -41,6 +41,15 @@ REWRITES = {
         ("- assertVisible:\n    id: line-total-tee\n    text: \\$60.00\n", "- assertVisible: '60.00'\n"),
         ("- assertVisible:\n    id: summary-subtotal\n    text: \\$49.00\n", "- assertVisible: '49.00'\n"),
     ],
+    # The chat button is a glyph with an aria-label, and the banner and panel are known by what
+    # they say. Safari puts its Save Password sheet up once the email is in: "Not Now" dismisses
+    # it, when it is there (an optional tap waits only a moment when it is not).
+    "promo_storefront": [
+        ("- tapOn: \U0001f4ac\n", "- tapOn: Open support chat\n"),
+        ("- assertNotVisible:\n    id: cookie-banner\n", "- assertNotVisible: Accept\n"),
+        ("- assertNotVisible:\n    id: chat-panel\n", "- assertNotVisible: Hi! How can we help?\n"),
+    ],
+    "login_form": [("- tapOn: Password\n", "- tapOn:\n    text: Not Now\n    optional: true\n- tapOn: Password\n")],
     "order_history": [("- assertVisible:\n    id: settings-panel\n", "- assertVisible: 'Email: alex@example.com'\n")],
     "saved_addresses": [
         ("- tapOn:\n    id: delete-home\n", "- tapOn:\n    text: Delete\n    index: 0\n"),

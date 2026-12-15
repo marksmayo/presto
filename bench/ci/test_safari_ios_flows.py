@@ -58,6 +58,20 @@ class Translation(unittest.TestCase):
     def test_a_panel_is_known_by_its_text(self):
         self.assertIn("- assertVisible: 'Email: alex@example.com'\n", flows.translate("order_history"))
 
+
+    def test_a_chat_button_is_found_by_its_aria_label_not_its_glyph(self):
+        text = flows.translate("promo_storefront")
+        self.assertIn("- tapOn: Open support chat\n", text)
+        self.assertNotIn("\U0001f4ac", text)
+        self.assertNotIn("id:", text)
+
+    def test_the_save_password_sheet_is_dismissed_where_safari_puts_it_up(self):
+        text = flows.translate("login_form")
+        before_password = text.index("- tapOn: Password\n")
+        sheet = text.index("- tapOn:\n    text: Not Now\n    optional: true\n")
+        self.assertLess(sheet, before_password)
+        self.assertLess(text.index("- inputText: tester@tester.army"), sheet, "after the email is in")
+
     def test_a_rewrite_that_no_longer_applies_is_an_error(self):
         saved = flows.REWRITES.get("div_soup")
         flows.REWRITES["div_soup"] = [("this is not in the flow\n", "x\n")]

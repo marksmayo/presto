@@ -953,6 +953,13 @@ impl<'a> Runner<'a> {
             if let Some(&i) = select(&screen, sel).map_err(|e| anyhow!(e))?.first() {
                 return Ok((screen, i));
             }
+            // iOS's tree can split a page's text into an element a word or number: the text is
+            // there, joined, with no screenshot to read (and no wait to the end of the lookup).
+            if recognize && self.dev.platform() == "ios" {
+                if let Some(line) = crate::recognize::joined(&screen, sel) {
+                    return Ok((crate::recognize::lines_tree(&[line], screen.width, screen.height), 1));
+                }
+            }
             if recognize && !merged_looked && !crate::recognize::merged_frames(&screen, sel).is_empty() {
                 match &merged_since {
                     Some((held, since)) if same_elements(held, &screen.elements) => {

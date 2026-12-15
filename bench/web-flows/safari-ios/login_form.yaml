@@ -6,6 +6,9 @@ appId: com.apple.mobilesafari
 - openLink: http://127.0.0.1:4280/e/login-form
 - tapOn: Email
 - inputText: tester@tester.army
+- tapOn:
+    text: Not Now
+    optional: true
 - tapOn: Password
 - inputText: benchmark123
 - tapOn: Log in

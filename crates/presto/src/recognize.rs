@@ -130,6 +130,58 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
     None
 }
 
+/// The texts of a screen's elements that follow each other on one line, in reading order: where
+/// iOS's tree has a page's text split into an element a word or number ("Progress:", "1", "/",
+/// "3"; "$", "54.00"). One run of them ends where the next starts on another line, or further
+/// along than a gap of a line's height (16 points at least).
+fn runs(screen: &ScreenTree) -> Vec<Vec<(&str, Rect)>> {
+    let mut out: Vec<Vec<(&str, Rect)>> = vec![];
+    for i in (0..screen.elements.len()).filter(|&i| screen.matchable(i)) {
+        let e = &screen.elements[i];
+        if e.text.trim().is_empty() {
+            continue;
+        }
+        let next = (e.text.trim(), e.bounds);
+        let follows = out.last().and_then(|r| r.last()).is_some_and(|(_, prev)| {
+            let (h_prev, h_next) = (prev.bottom - prev.top, next.1.bottom - next.1.top);
+            let overlap = prev.bottom.min(next.1.bottom) - prev.top.max(next.1.top);
+            let gap = next.1.left - prev.right;
+            overlap * 2 >= h_prev.min(h_next) && next.1.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
+        });
+        match out.last_mut() {
+            Some(run) if follows => run.push(next),
+            _ => out.push(vec![next]),
+        }
+    }
+    out
+}
+
+/// A text the tree splits over elements that follow each other on one line, found as the one line
+/// they make, with the frame of all of them: tree only, no screenshot. The elements' texts are
+/// joined with a space, or with none ("$" and "54.00"); the selector's pattern matches the whole.
+/// Only for a selector of a text alone, and only where two or more elements make it: one is for
+/// the tree's own match.
+pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
+    if !applies(sel) || sel.index.is_some() {
+        return None;
+    }
+    let p = Pattern::cached(sel.text.as_deref()?);
+    for run in runs(screen).iter().filter(|r| r.len() >= 2) {
+        for start in 0..run.len() {
+            for end in start + 1..run.len().min(start + 8) {
+                let parts = &run[start..=end];
+                let spaced = parts.iter().map(|(t, _)| *t).collect::<Vec<_>>().join(" ");
+                let tight = parts.iter().map(|(t, _)| *t).collect::<String>();
+                if p.matches(&spaced) || p.matches(&tight) {
+                    let bounds = parts.iter().skip(1).fold(parts[0].1, |a, (_, b)| Rect { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) });
+                    return Some(Line { text: spaced, bounds });
+                }
+            }
+        }
+    }
+    None
+}
+
 /// The recognised texts, for a failed lookup's error: each quoted, in order, the first 40.
 pub fn describe(lines: &[Line]) -> String {
     if lines.is_empty() {
