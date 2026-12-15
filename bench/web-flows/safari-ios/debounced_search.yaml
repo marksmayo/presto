@@ -1,0 +1,12 @@
+# Debounced Search in the simulator's Safari: the flow of bench/web-flows/debounced_search.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/debounced-search
+# Typed a key at a time, the results come after the debounce; a decoy is one character off.
+- tapOn:
+    id: search-input
+- inputText: trail mix
+- tapOn: Trail Mix 500 g
+- assertVisible: Added Trail Mix 500 g to the cart

@@ -14,17 +14,24 @@ import os
 import re
 import sys
 
-# The flows at least one tool passes in Safari on the iOS simulator (run 49248396273: 15 flows tried, both tools
-# failed context_menu_trap, date_picker, native_dialogs, new_tab_flow, playbook_cleanup and stale_dom, whose
-# steps need a button with no text of its own, text Safari's tree splits, a system alert or a second tab).
-FLOWS = [
-    "aria_hidden_flow", "deferred_dialog", "div_soup", "filter_deep_link", "iframe_form",
-    "overlay_trap", "price_sorting", "product_reviews", "shadow_dom_form",
-]
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SOURCE = os.path.join(ROOT, "bench", "web-flows")
 OUT = os.path.join(SOURCE, "safari-ios")
+
+# Every web flow: none is left out for what Safari's accessibility tree cannot name (that is for
+# presto and the other tools to handle, or to fail on, in the table).
+FLOWS = sorted(f[: -len(".yaml")] for f in os.listdir(SOURCE) if f.endswith(".yaml"))
+
+# What Safari's tree calls a thing, where it is not what the page draws: a button whose visible
+# text is a glyph is named by its aria-label, and Safari has its own Back button in the toolbar
+# (Maestro's `back` is Android's key). Each is (the step as the flow has it, as Safari names it).
+REWRITES = {
+    "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
+    "playbook_cleanup": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
+    "new_tab_flow": [("- back\n", "- tapOn: Back\n")],
+}
+
 
 
 def translate(name):
@@ -33,6 +40,9 @@ def translate(name):
     url = re.search(r"^url: (.+)$", header, re.M).group(1).strip()
     title = re.search(r"^name: (.+)$", header, re.M)
     steps = re.sub(r"^- launchApp:\n(    .*\n)*", "", body, flags=re.M)
+    for old, new in REWRITES.get(name, []):
+        assert old in steps, f"{name}: {old!r} is not in its steps"
+        steps = steps.replace(old, new)
     head = f"# {title.group(1).strip()} in the simulator's Safari: the flow of bench/web-flows/{name}.yaml, translated by bench/ci/safari-ios-flows.py.\n" if title else ""
     return f"{head}appId: com.apple.mobilesafari\n---\n- launchApp:\n    stopApp: false\n- openLink: {url}\n{steps}"
 

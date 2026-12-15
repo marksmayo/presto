@@ -1,0 +1,21 @@
+# Promo Storefront in the simulator's Safari: the flow of bench/web-flows/promo_storefront.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/promo-storefront
+# The cookie banner and the support chat out of the way, then the headphones deal.
+- tapOn: Accept
+- assertNotVisible:
+    id: cookie-banner
+- tapOn: 💬
+- assertVisible: Hi! How can we help?
+- tapOn: Close
+- assertNotVisible:
+    id: chat-panel
+- assertVisible: '.*Great bass.*'
+- assertVisible: 50% OFF
+- tapOn:
+    text: Buy now
+    index: 0
+- assertVisible: Order confirmed
