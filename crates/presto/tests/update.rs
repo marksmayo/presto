@@ -85,17 +85,29 @@ mod replacing {
         std::fs::write(dir.join("latest.json"), json).unwrap();
     }
 
+    /// `c`'s output. A binary this process has only just written can be "busy" while another
+    /// test's fork still holds its file open before that child execs (ETXTBSY): tried again.
+    fn output(c: &mut Command) -> Output {
+        for _ in 0..100 {
+            match c.output() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::sleep(std::time::Duration::from_millis(50)),
+                other => return other.unwrap(),
+            }
+        }
+        c.output().unwrap()
+    }
+
     /// A copy of the built presto in its own folder, run with `args` against the release folder.
     fn update(release: &Path, args: &[&str]) -> (Output, std::path::PathBuf, tempfile::TempDir) {
         let home = tempfile::tempdir().unwrap();
         let exe = home.path().join("presto");
         std::fs::copy(env!("CARGO_BIN_EXE_presto"), &exe).unwrap();
-        let o = Command::new(&exe).arg("update").args(args).env("PRESTO_RELEASE_API", format!("file://{}/latest.json", release.display())).output().unwrap();
+        let o = output(Command::new(&exe).arg("update").args(args).env("PRESTO_RELEASE_API", format!("file://{}/latest.json", release.display())));
         (o, exe, home)
     }
 
     fn says(exe: &Path) -> String {
-        String::from_utf8_lossy(&Command::new(exe).arg("--version").output().unwrap().stdout).trim().to_string()
+        String::from_utf8_lossy(&output(Command::new(exe).arg("--version")).stdout).trim().to_string()
     }
 
     #[test]
