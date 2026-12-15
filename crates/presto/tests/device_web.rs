@@ -2680,6 +2680,8 @@ fn with_presto_timings_a_run_says_how_long_the_browser_took_to_start_and_to_stop
     for phase in ["connect", "close"] {
         assert!(err.lines().any(|l| l.starts_with(&format!("timing: {phase} ")) && l.ends_with(" ms")), "{phase} in {err}");
     }
+    // And each step's own time: the flow's one step, with its status.
+    assert!(err.lines().any(|l| l.starts_with("timing: step ") && l.contains(" ms passed: ")), "a step line in {err}");
 }
 
 #[test]

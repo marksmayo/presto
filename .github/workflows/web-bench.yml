@@ -32,7 +32,7 @@ on:
         description: "Browser: chrome, firefox (bench/web/FIREFOX.md), or safari (macOS and desktop only, whatever systems and fields are asked for)"
         default: chrome
       trace:
-        description: "true: presto's runs traced (PRESTO_DEBUG), the trace in each run's output (the web-outputs artifacts); a diagnostic, its times not for the tables"
+        description: "true: presto's runs traced (PRESTO_DEBUG and each step's time, PRESTO_TIMINGS), the trace in each run's output (the web-outputs artifacts); a diagnostic, its times not for the tables"
         default: ""
       ab_base:
         description: "A/B: a ref whose presto each job runs in turn with this one's, run by run on the same runner (presto alone; read with presto-bench ab). Every flow in one job per system and field unless only names some"
@@ -179,6 +179,7 @@ jobs:
           # Set only when asked: presto reads any value, an empty one too, as traced.
           if [ "${{ inputs.trace }}" = true ]; then
             export PRESTO_DEBUG=1
+            export PRESTO_TIMINGS=1
           fi
           if [ "$PRESTO_BENCH_WEB_BROWSER" = firefox ]; then
             export PRESTO_BENCH_NOT_MEASURED="maestro: its web mode drives Chrome only (chromedriver and the Chrome DevTools Protocol)"

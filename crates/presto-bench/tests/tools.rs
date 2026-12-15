@@ -959,3 +959,16 @@ fn chromedp_is_a_go_binary_beside_the_node_code_tools_in_chrome_only() {
     let device: Vec<String> = web_android_tools(repo).into_iter().map(|t| t.name).collect();
     assert!(!device.contains(&"chromedp".to_string()), "{device:?}");
 }
+
+#[test]
+fn a_traced_web_run_also_prints_each_steps_time() {
+    // The workflow's trace switch sets PRESTO_DEBUG (the run's phases) and PRESTO_TIMINGS (each step's
+    // own time), both only when asked, so a wait can be traced to the step that holds it.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let wf = std::fs::read_to_string(root.join(".github/workflows/web-bench.yml")).unwrap();
+    let at = wf.find("if [ \"${{ inputs.trace }}\" = true ]; then").expect("web-bench.yml has the trace switch");
+    let block = &wf[at..wf[at..].find("\n          fi").map(|n| at + n).expect("the switch ends")];
+    assert!(block.contains("export PRESTO_DEBUG=1"), "{block}");
+    assert!(block.contains("export PRESTO_TIMINGS=1"), "{block}");
+}
+
