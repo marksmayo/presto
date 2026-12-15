@@ -89,9 +89,45 @@ pub fn find(lines: &[Line], screen: &ScreenTree, sel: &Selector) -> Result<Optio
         let (x, y) = all.elements[i].bounds.center();
         merged.iter().any(|m| m.contains(x, y))
     };
-    let Some(&i) = found.iter().find(inside).or(found.first()) else { return Ok(None) };
+    let Some(&i) = found.iter().find(inside).or(found.first()) else {
+        return Ok(find_loosely(lines, sel).map(|l| lines_tree(&[l], screen.width, screen.height)));
+    };
     let l = &all.elements[i];
     Ok(Some(lines_tree(&[Line { text: l.text.clone(), bounds: l.bounds }], screen.width, screen.height)))
+}
+
+/// A text with its spacing, and its breaks between lines, left out of the match: a page's
+/// "Progress: 1 / 3" read back as "Progress: 1/ 3", or its "September 17, 2026" wrapped after the
+/// comma. Only for a selector of one plain text (no regex, no index): the line, or the lines that
+/// follow each other (each starting within a line's height of the last's end) whose texts make
+/// it, as one line with the first's frame.
+fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
+    if sel.index.is_some() {
+        return None;
+    }
+    let squeezed = |s: &str| s.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>();
+    let want = squeezed(&crate::select::plain_text(sel.text.as_deref()?)?);
+    for start in 0..lines.len() {
+        let (mut have, mut text) = (String::new(), String::new());
+        for end in start..lines.len() {
+            if end > start {
+                let (prev, next) = (&lines[end - 1].bounds, &lines[end].bounds);
+                if next.top - prev.bottom > prev.bottom - prev.top {
+                    break;
+                }
+                text.push(' ');
+            }
+            have.push_str(&squeezed(&lines[end].text));
+            text.push_str(lines[end].text.trim());
+            if have == want {
+                return Some(Line { text, bounds: lines[start].bounds });
+            }
+            if have.len() >= want.len() {
+                break;
+            }
+        }
+    }
+    None
 }
 
 /// The recognised texts, for a failed lookup's error: each quoted, in order, the first 40.

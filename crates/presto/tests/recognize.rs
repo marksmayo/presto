@@ -129,3 +129,41 @@ fn a_failed_lookup_lists_what_was_recognised() {
     assert_eq!(describe(&[line("Coupon", [0, 0, 1, 1]), line("TA-BENCH-50", [0, 0, 1, 1])]), "\"Coupon\" | \"TA-BENCH-50\"");
     assert_eq!(describe(&[]), "no text");
 }
+
+#[test]
+fn a_text_drawn_with_other_spacing_is_found() {
+    // Safari's page text read back as "Progress: 1/ 3" for the page's "Progress: 1 / 3".
+    let lines = [line("Progress: 1/ 3", [10, 20, 200, 40])];
+    let found = find(&lines, &tree(&[]), &text("Progress: 1 / 3")).unwrap().expect("found");
+    assert_eq!(found.elements[1].text, "Progress: 1/ 3");
+    assert_eq!(found.elements[1].bounds, Rect { left: 10, top: 20, right: 200, bottom: 40 });
+}
+
+#[test]
+fn a_text_drawn_over_lines_that_follow_each_other_is_found_as_one() {
+    // "Appointment booked for September 17, 2026" wrapped after the comma.
+    let lines = [line("Appointment booked for September 17,", [10, 100, 390, 130]), line("2026", [10, 134, 70, 164])];
+    let found = find(&lines, &tree(&[]), &text("Appointment booked for September 17, 2026")).unwrap().expect("found");
+    assert_eq!(found.elements[1].text, "Appointment booked for September 17, 2026");
+    assert_eq!(found.elements[1].bounds, Rect { left: 10, top: 100, right: 390, bottom: 130 }, "where it starts: a tap lands there");
+}
+
+#[test]
+fn lines_far_apart_are_not_one_text() {
+    let lines = [line("Appointment booked for September 17,", [10, 100, 390, 130]), line("2026", [10, 900, 70, 930])];
+    assert!(find(&lines, &tree(&[]), &text("Appointment booked for September 17, 2026")).unwrap().is_none());
+}
+
+#[test]
+fn another_text_is_not_found_by_the_looser_match() {
+    let lines = [line("Progress: 1/ 3", [10, 20, 200, 40]), line("Slot 1", [10, 50, 100, 70])];
+    assert!(find(&lines, &tree(&[]), &text("Progress: 1 / 4")).unwrap().is_none());
+    assert!(find(&lines, &tree(&[]), &text("Progress")).unwrap().is_none(), "a part of a line is still not the line");
+}
+
+#[test]
+fn a_pattern_is_matched_as_it_is_not_loosely() {
+    // A regex that is not plain text keeps its meaning: the looser match is for plain texts.
+    let lines = [line("Progress: 1/ 3", [10, 20, 200, 40])];
+    assert!(find(&lines, &tree(&[]), &text("Progress: [0-9] / [0-9]")).unwrap().is_none());
+}

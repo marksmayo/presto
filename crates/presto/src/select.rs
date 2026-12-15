@@ -160,6 +160,13 @@ fn plain_texts(p: &str) -> Option<(std::collections::HashSet<String>, usize)> {
     end(&mut text, &mut texts).then_some((texts, longest))
 }
 
+/// The text a pattern spells when it is one plain ASCII text (see `plain_texts`), lowercase: None
+/// for a regex, an alternation, or any other.
+pub(crate) fn plain_text(p: &str) -> Option<String> {
+    let (texts, _) = plain_texts(p)?;
+    (texts.len() == 1).then(|| texts.into_iter().next()).flatten()
+}
+
 /// `value` lowercase as the regex's case-insensitive match sees it against ASCII text: Unicode's
 /// simple case folding takes only KELVIN SIGN to `k` and LONG S to `s`; any other character
 /// that is not ASCII matches no ASCII one. None when it cannot be one of texts at most
