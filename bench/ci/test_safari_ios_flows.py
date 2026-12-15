@@ -27,9 +27,10 @@ class Translation(unittest.TestCase):
             self.assertNotIn("⋯", text, name)
 
     def test_back_is_safaris_button_not_a_key(self):
-        text = flows.translate("new_tab_flow")
-        self.assertIn("- tapOn: Back\n", text)
-        self.assertNotIn("\n- back\n", text)
+        for name in ("new_tab_flow", "control_inventory"):
+            text = flows.translate(name)
+            self.assertIn("- tapOn: Back\n", text, name)
+            self.assertNotIn("\n- back\n", text, name)
 
 
     # Safari's tree has no ids and gives a web page's text and controls only; these flows name

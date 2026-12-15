@@ -44,7 +44,7 @@ appId: com.apple.mobilesafari
     element: Open details
 - tapOn: Open details
 - assertVisible: on details
-- back
+- tapOn: Back
 - scrollUntilVisible:
     element: back on the inventory
     direction: UP

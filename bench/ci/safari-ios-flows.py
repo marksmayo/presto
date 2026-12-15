@@ -30,6 +30,7 @@ REWRITES = {
     "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
     "playbook_cleanup": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
     "new_tab_flow": [("- back\n", "- tapOn: Back\n")],
+    "control_inventory": [("- back\n", "- tapOn: Back\n")],
     # The page's ids are not in Safari's tree: its text and controls are, so an id is the text the
     # tree shows for it. A "$" is a text of its own there, so an amount is its number; a button
     # that is one of several of the same text is the nth of them, in page order.
