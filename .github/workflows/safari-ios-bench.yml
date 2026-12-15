@@ -98,7 +98,7 @@ jobs:
           tools="${{ inputs.tools }}"; [ -n "$tools" ] || tools=presto,maestro
           target/harness/presto-bench run --platform ios --device "$UDID" --tools "$tools" \
             --scenarios "$scenarios" --iterations "${{ inputs.iterations || '5' }}" \
-            --version-runs 0 --out results.json --outputs outputs
+            --version-runs 10 --out results.json --outputs outputs
       - uses: ./.github/actions/upload-retry
         if: always()
         with:
