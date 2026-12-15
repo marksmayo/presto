@@ -137,4 +137,91 @@ mod replacing {
         assert!(String::from_utf8_lossy(&o.stderr).contains("checksum"), "{}", String::from_utf8_lossy(&o.stderr));
         assert!(says(&exe).starts_with("presto 0."), "{}", says(&exe));
     }
+
+    #[test]
+    fn a_release_that_cannot_be_fetched_is_an_error_and_changes_nothing() {
+        let release = tempfile::tempdir().unwrap();
+        let (o, exe, _home) = update(release.path(), &[]);
+        assert!(!o.status.success());
+        assert!(String::from_utf8_lossy(&o.stderr).contains("could not download"), "{}", String::from_utf8_lossy(&o.stderr));
+        assert!(says(&exe).starts_with("presto 0."));
+    }
+
+    #[test]
+    fn an_archive_that_cannot_be_unpacked_is_an_error() {
+        let release = tempfile::tempdir().unwrap();
+        serve(release.path(), "9.9.9", false);
+        // Not a tar file, with a checksum that matches what it is.
+        let target = presto::update::target().unwrap();
+        let name = format!("presto-{target}.tar.gz");
+        std::fs::write(release.path().join(&name), "not an archive").unwrap();
+        let sum = presto::update::sha256_hex(b"not an archive");
+        std::fs::write(release.path().join(format!("{name}.sha256")), format!("{sum}  {name}\n")).unwrap();
+        let (o, exe, _home) = update(release.path(), &[]);
+        assert!(!o.status.success());
+        assert!(String::from_utf8_lossy(&o.stderr).contains("unpack"), "{}", String::from_utf8_lossy(&o.stderr));
+        assert!(says(&exe).starts_with("presto 0."));
+    }
+
+    #[test]
+    fn an_archive_with_no_presto_in_it_is_an_error() {
+        let release = tempfile::tempdir().unwrap();
+        serve(release.path(), "9.9.9", false);
+        let target = presto::update::target().unwrap();
+        let name = format!("presto-{target}.tar.gz");
+        let work = tempfile::tempdir().unwrap();
+        std::fs::write(work.path().join("readme"), "x").unwrap();
+        let archive = release.path().join(&name);
+        assert!(Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(work.path()).arg("readme").status().unwrap().success());
+        let sum = presto::update::sha256_hex(&std::fs::read(&archive).unwrap());
+        std::fs::write(release.path().join(format!("{name}.sha256")), format!("{sum}  {name}\n")).unwrap();
+        let (o, exe, _home) = update(release.path(), &[]);
+        assert!(!o.status.success());
+        assert!(String::from_utf8_lossy(&o.stderr).contains("no presto"), "{}", String::from_utf8_lossy(&o.stderr));
+        assert!(says(&exe).starts_with("presto 0."));
+    }
+}
+
+#[test]
+fn a_release_target_is_named_for_each_platform_that_has_one() {
+    use presto::update::target_for;
+    assert_eq!(target_for("linux", "x86_64"), Some("x86_64-unknown-linux-musl"));
+    assert_eq!(target_for("macos", "aarch64"), Some("aarch64-apple-darwin"));
+    assert_eq!(target_for("windows", "x86_64"), Some("x86_64-pc-windows-msvc"));
+    assert_eq!(target_for("linux", "aarch64"), None);
+    assert_eq!(target_for("freebsd", "x86_64"), None);
+}
+
+#[test]
+fn a_binary_is_replaced_by_one_written_beside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (exe, new) = (dir.path().join("presto"), dir.path().join("new"));
+    std::fs::write(&exe, "old").unwrap();
+    std::fs::write(&new, "new").unwrap();
+    presto::update::replace(&exe, &new, false).unwrap();
+    assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new");
+    assert!(!dir.path().join("presto.new").exists());
+    assert!(!dir.path().join("presto.old").exists());
+}
+
+#[test]
+fn where_a_running_binary_cannot_be_overwritten_it_is_renamed_away_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let (exe, new) = (dir.path().join("presto"), dir.path().join("new"));
+    std::fs::write(&exe, "old").unwrap();
+    std::fs::write(&new, "new").unwrap();
+    // A stale one from an earlier update does not stop the next.
+    std::fs::write(dir.path().join("presto.old"), "older").unwrap();
+    presto::update::replace(&exe, &new, true).unwrap();
+    assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new");
+    assert_eq!(std::fs::read_to_string(dir.path().join("presto.old")).unwrap(), "old");
+}
+
+#[test]
+fn a_binary_that_is_not_there_to_replace_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let new = dir.path().join("new");
+    std::fs::write(&new, "new").unwrap();
+    assert!(presto::update::replace(&dir.path().join("missing"), &new, true).is_err());
+    assert!(presto::update::replace(&dir.path().join("missing"), &dir.path().join("also-missing"), false).is_err());
 }

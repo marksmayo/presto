@@ -89,7 +89,12 @@ pub fn sha256_hex(data: &[u8]) -> String {
 
 /// The release target of this build, or none when releases are not made for it.
 pub fn target() -> Option<&'static str> {
-    match (std::env::consts::OS, std::env::consts::ARCH) {
+    target_for(std::env::consts::OS, std::env::consts::ARCH)
+}
+
+/// The release target of an operating system and architecture (Rust's names for them).
+pub fn target_for(os: &str, arch: &str) -> Option<&'static str> {
+    match (os, arch) {
         ("linux", "x86_64") => Some("x86_64-unknown-linux-musl"),
         ("macos", "aarch64") => Some("aarch64-apple-darwin"),
         ("windows", "x86_64") => Some("x86_64-pc-windows-msvc"),
@@ -153,12 +158,13 @@ fn install(dir: &Path, archive_url: &str, sum_url: &str) -> Result<()> {
     if !new.exists() {
         bail!("the download has no presto in it");
     }
-    replace(&exe, &new)
+    replace(&exe, &new, cfg!(windows))
 }
 
 /// `exe` (the running binary) replaced by `new`: written beside it first, so the swap is a
-/// rename. Windows cannot overwrite a running binary, only rename it away.
-fn replace(exe: &Path, new: &Path) -> Result<()> {
+/// rename. Windows cannot overwrite a running binary, only rename it away (`rename_away`,
+/// kept as `.old`).
+pub fn replace(exe: &Path, new: &Path, rename_away: bool) -> Result<()> {
     let beside = exe.with_extension("new");
     std::fs::copy(new, &beside).with_context(|| format!("could not write beside {}", exe.display()))?;
     #[cfg(unix)]
@@ -166,7 +172,7 @@ fn replace(exe: &Path, new: &Path) -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755))?;
     }
-    if cfg!(windows) {
+    if rename_away {
         let old = exe.with_extension("old");
         let _ = std::fs::remove_file(&old);
         std::fs::rename(exe, &old)?;
