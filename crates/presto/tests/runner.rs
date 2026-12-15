@@ -2453,19 +2453,26 @@ fn a_mutating_command_that_completes_restarts_the_window() {
 fn ios_webview_page() -> FakeDevice {
     let mut d = FakeDevice::new();
     d.platform = "ios";
+    // The simulator's screen, in points, and the page's elements where its tree puts them.
+    d.width = 414;
+    d.height = 896;
     d.add_screen("home", FakeScreen::new(vec![node("WebView Accessibility", [0, 100, 400, 160]).id("WebView Accessibility").goes_to("page")]));
     d.add_screen(
         "page",
         FakeScreen::new(vec![
-            node("Your coupon code is", [0, 200, 400, 240]),
-            node("TA-BENCH-50", [0, 250, 400, 290]),
-            node("Coupon code", [0, 300, 400, 360]).goes_to("typing"),
-            node("I accept the terms", [0, 380, 400, 440]).goes_to("accepted"),
-            node("Apply coupon", [0, 460, 400, 520]),
+            node("Your coupon code is", [24, 239, 192, 262]),
+            node("TA-BENCH-50", [191, 239, 317, 262]),
+            // The tree names the label above the field twice (its text, then its box) and the
+            // field itself, all "Coupon code": only a tap on the field takes the typing.
+            node("Coupon code", [24, 280, 132, 303]),
+            node("Coupon code", [24, 280, 390, 303]),
+            node("Coupon code", [24, 307, 372, 348]).goes_to("typing"),
+            node("I accept the terms", [48, 364, 194, 387]),
+            node("Apply coupon", [24, 411, 185, 460]),
         ]),
     );
-    d.add_screen("typing", FakeScreen::new(vec![node("TA-BENCH-50", [0, 250, 400, 290]), node("Coupon code", [0, 300, 400, 360]), node("I accept the terms", [0, 380, 400, 440]).goes_to("accepted"), node("Apply coupon", [0, 460, 400, 520])]));
-    d.add_screen("accepted", FakeScreen::new(vec![node("TA-BENCH-50", [0, 250, 400, 290]), node("Coupon code", [0, 300, 400, 360]), node("Apply coupon", [0, 460, 400, 520]).goes_to("done")]));
+    d.add_screen("typing", FakeScreen::new(vec![node("TA-BENCH-50", [191, 239, 317, 262]), node("Coupon code", [24, 307, 372, 348]), node("I accept the terms", [48, 364, 194, 387]).goes_to("accepted"), node("Apply coupon", [24, 411, 185, 460])]));
+    d.add_screen("accepted", FakeScreen::new(vec![node("TA-BENCH-50", [191, 239, 317, 262]), node("Coupon code", [24, 307, 372, 348]), node("Apply coupon", [24, 411, 185, 460]).goes_to("done")]));
     d.add_screen("done", FakeScreen::new(vec![node("Coupon applied", [0, 200, 400, 260])]));
     d.show("home");
     d

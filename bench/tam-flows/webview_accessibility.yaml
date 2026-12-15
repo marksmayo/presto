@@ -35,7 +35,10 @@ name: WebView Accessibility
           visible: "TA-BENCH-[0-9]+"
           timeout: 20000
       - copyTextFrom: "TA-BENCH-[0-9]+"
-      - tapOn: Coupon code
+      # "Coupon code" names three elements in iOS's tree (the label twice, then the field), and
+      # a tap on the label does not focus the field: the field is tapped where it is.
+      - tapOn:
+          point: 50%,37%
       - inputText: ${maestro.copiedText}
       - hideKeyboard
       - tapOn: I accept the terms
