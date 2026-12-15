@@ -69,4 +69,5 @@ def main():
     print(f"wrote {len(wanted)} flows to {OUT}")
 
 
-main()
+if __name__ == "__main__":
+    main()
