@@ -28,7 +28,7 @@ pub use crate::ports::free_port;
 
 /// The request text for `method` on `path` at `addr`, with a JSON body if there is one.
 pub fn request_text(method: &str, path: &str, addr: SocketAddr, body: Option<&Value>) -> String {
-    let mut text = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n");
+    let mut text = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\n");
     match body {
         Some(b) => {
             let b = b.to_string();
@@ -50,13 +50,20 @@ fn line(r: &mut dyn BufRead) -> Result<String> {
 
 /// Reads one HTTP/1.1 response: its status and body.
 pub fn read_response(r: &mut dyn BufRead) -> Result<(u16, String)> {
+    read_response_keeping(r).map(|(status, body, _)| (status, body))
+}
+
+/// Reads one HTTP/1.1 response: its status and body, and whether its connection can be used
+/// again: the answer ended where its length said (or its chunks did), on HTTP/1.1, and said
+/// nothing of closing.
+pub fn read_response_keeping(r: &mut dyn BufRead) -> Result<(u16, String, bool)> {
     let first = line(r)?;
     let status = first
         .strip_prefix("HTTP/1.")
         .and_then(|rest| rest.split_whitespace().nth(1))
         .and_then(|code| code.parse::<u16>().ok())
         .ok_or_else(|| anyhow!("not an HTTP response: {first}"))?;
-    let (mut length, mut chunked) = (None, false);
+    let (mut length, mut chunked, mut closes) = (None, false, !first.starts_with("HTTP/1.1"));
     loop {
         let l = line(r)?;
         if l.is_empty() {
@@ -68,6 +75,8 @@ pub fn read_response(r: &mut dyn BufRead) -> Result<(u16, String)> {
             length = Some(value.parse::<usize>().with_context(|| format!("a Content-Length of {value}"))?);
         } else if name == "transfer-encoding" && value.eq_ignore_ascii_case("chunked") {
             chunked = true;
+        } else if name == "connection" && value.split(',').any(|t| t.trim().eq_ignore_ascii_case("close")) {
+            closes = true;
         }
     }
     let mut body = Vec::new();
@@ -91,8 +100,9 @@ pub fn read_response(r: &mut dyn BufRead) -> Result<(u16, String)> {
         r.read_exact(&mut body).context("the HTTP response's body ended early")?;
     } else {
         r.read_to_end(&mut body)?;
+        closes = true;
     }
-    Ok((status, String::from_utf8_lossy(&body).into_owned()))
+    Ok((status, String::from_utf8_lossy(&body).into_owned(), !closes))
 }
 
 /// One request to a local HTTP server, on a connection of its own: its status and body.
@@ -122,17 +132,68 @@ pub fn command_timing_line(method: &str, path: &str, ms: u128) -> String {
 }
 
 fn http_once(addr: SocketAddr, method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<(u16, String)> {
-    let mut s = TcpStream::connect_timeout(&addr, timeout).with_context(|| format!("nothing answers on {addr}"))?;
+    let mut s = match idle_connection(addr) {
+        Some(s) => s,
+        None => TcpStream::connect_timeout(&addr, timeout).with_context(|| format!("nothing answers on {addr}"))?,
+    };
     s.set_read_timeout(Some(timeout))?;
     s.set_write_timeout(Some(timeout))?;
     let sent = s.write_all(request_text(method, path, addr, body).as_bytes()).map_err(anyhow::Error::from);
-    let answered = sent.and_then(|()| read_response(&mut BufReader::new(s)));
+    let answered = sent.and_then(|()| {
+        let mut reader = BufReader::new(&s);
+        let (status, body, keeps) = read_response_keeping(&mut reader)?;
+        // Nothing past the answer: a connection with more to read is not one to use again.
+        Ok((status, body, keeps && reader.buffer().is_empty()))
+    });
     // A wait run out is named as one: the socket's own error says only "Resource temporarily
     // unavailable" (macOS) or "did not properly respond" (Windows).
-    answered.map_err(|e| match timed_out(&e) {
-        true => anyhow!("safaridriver on {addr} did not answer {method} {path} within {timeout:?}"),
-        false => e.context(format!("{method} {path} on {addr}")),
-    })
+    match answered {
+        Ok((status, body, keeps)) => {
+            if keeps {
+                keep_connection(addr, s);
+            }
+            Ok((status, body))
+        }
+        Err(e) => Err(match timed_out(&e) {
+            true => anyhow!("safaridriver on {addr} did not answer {method} {path} within {timeout:?}"),
+            false => e.context(format!("{method} {path} on {addr}")),
+        }),
+    }
+}
+
+/// How long a connection the server kept is used again after its last answer: a flow's commands
+/// follow each other within milliseconds, and one idle longer is as likely to have been closed.
+const CONNECTION_IDLE: Duration = Duration::from_secs(1);
+
+fn connection_reusable(idle: Duration) -> bool {
+    idle <= CONNECTION_IDLE
+}
+
+/// The connection each server's last answer left open, with when it did.
+fn kept_connections() -> &'static Mutex<std::collections::HashMap<SocketAddr, (TcpStream, Instant)>> {
+    static KEPT: std::sync::OnceLock<Mutex<std::collections::HashMap<SocketAddr, (TcpStream, Instant)>>> = std::sync::OnceLock::new();
+    KEPT.get_or_init(Default::default)
+}
+
+fn keep_connection(addr: SocketAddr, s: TcpStream) {
+    if let Ok(mut kept) = kept_connections().lock() {
+        kept.insert(addr, (s, Instant::now()));
+    }
+}
+
+/// The connection kept for `addr`, if it is recent and the server has not closed it (a closed one
+/// reads as the end of its input; an open, quiet one as nothing yet). Taken: a command that
+/// fails on it is not tried again on another, since what it sent may have run.
+fn idle_connection(addr: SocketAddr) -> Option<TcpStream> {
+    let (s, since) = kept_connections().lock().ok()?.remove(&addr)?;
+    if !connection_reusable(since.elapsed()) {
+        return None;
+    }
+    s.set_nonblocking(true).ok()?;
+    let mut byte = [0u8; 1];
+    let quiet = matches!(s.peek(&mut byte), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock);
+    s.set_nonblocking(false).ok()?;
+    quiet.then_some(s)
 }
 
 /// Whether `e` is a socket's wait run out.
@@ -534,7 +595,7 @@ mod tests {
 
     #[test]
     fn a_request_without_a_body_is_a_head_alone() {
-        assert_eq!(request_text("GET", "/status", addr(), None), "GET /status HTTP/1.1\r\nHost: 127.0.0.1:4444\r\nConnection: close\r\n\r\n");
+        assert_eq!(request_text("GET", "/status", addr(), None), "GET /status HTTP/1.1\r\nHost: 127.0.0.1:4444\r\n\r\n");
     }
 
     #[test]
@@ -543,7 +604,7 @@ mod tests {
         let body = r#"{"url":"http://x/é"}"#;
         assert_eq!(
             text,
-            format!("POST /session/a/url HTTP/1.1\r\nHost: 127.0.0.1:4444\r\nConnection: close\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n\r\n{body}", body.len())
+            format!("POST /session/a/url HTTP/1.1\r\nHost: 127.0.0.1:4444\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n\r\n{body}", body.len())
         );
     }
 
@@ -735,7 +796,8 @@ mod tests {
         assert!(sent.starts_with("POST /session/S3/alert/accept ") && sent.ends_with("\r\n\r\n{}"), "{sent}");
         // Other methods send nothing.
         Driver::command(&mut d, "GET", "/url", None).unwrap();
-        assert!(rx.recv().unwrap().ends_with("Connection: close\r\n\r\n"));
+        let head = rx.recv().unwrap();
+        assert!(head.starts_with("GET /session/S3/url ") && head.ends_with("\r\n\r\n") && !head.contains("Connection"), "{head}");
     }
 
     #[test]
@@ -1068,6 +1130,102 @@ mod tests {
         if std::env::var("PRESTO_SAFARIDRIVER").is_err() {
             assert!(Safari::launch().is_err());
         }
+    }
+
+    /// A stand-in that serves every request on a connection (or one, then closes it) with the
+    /// same reply, and counts the connections it was given.
+    fn keep_alive_stand_in(reply: String, close_after_reply: bool) -> (SocketAddr, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let l = crate::ports::listener().unwrap();
+        let addr = l.local_addr().unwrap();
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let count = accepted.clone();
+        std::thread::spawn(move || {
+            while let Ok((s, _)) = l.accept() {
+                count.fetch_add(1, Ordering::SeqCst);
+                let reply = reply.clone();
+                std::thread::spawn(move || {
+                    let mut r = BufReader::new(s.try_clone().unwrap());
+                    let mut s = s;
+                    loop {
+                        let mut len = 0;
+                        loop {
+                            let mut line = String::new();
+                            if r.read_line(&mut line).unwrap_or(0) == 0 {
+                                return;
+                            }
+                            if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                                len = v.trim().parse().unwrap();
+                            }
+                            if line == "\r\n" {
+                                break;
+                            }
+                        }
+                        let mut body = vec![0; len];
+                        r.read_exact(&mut body).unwrap();
+                        if s.write_all(reply.as_bytes()).is_err() || close_after_reply {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (addr, accepted)
+    }
+
+    fn kept(value: Value) -> String {
+        let body = json!({ "value": value }).to_string();
+        format!("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n\r\n{body}", body.len())
+    }
+
+    #[test]
+    fn commands_in_a_row_share_one_connection_while_the_server_keeps_it() {
+        let (a, accepted) = keep_alive_stand_in(kept(json!(1)), false);
+        for _ in 0..3 {
+            let (status, _) = http(a, "GET", "/session/S/title", None, Duration::from_secs(5)).unwrap();
+            assert_eq!(status, 200);
+        }
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_server_that_says_close_is_given_a_connection_for_each_command() {
+        let reply = ok(json!(1));
+        let (a, accepted) = keep_alive_stand_in(reply, true);
+        for _ in 0..3 {
+            http(a, "GET", "/status", None, Duration::from_secs(5)).unwrap();
+        }
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn a_connection_the_server_closed_is_not_used_for_the_next_command() {
+        // The server answers without saying close, and closes: the next command must not go
+        // down the dead connection (where it could not be told from one that ran).
+        let (a, accepted) = keep_alive_stand_in(kept(json!(1)), true);
+        for _ in 0..3 {
+            let (status, _) = http(a, "POST", "/session/S/actions", Some(&json!({})), Duration::from_secs(5)).unwrap();
+            assert_eq!(status, 200);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn a_connection_is_kept_only_a_moment() {
+        assert!(connection_reusable(Duration::from_millis(10)));
+        assert!(!connection_reusable(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn only_an_answer_that_ends_where_its_length_says_and_does_not_say_close_keeps_the_connection() {
+        let keeps = |text: &str| read_response_keeping(&mut text.as_bytes()).unwrap().2;
+        assert!(keeps("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"));
+        assert!(keeps("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n0\r\n\r\n"));
+        assert!(!keeps("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi"));
+        assert!(!keeps("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nconnection: Keep-Alive, Close\r\n\r\nhi"));
+        assert!(!keeps("HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nhi"));
+        assert!(!keeps("HTTP/1.1 200 OK\r\n\r\nto the end"));
     }
 
 }
