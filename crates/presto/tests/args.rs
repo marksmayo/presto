@@ -160,3 +160,10 @@ fn version_names_the_build() {
         }
     }
 }
+
+#[test]
+fn update_takes_check_alone() {
+    assert!(matches!(ok(&["update"]).command, Command::Update { check: false }));
+    assert!(matches!(ok(&["update", "--check"]).command, Command::Update { check: true }));
+    assert!(fails(&["update", "somewhere"]).contains("unexpected argument"));
+}

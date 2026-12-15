@@ -50,6 +50,7 @@ fn main() -> ExitCode {
         Command::Mcp => mcp(&cli),
         Command::Skills { dir, print } => skills(dir.clone(), *print),
         Command::Doctor => doctor(&cli.platform),
+        Command::Update { check } => presto::update::run(*check),
         Command::Session(SessionCmd::Start { app }) => session_start(&cli, app),
         Command::Session(SessionCmd::Serve { app }) => session_serve(&cli, app),
         Command::Session(SessionCmd::Log) => session_call(json_op("log")),
