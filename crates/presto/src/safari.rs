@@ -97,6 +97,31 @@ pub fn read_response(r: &mut dyn BufRead) -> Result<(u16, String)> {
 
 /// One request to a local HTTP server, on a connection of its own: its status and body.
 pub fn http(addr: SocketAddr, method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<(u16, String)> {
+    // PRESTO_TIMINGS: each command's own time, on stderr (a step is a few of them).
+    let started = std::env::var_os("PRESTO_TIMINGS").map(|_| std::time::Instant::now());
+    let answered = http_once(addr, method, path, body, timeout);
+    if let Some(t) = started {
+        eprintln!("{}", command_timing_line(method, path, t.elapsed().as_millis()));
+    }
+    answered
+}
+
+/// A command's line for PRESTO_TIMINGS: its time, its method and its path with the session and
+/// element ids (and any query) left out, so the same command reads the same each time.
+pub fn command_timing_line(method: &str, path: &str, ms: u128) -> String {
+    let path = path.split('?').next().unwrap_or(path);
+    let mut parts: Vec<&str> = path.split('/').collect();
+    for i in 1..parts.len() {
+        match parts[i - 1] {
+            "session" => parts[i] = "S",
+            "element" => parts[i] = "E",
+            _ => {}
+        }
+    }
+    format!("timing: wd {ms} ms {method} {}", parts.join("/"))
+}
+
+fn http_once(addr: SocketAddr, method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<(u16, String)> {
     let mut s = TcpStream::connect_timeout(&addr, timeout).with_context(|| format!("nothing answers on {addr}"))?;
     s.set_read_timeout(Some(timeout))?;
     s.set_write_timeout(Some(timeout))?;
@@ -584,6 +609,17 @@ mod tests {
         assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
         assert_eq!(e, format!("safaridriver on {a} did not answer POST /session/S/execute/async within 300ms"));
         assert!(!e.contains("os error"), "{e}");
+    }
+
+    #[test]
+    fn with_presto_timings_a_command_is_timed_and_its_answer_is_unchanged() {
+        // The time goes to stderr; what the call returns is what it returned without it, here its
+        // wait run out.
+        let (_l, a) = hung();
+        std::env::set_var("PRESTO_TIMINGS", "1");
+        let e = http(a, "GET", "/session/S/title", None, Duration::from_millis(200)).unwrap_err();
+        std::env::remove_var("PRESTO_TIMINGS");
+        assert_eq!(format!("{e:#}"), format!("safaridriver on {a} did not answer GET /session/S/title within 200ms"));
     }
 
     #[test]
