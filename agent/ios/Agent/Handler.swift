@@ -1325,6 +1325,9 @@ final class Handler {
         // From the screen last seen (the host's read before the action, or the last settle's
         // end): a snapshot of its own would cost as much again.
         var last = lastSignature ?? signature(), changed = false
+        // The layout before the action: a settle whose screen changed only in values (a switch
+        // toggled) has no transition left to wait out after one idle wait took its whole cap.
+        let shapeBefore = lastShape
         // XCTest's idle wait first, each time: a modal presenting takes no touch while it
         // animates in, and a fade moves no frame. An animation that never ends would hold it:
         // once a wait takes its whole cap, the rest wait for the event loop only.
@@ -1421,9 +1424,14 @@ final class Handler {
                     // Once what animates has ended (XCTest's idle wait, capped): the text can show
                     // as a screen pops, and a pop that fades (Reduce Motion) takes no touch until
                     // it is done (speedrun's Profile: Sign out tapped mid-fade was dropped).
+                    // Not again when that wait already took its whole cap and only values changed:
+                    // a UISwitch's spring runs past the cap whatever the screen does.
+                    let valuesOnly = busy && shapeBefore != nil && shapeBefore == lastShape
                     let wait = max(min(0.6, Double(timeout) / 1000 - now.timeIntervalSince(start)), 0.1)
                     let w = Date()
-                    _ = autoreleasepool(invoking: { Quiescence.wait(app, animations: true, timeout: wait) })
+                    if !valuesOnly {
+                        _ = autoreleasepool(invoking: { Quiescence.wait(app, animations: true, timeout: wait) })
+                    }
                     idleMs += Date().timeIntervalSince(w) * 1000
                     held = true
                 }
@@ -1548,6 +1556,9 @@ final class Handler {
     struct Mark {
         let id: MarkID
         let state: Int
+        /// Where it is and what kind it is, without what it says: a switch toggling changes
+        /// `state` and not `shape`.
+        let shape: Int
     }
 
     /// The last signature's elements and their states, and for each element changing since,
@@ -1563,6 +1574,8 @@ final class Handler {
     /// The signature of the last screen seen (a read's, or a settle's): what a settle compares
     /// with first, without a snapshot of its own. And the one the last settle ended on.
     private var lastSignature: Int?
+    /// The layout of the last screen seen: its elements and their frames, not their values.
+    private var lastShape: Int?
     private var settledSignature: Int?
     /// The last settle ended while the app still animated.
     private var settledBusy = false
@@ -1589,6 +1602,12 @@ final class Handler {
         let walked = Date()
         collect(s, inBar: false, into: &w)
         let sig = digest(w.marks)
+        var shape = Hasher()
+        for m in w.marks {
+            shape.combine(m.id)
+            shape.combine(m.shape)
+        }
+        lastShape = shape.finalize()
         Cost.walk += Date().timeIntervalSince(walked)
         lastSignature = sig
         return sig
@@ -1642,7 +1661,12 @@ final class Handler {
         h.combine(Int(f.minY))
         h.combine(Int(f.width))
         h.combine(Int(f.height))
-        w.marks.append(Mark(id: MarkID(kind: kind, n: n), state: h.finalize()))
+        var sh = Hasher()
+        sh.combine(Int(f.minX))
+        sh.combine(Int(f.minY))
+        sh.combine(Int(f.width))
+        sh.combine(Int(f.height))
+        w.marks.append(Mark(id: MarkID(kind: kind, n: n), state: h.finalize(), shape: sh.finalize()))
     }
 
     /// The count before, counted one more.

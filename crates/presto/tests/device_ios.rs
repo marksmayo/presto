@@ -212,6 +212,23 @@ fn a_settle_before_a_step_waiting_for_an_id_ends_once_an_element_with_it_shows()
 }
 
 #[test]
+fn a_switch_toggled_before_a_step_waiting_for_its_id_settles_within_one_idle_wait() {
+    // The settle's idle wait takes its whole 0.6 s cap on a switch's spring; the screen then
+    // changed only in a value, so the id branch does not wait a second 0.6 s.
+    let Some(mut d) = device() else { return };
+    fresh(&mut d, FIXTURE);
+    let (x, y) = wait_for(&mut d, "Subscribe", 10).expect("the form screen");
+    settled(&mut d);
+    d.next_step_expects_id(Some("subscribe-toggle"));
+    let start = std::time::Instant::now();
+    let s = d.act_and_settle(presto::device::Act::Tap(x, y), Duration::from_millis(300), Duration::from_secs(10));
+    let took = start.elapsed();
+    d.next_step_expects_id(None);
+    let s = s.unwrap();
+    assert!(!s.timed_out && took < Duration::from_millis(1100), "settled in {took:?}: {s:?}");
+}
+
+#[test]
 fn a_screenshot_is_a_png() {
     let Some(mut d) = device() else { return };
     let png = d.screenshot().unwrap();
