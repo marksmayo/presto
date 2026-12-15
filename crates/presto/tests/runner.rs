@@ -2446,3 +2446,101 @@ fn a_mutating_command_that_completes_restarts_the_window() {
     assert_eq!(status, FlowStatus::Passed);
     assert!(took >= std::time::Duration::from_millis(250), "only {took:?}");
 }
+
+fn with_conditions(timeout_ms: u64, still_ms: u64) -> RunOptions {
+    RunOptions { condition_timeout: Duration::from_millis(timeout_ms), condition_still: Duration::from_millis(still_ms), ..opts() }
+}
+
+/// How long the step at depth 1 whose name starts with `name` took.
+fn step_took(r: &presto::runner::FlowResult, name: &str) -> Duration {
+    r.steps.iter().find(|s| s.depth == 1 && s.name.starts_with(name)).unwrap_or_else(|| panic!("no step {name}: {:?}", r.steps.iter().map(|s| &s.name).collect::<Vec<_>>())).duration
+}
+
+#[test]
+fn a_check_for_a_popup_ends_once_the_step_after_it_has_what_it_waits_for() {
+    // The app has answered (what the next step asserts is on screen): the popup that was to come
+    // before it did not, so the check is false at once and not after the whole wait.
+    let mut d = app();
+    let flow = parse_flow("appId: a\n---\n- tapOn: Sign in\n- runFlow:\n    when:\n      visible: While using the app\n    commands:\n      - back\n- assertVisible: Welcome\n", None).unwrap();
+    let r = Runner::new(&mut d, with_conditions(1500, 5000)).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Passed, "{:?}", r.error);
+    let took = step_took(&r, "Run flow");
+    assert!(took < Duration::from_millis(500), "the check took {took:?}");
+    assert!(!d.log.contains(&"back".to_string()), "{:?}", d.log);
+}
+
+#[test]
+fn a_check_for_a_popup_still_waits_when_the_step_after_it_does_not_have_what_it_waits_for() {
+    let mut d = app();
+    let flow = parse_flow("appId: a\n---\n- tapOn: Sign in\n- runFlow:\n    when:\n      visible: While using the app\n    commands:\n      - back\n- assertVisible: Never shown\n", None).unwrap();
+    let r = Runner::new(&mut d, with_conditions(600, 5000)).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Failed);
+    let took = step_took(&r, "Run flow");
+    assert!(took >= Duration::from_millis(450), "the check took {took:?}");
+}
+
+#[test]
+fn a_popup_that_is_there_is_answered_whatever_the_step_after_it_waits_for() {
+    let mut d = FakeDevice::new();
+    d.add_screen("asking", FakeScreen::new(vec![node("While using the app", [100, 100, 300, 160]).goes_to("done"), node("Microphone enabled", [100, 300, 300, 360])]));
+    d.add_screen("done", FakeScreen::new(vec![node("Microphone enabled", [100, 300, 300, 360])]));
+    d.show("asking");
+    let flow = parse_flow("appId: a\n---\n- runFlow:\n    when:\n      visible: While using the app\n    commands:\n      - tapOn: While using the app\n- assertVisible: Microphone enabled\n", None).unwrap();
+    let r = Runner::new(&mut d, with_conditions(600, 5000)).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Passed, "{:?}", r.error);
+    assert_eq!(d.log, vec!["tap 200,130"]);
+}
+
+#[test]
+fn a_loop_while_something_is_not_visible_ends_once_it_is_and_the_screen_holds_still() {
+    // `repeat while: notVisible: X` is false once X shows; X is not waited for to go (up to the
+    // whole condition timeout) when the screen has stood still since it came.
+    let mut d = app();
+    let flow = parse_flow("appId: a\n---\n- repeat:\n    while:\n      notVisible: Welcome\n    commands:\n      - tapOn: Sign in\n- assertVisible: Welcome\n", None).unwrap();
+    let r = Runner::new(&mut d, with_conditions(3000, 150)).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Passed, "{:?}", r.error);
+    let took = step_took(&r, "Repeat");
+    assert!(took < Duration::from_millis(1500), "the loop took {took:?}");
+    assert_eq!(d.log, vec!["tap 200,130"]);
+}
+
+#[test]
+fn a_when_not_visible_check_still_waits_the_whole_timeout_for_it_to_go() {
+    // Only a loop's `while:` is ended early: `when: notVisible:` (a spinner that is to go) waits.
+    let mut d = app();
+    let flow = parse_flow("appId: a\n---\n- tapOn: Sign in\n- runFlow:\n    when:\n      notVisible: Welcome\n    commands:\n      - back\n", None).unwrap();
+    let r = Runner::new(&mut d, with_conditions(700, 100)).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Passed, "{:?}", r.error);
+    let took = step_took(&r, "Run flow");
+    assert!(took >= Duration::from_millis(550), "the check took {took:?}");
+}
+
+#[test]
+fn an_assert_not_visible_still_waits_for_the_element_to_go() {
+    let mut d = app();
+    let flow = parse_flow("appId: a\n---\n- tapOn: Sign in\n- assertNotVisible: Welcome\n", None).unwrap();
+    let r = Runner::new(&mut d, with_conditions(5000, 100)).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Failed);
+    let took = step_took(&r, "Assert");
+    assert!(took >= Duration::from_millis(250), "the assert took {took:?}");
+}
+
+#[test]
+fn a_check_for_another_popup_still_waits_whatever_the_step_after_it_has() {
+    // Only Android's permission dialog comes with its request: a cookie banner may come later.
+    let mut d = app();
+    let flow = parse_flow("appId: a\n---\n- tapOn: Sign in\n- runFlow:\n    when:\n      visible: Accept cookies\n    commands:\n      - back\n- assertVisible: Welcome\n", None).unwrap();
+    let r = Runner::new(&mut d, with_conditions(600, 5000)).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Passed, "{:?}", r.error);
+    assert!(step_took(&r, "Run flow") >= Duration::from_millis(450), "{:?}", step_took(&r, "Run flow"));
+}
+
+#[test]
+fn a_check_for_a_permission_dialog_on_ios_still_waits() {
+    let mut d = app();
+    d.platform = "ios";
+    let flow = parse_flow("appId: a\n---\n- tapOn: Sign in\n- runFlow:\n    when:\n      visible: While using the app\n    commands:\n      - back\n- assertVisible: Welcome\n", None).unwrap();
+    let r = Runner::new(&mut d, with_conditions(600, 5000)).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Passed, "{:?}", r.error);
+    assert!(step_took(&r, "Run flow") >= Duration::from_millis(450), "{:?}", step_took(&r, "Run flow"));
+}
