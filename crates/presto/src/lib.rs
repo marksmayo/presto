@@ -27,6 +27,7 @@ pub mod select;
 pub mod sort;
 pub mod session;
 pub mod testing;
+pub mod update;
 pub mod web;
 pub mod websocket;
 pub mod workspace;
