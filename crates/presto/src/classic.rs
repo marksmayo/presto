@@ -43,11 +43,14 @@ pub trait Driver {
 /// A page script, run by safaridriver as an asynchronous one: the scripts every document is to
 /// run first (once a document: classic WebDriver has none of its own), then the expression,
 /// by indirect eval (as a script's completion value, the way CDP evaluates it), awaited if
-/// asked. What it answers: `{value}`, or `{thrown}` with what was thrown. The settle's tracker
+/// asked. With `true` for the scripts, it only asks that the page has them: a page that lacks
+/// them answers `{needPreload}` and runs nothing. What it answers: `{value}`, or `{thrown}` with
+/// what was thrown. The settle's tracker
 /// (web_tracker.js), run here late, has its action begin where the document began, as it does
 /// run first: a scroll's timers set just after it is installed are no action's work.
 pub const EVALUATE_JS: &str = "const [expression, preload, awaited, byValue, done] = arguments;
-if (preload && !window.__prestoPreloaded) { window.__prestoPreloaded = true; for (const s of preload) { try { (0, eval)(s); } catch (e) {} } if (window.__presto) window.__presto.marked = 0; }
+if (preload === true && !window.__prestoPreloaded) { done({needPreload: true}); return; }
+if (preload && preload !== true && !window.__prestoPreloaded) { window.__prestoPreloaded = true; for (const s of preload) { try { (0, eval)(s); } catch (e) {} } if (window.__presto) window.__presto.marked = 0; }
 const fail = (e) => done({thrown: String(e)});
 let v;
 try { v = (0, eval)(expression); } catch (e) { fail(e); return; }
@@ -63,6 +66,8 @@ pub struct Classic<D: Driver> {
     pub current: Option<String>,
     /// The scripts every document runs first (`Page.addScriptToEvaluateOnNewDocument`).
     preload: Vec<String>,
+    /// The windows whose page has had them: a call there need only ask that it still has.
+    preloaded: std::collections::HashSet<String>,
     /// The events the calls being run have made: handed on before their answers.
     events: Vec<Value>,
     /// Navigations made: each one's loader id.
@@ -115,7 +120,7 @@ type Answered = std::result::Result<Value, String>;
 
 impl<D: Driver> Classic<D> {
     pub fn new(driver: D, product: &str) -> Classic<D> {
-        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new() }
+        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new() }
     }
 
     /// A command on the tab `ctx`: its window made the current one first, if it is not.
@@ -147,7 +152,10 @@ impl<D: Driver> Classic<D> {
         let args = json!([LOADED_EXPRESSION, self.preload, false, true]);
         loop {
             match self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args}))) {
-                Ok(v) if v.get("value") == Some(&json!(true)) => return true,
+                Ok(v) if v.get("value") == Some(&json!(true)) => {
+                    self.preloaded.insert(ctx.unwrap_or_default().to_string());
+                    return true;
+                }
                 Err(e) if e.error == HELD => return false,
                 _ => {}
             }
@@ -278,6 +286,7 @@ impl<D: Driver> Classic<D> {
                 let at = match self.preload.iter().position(|s| *s == source) {
                     Some(i) => i,
                     None => {
+                        self.preloaded.clear();
                         self.preload.push(source);
                         self.preload.len() - 1
                     }
@@ -288,15 +297,31 @@ impl<D: Driver> Classic<D> {
                 if !params["contextId"].is_null() {
                     return Err("isolated worlds are not on Safari".to_string());
                 }
-                let preload = if self.preload.is_empty() { Value::Null } else { json!(self.preload) };
-                let args = json!([params["expression"], preload, params["awaitPromise"].as_bool().unwrap_or(false), params["returnByValue"].as_bool().unwrap_or(false)]);
-                match self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args}))) {
-                    Ok(v) => match v.get("thrown") {
-                        Some(t) => Ok(json!({"exceptionDetails": {"text": t}})),
-                        None => Ok(json!({"result": {"value": v.get("value").cloned().unwrap_or(Value::Null)}})),
-                    },
-                    Err(e) if e.error == "javascript error" => Ok(json!({"exceptionDetails": {"text": e.to_string()}})),
-                    Err(e) => Err(e.to_string()),
+                let tab = ctx.unwrap_or_default().to_string();
+                let sources = if self.preload.is_empty() { Value::Null } else { json!(self.preload) };
+                // A page that has had the scripts is only asked that it still has them; one that
+                // lacks them (a new document) says so, and is given them.
+                let mut preload = if !self.preload.is_empty() && self.preloaded.contains(&tab) { json!(true) } else { sources.clone() };
+                loop {
+                    let args = json!([params["expression"], preload, params["awaitPromise"].as_bool().unwrap_or(false), params["returnByValue"].as_bool().unwrap_or(false)]);
+                    return match self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args}))) {
+                        Ok(v) if v.get("needPreload") == Some(&json!(true)) && preload == json!(true) => {
+                            self.preloaded.remove(&tab);
+                            preload = sources.clone();
+                            continue;
+                        }
+                        Ok(v) => {
+                            if !self.preload.is_empty() {
+                                self.preloaded.insert(tab);
+                            }
+                            match v.get("thrown") {
+                                Some(t) => Ok(json!({"exceptionDetails": {"text": t}})),
+                                None => Ok(json!({"result": {"value": v.get("value").cloned().unwrap_or(Value::Null)}})),
+                            }
+                        }
+                        Err(e) if e.error == "javascript error" => Ok(json!({"exceptionDetails": {"text": e.to_string()}})),
+                        Err(e) => Err(e.to_string()),
+                    };
                 }
             }
             "Page.createIsolatedWorld" => Err("isolated worlds are not on Safari".to_string()),
@@ -950,6 +975,69 @@ mod tests {
             // A document's own tracker is left as it is from then on.
             ctx.eval::<(), _>("window.__presto.marked = 99").unwrap();
             assert_eq!(ctx.eval::<i32, _>(run.as_str()).unwrap(), 99);
+        });
+    }
+
+    #[test]
+    fn scripts_every_document_runs_first_are_sent_until_the_page_has_them() {
+        let mut c = cdp(|_, _, _| Ok(json!({"value": 1})));
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "window.t = 1"})).unwrap();
+        for _ in 0..3 {
+            c.call(Some("tab-1"), "Runtime.evaluate", json!({"expression": "1", "returnByValue": true})).unwrap();
+        }
+        let s = sent(&c);
+        assert_eq!(s[0].2["args"][1], json!(["window.t = 1"]), "the first call installs them");
+        assert_eq!(s[1].2["args"][1], json!(true), "then only asks that they are there");
+        assert_eq!(s[2].2["args"][1], json!(true));
+    }
+
+    #[test]
+    fn a_page_that_lacks_them_is_given_them_and_the_expression_still_runs_once_after() {
+        // A new document (a link followed, a form posted): it answers that it has none, and the
+        // call is made again with the scripts.
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+        let n = calls.clone();
+        let mut c = cdp(move |_, _, _| {
+            n.set(n.get() + 1);
+            Ok(if n.get() == 2 { json!({"needPreload": true}) } else { json!({"value": n.get()}) })
+        });
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "window.t = 1"})).unwrap();
+        c.call(Some("tab-1"), "Runtime.evaluate", json!({"expression": "1", "returnByValue": true})).unwrap();
+        let r = c.call(Some("tab-1"), "Runtime.evaluate", json!({"expression": "2", "returnByValue": true})).unwrap();
+        assert_eq!(r, json!({"result": {"value": 3}}));
+        let s = sent(&c);
+        assert_eq!(s.len(), 3, "{s:?}");
+        assert_eq!((s[1].2["args"][0].clone(), s[1].2["args"][1].clone()), (json!("2"), json!(true)));
+        assert_eq!((s[2].2["args"][0].clone(), s[2].2["args"][1].clone()), (json!("2"), json!(["window.t = 1"])));
+        // And it has them from then on.
+        c.call(Some("tab-1"), "Runtime.evaluate", json!({"expression": "3"})).unwrap();
+        assert_eq!(sent(&c)[3].2["args"][1], json!(true));
+    }
+
+    #[test]
+    fn a_script_added_later_and_another_tabs_page_are_sent_the_scripts() {
+        let mut c = cdp(|_, _, _| Ok(json!({"value": 1})));
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "a()"})).unwrap();
+        c.call(Some("tab-1"), "Runtime.evaluate", json!({"expression": "1"})).unwrap();
+        c.call(Some("tab-2"), "Runtime.evaluate", json!({"expression": "1"})).unwrap();
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "b()"})).unwrap();
+        c.call(Some("tab-1"), "Runtime.evaluate", json!({"expression": "1"})).unwrap();
+        let s = sent(&c).into_iter().filter(|s| s.1 == "/execute/async").collect::<Vec<_>>();
+        assert_eq!(s[1].2["args"][1], json!(["a()"]), "tab-2's page has not had them");
+        assert_eq!(s[2].2["args"][1], json!(["a()", "b()"]), "the new script is for the page too");
+    }
+
+    #[test]
+    fn the_evaluating_script_answers_that_a_page_lacks_the_scripts_without_running_the_expression() {
+        let rt = rquickjs::Runtime::new().unwrap();
+        let ctx = rquickjs::Context::full(&rt).unwrap();
+        ctx.with(|ctx| {
+            ctx.eval::<(), _>("globalThis.window = globalThis; globalThis.ran = 0;").unwrap();
+            let run = |preload: &str| format!("globalThis.out = null; (function () {{ {EVALUATE_JS} }})('ran += 1', {preload}, false, true, (r) => {{ globalThis.out = r; }}); JSON.stringify(out)");
+            assert_eq!(ctx.eval::<String, _>(run("true").as_str()).unwrap(), r#"{"needPreload":true}"#);
+            assert_eq!(ctx.eval::<i32, _>("ran").unwrap(), 0);
+            ctx.eval::<(), _>("window.__prestoPreloaded = true").unwrap();
+            assert_eq!(ctx.eval::<String, _>(run("true").as_str()).unwrap(), r#"{"value":1}"#);
         });
     }
 
