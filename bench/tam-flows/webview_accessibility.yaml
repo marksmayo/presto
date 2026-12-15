@@ -5,19 +5,39 @@ name: WebView Accessibility
     file: _shared/open.yaml
     env:
       NAME: WebView Accessibility
-# The page renders after the native screen.
-- extendedWaitUntil:
-    visible:
-      id: coupon
-    timeout: 20000
-- copyTextFrom:
-    id: coupon
-- tapOn:
-    id: coupon-input
-- inputText: ${maestro.copiedText}
-- hideKeyboard
-- tapOn:
-    id: terms
-- tapOn:
-    id: apply
+# Android's tree gives the page's elements their ids; iOS's gives a web view's page only its
+# texts and controls (its coupon, "TA-BENCH-50", on its own; the field "Coupon code"; the box
+# "I accept the terms"; the button "Apply coupon"), so there they are found by those.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # The page renders after the native screen.
+      - extendedWaitUntil:
+          visible:
+            id: coupon
+          timeout: 20000
+      - copyTextFrom:
+          id: coupon
+      - tapOn:
+          id: coupon-input
+      - inputText: ${maestro.copiedText}
+      - hideKeyboard
+      - tapOn:
+          id: terms
+      - tapOn:
+          id: apply
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "TA-BENCH-[0-9]+"
+          timeout: 20000
+      - copyTextFrom: "TA-BENCH-[0-9]+"
+      - tapOn: Coupon code
+      - inputText: ${maestro.copiedText}
+      - hideKeyboard
+      - tapOn: I accept the terms
+      - tapOn: Apply coupon
 - assertVisible: Coupon applied
