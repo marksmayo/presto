@@ -8,7 +8,6 @@ appId: com.apple.mobilesafari
 - tapOn: Orders
 - assertVisible: Loading your orders...
 - tapOn: Settings
-- assertVisible:
-    id: settings-panel
+- assertVisible: 'Email: alex@example.com'
 - tapOn: Orders
 - assertVisible: Loading your orders...

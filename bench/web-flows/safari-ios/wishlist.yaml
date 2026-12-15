@@ -6,16 +6,14 @@ appId: com.apple.mobilesafari
 - openLink: http://127.0.0.1:4280/e/wishlist
 # A planted bug: the badge counts two saved items, the tab shows none.
 - tapOn:
-    id: save-planner
+    text: ♡ Save
+    index: 0
 - tapOn:
-    id: save-notebook
+    text: ♡ Save
+    index: 1
 - tapOn: Wishlist \(2\)
 - assertVisible: No saved items yet.
 - assertNotVisible: Weekly Desk Planner
 - tapOn: Shop
-- assertVisible:
-    id: save-planner
-    text: ♥ Saved
-- assertVisible:
-    id: save-pen
-    text: ♡ Save
+- assertVisible: ♥ Saved
+- assertVisible: ♡ Save

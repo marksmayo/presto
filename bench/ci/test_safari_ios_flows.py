@@ -31,6 +31,33 @@ class Translation(unittest.TestCase):
         self.assertIn("- tapOn: Back\n", text)
         self.assertNotIn("\n- back\n", text)
 
+
+    # Safari's tree has no ids and gives a web page's text and controls only; these flows name
+    # elements by id, so they are found by what the tree shows (bench/results work notes: the
+    # on-screen lists of the discovery run).
+    def test_an_id_is_replaced_by_the_text_safari_shows_for_it(self):
+        for name in ("cart_totals", "debounced_search", "order_history", "saved_addresses", "wishlist"):
+            self.assertNotIn("id:", flows.translate(name), name)
+
+    def test_a_search_box_is_its_label(self):
+        self.assertIn("- tapOn: Search snacks\n", flows.translate("debounced_search"))
+
+    def test_an_amount_is_its_number_as_the_tree_splits_the_currency_sign_off(self):
+        text = flows.translate("cart_totals")
+        for number in ("54.00", "60.00", "49.00"):
+            self.assertIn(f"- assertVisible: '{number}'\n", text)
+        self.assertNotIn("\\$", text)
+
+    def test_a_row_button_is_the_nth_of_its_text(self):
+        text = flows.translate("saved_addresses")
+        self.assertIn("- tapOn:\n    text: Delete\n    index: 0\n", text)
+        wishlist = flows.translate("wishlist")
+        self.assertIn("- tapOn:\n    text: \u2661 Save\n    index: 0\n", wishlist)
+        self.assertIn("- tapOn:\n    text: \u2661 Save\n    index: 1\n", wishlist)
+
+    def test_a_panel_is_known_by_its_text(self):
+        self.assertIn("- assertVisible: 'Email: alex@example.com'\n", flows.translate("order_history"))
+
     def test_a_rewrite_that_no_longer_applies_is_an_error(self):
         saved = flows.REWRITES.get("div_soup")
         flows.REWRITES["div_soup"] = [("this is not in the flow\n", "x\n")]

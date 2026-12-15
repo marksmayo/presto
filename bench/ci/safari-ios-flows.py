@@ -30,6 +30,28 @@ REWRITES = {
     "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
     "playbook_cleanup": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
     "new_tab_flow": [("- back\n", "- tapOn: Back\n")],
+    # The page's ids are not in Safari's tree: its text and controls are, so an id is the text the
+    # tree shows for it. A "$" is a text of its own there, so an amount is its number; a button
+    # that is one of several of the same text is the nth of them, in page order.
+    "debounced_search": [("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n")],
+    "cart_totals": [
+        ("- assertVisible:\n    id: summary-total\n    text: \\$54.00\n", "- assertVisible: '54.00'\n"),
+        ("- tapOn:\n    id: increase-tee\n", "- tapOn:\n    text: '+'\n    index: 0\n"),
+        ("- assertVisible:\n    id: quantity-tee\n    text: '3'\n", "- assertVisible: '3'\n"),
+        ("- assertVisible:\n    id: line-total-tee\n    text: \\$60.00\n", "- assertVisible: '60.00'\n"),
+        ("- assertVisible:\n    id: summary-subtotal\n    text: \\$49.00\n", "- assertVisible: '49.00'\n"),
+    ],
+    "order_history": [("- assertVisible:\n    id: settings-panel\n", "- assertVisible: 'Email: alex@example.com'\n")],
+    "saved_addresses": [
+        ("- tapOn:\n    id: delete-home\n", "- tapOn:\n    text: Delete\n    index: 0\n"),
+        ("- assertVisible:\n    id: address-home\n", "- assertVisible: Home\n"),
+    ],
+    "wishlist": [
+        ("- tapOn:\n    id: save-planner\n", "- tapOn:\n    text: \u2661 Save\n    index: 0\n"),
+        ("- tapOn:\n    id: save-notebook\n", "- tapOn:\n    text: \u2661 Save\n    index: 1\n"),
+        ("- assertVisible:\n    id: save-planner\n    text: \u2665 Saved\n", "- assertVisible: \u2665 Saved\n"),
+        ("- assertVisible:\n    id: save-pen\n    text: \u2661 Save\n", "- assertVisible: \u2661 Save\n"),
+    ],
 }
 
 
