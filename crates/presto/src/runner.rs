@@ -1207,7 +1207,10 @@ impl<'a> Runner<'a> {
                     let after: std::collections::HashSet<&String> = screen.elements.iter().map(|e| &e.text).collect();
                     before.elements.iter().all(|e| after.contains(&e.text))
                 };
-                if (moved || busy && !settled.changed) && same && unreacted() {
+                // A native alert (a page's confirm) over the screen is the app's answer: a tap
+                // now would land on its button.
+                let alerted = screen.elements.iter().any(|e| &*e.class == "Alert") && !before.elements.iter().any(|e| &*e.class == "Alert");
+                if (moved || busy && !settled.changed) && same && unreacted() && !alerted {
                     self.act(Act::Tap(bx, by))?;
                 }
             }

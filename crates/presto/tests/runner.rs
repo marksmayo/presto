@@ -2446,3 +2446,31 @@ fn a_mutating_command_that_completes_restarts_the_window() {
     assert_eq!(status, FlowStatus::Passed);
     assert!(took >= std::time::Duration::from_millis(250), "only {took:?}");
 }
+
+/// "Place order", and a native confirm that came up over it: the page behind is as it was.
+fn confirm_over(el_class: &'static str) -> FakeDevice {
+    let mut d = FakeDevice::new();
+    d.platform = "ios";
+    d.add_screen("page", FakeScreen::new(vec![node("Intro", [0, 0, 1080, 90]), node("Place order", [0, 100, 300, 200]).goes_to("asking")]));
+    let mut alert = node("Place this order?", [100, 300, 980, 500]);
+    alert.el.class = el_class.into();
+    d.add_screen("asking", FakeScreen::new(vec![node("Intro", [0, 0, 1080, 90]), node("Place order", [0, 600, 300, 700]), alert]));
+    d.show("page");
+    d
+}
+
+#[test]
+fn on_ios_a_tap_is_not_made_again_when_a_native_alert_has_come_up() {
+    // The tap went in: its alert is on screen, and the element is where it was not before.
+    // Another tap would land on the alert's own button (a confirm cancelled before the flow saw it).
+    let mut d = confirm_over("Alert");
+    passes(&mut d, "- tapOn: Place order\n");
+    assert_eq!(d.log, vec!["tap 150,150"]);
+}
+
+#[test]
+fn on_ios_a_tap_is_made_again_when_what_came_up_is_not_an_alert() {
+    let mut d = confirm_over("Other");
+    passes(&mut d, "- tapOn: Place order\n");
+    assert_eq!(d.log, vec!["tap 150,150", "tap 150,650"]);
+}
