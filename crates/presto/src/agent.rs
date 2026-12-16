@@ -217,8 +217,8 @@ impl AgentClient {
     }
 
     /// Tells the agent to exit, without waiting for it.
-    pub fn quit(&mut self) {
-        let _ = self.send(&json!({ "op": "quit" }));
+    pub fn quit(&mut self) -> bool {
+        self.send(&json!({ "op": "quit" })).is_ok()
     }
 
     pub fn ping(&mut self) -> Result<()> {

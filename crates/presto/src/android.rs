@@ -222,6 +222,14 @@ pub struct AndroidAgent {
     display: Display,
     /// Already torn down: dropping it must not stop the agent that replaced it.
     stopped: bool,
+    /// Running as the instrumentation of its app, not as an app_process of the shell's.
+    instrumented: bool,
+}
+
+/// Whether dropping an agent must force-stop its app: an instrumentation the quit request did not
+/// reach (the host had not connected yet) would run on; an app_process dies with its shell.
+pub fn needs_force_stop(instrumented: bool, quit_sent: bool) -> bool {
+    instrumented && !quit_sent
 }
 
 fn new_token() -> String {
@@ -372,7 +380,7 @@ impl AndroidAgent {
         let mut client = AgentClient::connect(addr, &token)?;
         steps.mark("agent socket connected");
         client.set_timeout(Some(Duration::from_secs(60)))?;
-        let mut agent = AndroidAgent { adb: adb.clone(), child, client, display, stopped: false };
+        let mut agent = AndroidAgent { adb: adb.clone(), child, client, display, stopped: false, instrumented: how == "instrumentation" };
         if agent.display == Display::default() {
             // An agent that could not read the display at start-up.
             let info = agent.client.call(serde_json::json!({ "op": "info" })).context("the agent does not answer")?;
@@ -389,7 +397,7 @@ impl AndroidAgent {
     /// for tests, with no adb or device behind it.
     #[doc(hidden)]
     pub fn stand_in(client: AgentClient, display: Display) -> Self {
-        AndroidAgent { adb: Adb::new("stand-in"), child: AgentShell::Nothing, client, display, stopped: false }
+        AndroidAgent { adb: Adb::new("stand-in"), child: AgentShell::Nothing, client, display, stopped: false, instrumented: false }
     }
 
     /// `stand_in`, restarted as the stand-in listening at `again`.
@@ -568,8 +576,14 @@ impl Drop for AndroidAgent {
         }
         // The agent exits on its own; the next start stops one that did not. The forward stays
         // for the next run, which rebinds it.
-        self.client.quit();
+        let quit_sent = self.client.quit();
         self.child.kill();
+        if needs_force_stop(self.instrumented, quit_sent) {
+            let adb = self.adb.clone();
+            std::thread::spawn(move || {
+                let _ = adb.run(&["shell", &format!("am force-stop {AGENT_PACKAGE}")]);
+            });
+        }
     }
 }
 

@@ -420,6 +420,16 @@ fn the_ready_line_is_found_as_printed_or_as_instrumentation_status() {
 }
 
 #[test]
+fn an_instrumentation_the_quit_did_not_reach_is_force_stopped_by_the_host() {
+    use presto::android::needs_force_stop;
+    // Killing the adb shell stops an app_process agent; an instrumentation lives on in its app's
+    // process, and only its own quit (or the system) ends it.
+    assert!(needs_force_stop(true, false));
+    assert!(!needs_force_stop(true, true));
+    assert!(!needs_force_stop(false, false));
+}
+
+#[test]
 fn an_agent_that_failed_to_start_as_an_instrumentation_is_started_as_app_process() {
     use presto::android::{launch_fallback, StartFailure};
     // Any refusal falls back: an install a device or its vendor refuses, an `am` that does not
