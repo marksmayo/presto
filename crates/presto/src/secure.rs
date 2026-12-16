@@ -25,3 +25,46 @@ pub fn private_dir(path: &Path) -> io::Result<()> {
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
     b.create(path)
 }
+
+/// A token for an agent's port or the session server: 128 bits from the operating system's
+/// random source, as 32 hex digits. (The system call is `getrandom`-like: /dev/urandom on
+/// Unix, BCryptGenRandom on Windows.) Only when that source fails is it mixed from the hasher's
+/// own random keys, the clock and the pid.
+pub fn token() -> String {
+    let mut b = [0u8; 16];
+    if !fill_random(&mut b) {
+        use std::hash::{BuildHasher, Hasher};
+        for half in b.chunks_mut(8) {
+            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+            h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+            h.write_u32(std::process::id());
+            half.copy_from_slice(&h.finish().to_le_bytes());
+        }
+    }
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+#[cfg(unix)]
+fn fill_random(b: &mut [u8]) -> bool {
+    use io::Read;
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(b)).is_ok()
+}
+
+#[cfg(windows)]
+fn fill_random(b: &mut [u8]) -> bool {
+    use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+    // SAFETY: `b` is a valid buffer of the length given; no algorithm handle is used (the flag
+    // asks for the system's preferred RNG).
+    unsafe { BCryptGenRandom(std::ptr::null_mut(), b.as_mut_ptr(), b.len() as u32, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 }
+}
+
+/// Whether two tokens are equal, comparing every byte whatever the first difference is. An empty
+/// token is never equal to anything (an agent started without one refuses every caller).
+pub fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut diff = a.len() ^ b.len();
+    for i in 0..a.len().max(b.len()) {
+        diff |= usize::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
+    }
+    diff == 0 && !a.is_empty()
+}
