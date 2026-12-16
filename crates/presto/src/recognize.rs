@@ -140,27 +140,14 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
     None
 }
 
-/// The texts of a screen's elements that follow each other on one line, in reading order: where
-/// iOS's tree has a page's text split into an element a word or number ("Progress:", "1", "/",
-/// "3"; "$", "54.00"). One run of them ends where the next starts on another line, or further
-/// along than a gap of a line's height (16 points at least).
-fn runs(screen: &ScreenTree) -> Vec<(&str, Rect, bool)> {
-    let mut out: Vec<(&str, Rect, bool)> = vec![];
-    for i in (0..screen.elements.len()).filter(|&i| screen.matchable(i)) {
-        let e = &screen.elements[i];
-        if e.text.trim().is_empty() {
-            continue;
-        }
-        let next = e.bounds;
-        let follows = out.last().is_some_and(|&(_, prev, _)| {
-            let (h_prev, h_next) = (prev.bottom - prev.top, next.bottom - next.top);
-            let overlap = prev.bottom.min(next.bottom) - prev.top.max(next.top);
-            let gap = next.left - prev.right;
-            overlap * 2 >= h_prev.min(h_next) && next.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
-        });
-        out.push((e.text.trim(), next, !follows));
-    }
-    out
+/// Whether `next` follows `prev` on one line: iOS's tree has a page's text split into an element a
+/// word or number ("Progress:", "1", "/", "3"; "$", "54.00"). A run of them ends where the next
+/// starts on another line, or further along than a gap of a line's height (16 points at least).
+fn follows(prev: &Rect, next: &Rect) -> bool {
+    let (h_prev, h_next) = (prev.bottom - prev.top, next.bottom - next.top);
+    let overlap = prev.bottom.min(next.bottom) - prev.top.max(next.top);
+    let gap = next.left - prev.right;
+    overlap * 2 >= h_prev.min(h_next) && next.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
 }
 
 /// A text the tree splits over elements that follow each other on one line, found as the one line
@@ -173,13 +160,16 @@ pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
         return None;
     }
     let p = Pattern::cached(sel.text.as_deref()?);
-    let items = runs(screen);
-    for start in 0..items.len() {
-        let (mut spaced, mut tight, mut bounds) = (items[start].0.to_string(), items[start].0.to_string(), items[start].1);
-        for &(text, b, new_run) in items.iter().skip(start + 1).take(7) {
-            if new_run {
+    let els = &screen.elements;
+    let shown: Vec<usize> = (0..els.len()).filter(|&i| screen.matchable(i) && !els[i].text.trim().is_empty()).collect();
+    for (k, &first) in shown.iter().enumerate() {
+        let (mut spaced, mut tight, mut bounds) = (els[first].text.trim().to_string(), els[first].text.trim().to_string(), els[first].bounds);
+        for w in k + 1..shown.len().min(k + 8) {
+            let (prev, e) = (&els[shown[w - 1]], &els[shown[w]]);
+            if !follows(&prev.bounds, &e.bounds) {
                 break;
             }
+            let (text, b) = (e.text.trim(), e.bounds);
             spaced.push(' ');
             spaced.push_str(text);
             tight.push_str(text);
