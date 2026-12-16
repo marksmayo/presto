@@ -94,6 +94,11 @@ impl Seen {
     /// One sample: each process's latest CPU time, whether it has been seen orphaned, the memory.
     pub fn observe(&mut self, procs: &[PsProc]) {
         for p in procs {
+            if !self.procs.contains_key(&p.pid) {
+                eprintln!("SEEN pid {} ppid {} rss {} cpu_ms {}", p.pid, p.ppid, p.rss_kb, p.cpu_ms);
+            }
+        }
+        for p in procs {
             let e = self.procs.entry(p.pid).or_insert((false, 0.0));
             e.1 = e.1.max(p.cpu_ms);
             self.peak_kb = self.peak_kb.max(p.rss_kb);
