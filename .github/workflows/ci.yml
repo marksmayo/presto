@@ -19,6 +19,22 @@ jobs:
       - name: Tests
         run: cargo test --workspace
 
+  # The Linux release the benchmark measures (bench/ci/build-linux.sh) against its size budget,
+  # and the checks of how it is packaged (static, stripped, no resolver).
+  linux-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Tools for the musl build
+        run: sudo apt-get update && sudo apt-get install -y musl-tools lld binutils
+      - name: Build the Linux release
+        run: sh bench/ci/build-linux.sh "$PWD/out-presto"
+      - name: Size and packaging
+        run: PRESTO_SIZE_BIN="$PWD/out-presto" cargo test --release -p presto --test size
+
   # Lints on a pinned Rust, so a new release's lints show up only when this is moved on. Only
   # here: a rust-toolchain.toml would change the compiler the benchmarks build with.
   clippy:
