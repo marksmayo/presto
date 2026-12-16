@@ -3692,7 +3692,7 @@ fn with_the_visible_part_of_the_page_moved_a_tap_lands_where_the_screen_says() {
     let Some(mut d) = device() else { return };
     let url = serve_fixtures();
     launch(&mut d, &format!("{url}/keyboard.html"), true);
-    d.devtools("Input.synthesizePinchGesture", json!({"x": 640, "y": 700, "scaleFactor": 2.0, "relativeSpeed": 800})).unwrap();
+    d.devtools("Input.synthesizePinchGesture", json!({"x": 640, "y": 300, "scaleFactor": 2.0, "relativeSpeed": 800})).unwrap();
     wait_for(&mut d, "visualViewport.offsetTop > 50");
     let (x, y) = centre(&mut d, "go");
     d.tap(x, y).unwrap();
