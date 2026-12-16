@@ -188,7 +188,7 @@ jobs:
             # A Safari session started within about 10 s of the last one ending waits for Safari to finish closing it
             # (9 s against 0.9 s: bench/ci/safari-startup-probe.py), whichever tool starts it: the harness idles that
             # long between runs, outside any run's timer, for every tool.
-            export PRESTO_BENCH_RUN_GAP_SECS=12
+            export PRESTO_BENCH_RUN_GAP_SECS=20
             export PRESTO_BENCH_NOT_MEASURED="playwright, puppeteer, cypress, e2e and maestro: none drives Safari (Playwright's WebKit build is not Safari; Puppeteer, Cypress and e2e have no Safari mode; Maestro's web mode is Chrome only)"
           fi
           args=(run --platform web --iterations "${{ inputs.iterations || '5' }}" --scenarios "${{ matrix.job.flows }}" --out results.json --outputs outputs)
