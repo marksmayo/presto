@@ -126,7 +126,13 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
             }
             squeeze(&lines[end].text, &mut have);
             if have == want {
-                let text = lines[start..=end].iter().map(|l| l.text.trim()).collect::<Vec<_>>().join(" ");
+                let mut text = String::new();
+                for (k, l) in lines[start..=end].iter().enumerate() {
+                    if k > 0 {
+                        text.push(' ');
+                    }
+                    text.push_str(l.text.trim());
+                }
                 return Some(Line { text, bounds: lines[start].bounds });
             }
             if have.len() >= want.len() {
@@ -172,15 +178,16 @@ pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
     let p = Pattern::cached(sel.text.as_deref()?);
     let items = runs(screen);
     for start in 0..items.len() {
-        for end in start + 1..items.len().min(start + 8) {
-            if items[end].2 {
+        let (mut spaced, mut tight, mut bounds) = (items[start].0.to_string(), items[start].0.to_string(), items[start].1);
+        for &(text, b, new_run) in items.iter().skip(start + 1).take(7) {
+            if new_run {
                 break;
             }
-            let parts = &items[start..=end];
-            let texts = parts.iter().map(|x| x.0).collect::<Vec<_>>();
-            let spaced = texts.join(" ");
-            if p.matches(&spaced) || p.matches(&texts.concat()) {
-                let bounds = parts.iter().skip(1).fold(parts[0].1, |a, &(_, b, _)| Rect { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) });
+            spaced.push(' ');
+            spaced.push_str(text);
+            tight.push_str(text);
+            bounds = Rect { left: bounds.left.min(b.left), top: bounds.top.min(b.top), right: bounds.right.max(b.right), bottom: bounds.bottom.max(b.bottom) };
+            if p.matches(&spaced) || p.matches(&tight) {
                 return Some(Line { text: spaced, bounds });
             }
         }
