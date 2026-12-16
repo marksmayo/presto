@@ -368,7 +368,12 @@ impl Sample {
 /// processes the shell starts: "No process found"), its own mappings from /proc, summed by name.
 pub fn breakdown_command(name: &str) -> String {
     format!(
-        "m=$(dumpsys meminfo {name}); case \"$m\" in *\"No process found\"*) p=$(pidof {name}); \
+        "p=$(pidof {name}); pp=$(ps -o PPID= -p $p | tr -d ' '); echo \"FACTS of {name} ($p)\"; \
+         ps -A -o PID,PPID,UID,NAME,ARGS | grep -E \"^ *($p|$pp) \" | head -4; \
+         echo \"parent cmdline: $(tr '\\0' ' ' < /proc/$pp/cmdline)\"; echo \"selinux: $(cat /proc/$p/attr/current)\"; \
+         echo \"cmdline: $(tr '\\0' ' ' < /proc/$p/cmdline)\"; grep -E 'Uid|Gid|Seccomp|NSpid' /proc/$p/status; \
+         echo 'boot image mappings:'; grep -E '\\.art|boot' /proc/$p/maps | awk '{{print $1, $2, $6}}' | head -24; \
+         m=$(dumpsys meminfo {name}); case \"$m\" in *\"No process found\"*) p=$(pidof {name}); \
          echo \"smaps of {name} ($p)\"; cat /proc/$p/smaps_rollup; \
          awk '/^[0-9a-f]+-/{{n=$6}} /^Rss:/{{r[n]+=$2}} END{{for(k in r) print r[k], k}}' /proc/$p/smaps | sort -rn | head -40;; \
          *) echo \"$m\";; esac"
