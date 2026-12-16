@@ -34,6 +34,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools lld binutils
       - name: Build the Linux release
         run: sh bench/ci/build-linux.sh "$PWD/out-presto"
+      - name: Symbols by size (temporary)
+        run: |
+          CARGO_PROFILE_RELEASE_STRIP=none CARGO_TARGET_DIR="$PWD/target-sym" sh bench/ci/build-linux.sh "$PWD/sym-presto"
+          nm -C -S --size-sort "$PWD/sym-presto" | tail -150 | awk '{printf "%d %s\n", strtonum("0x"$2), substr($0, index($0,$4))}' | sort -rn | head -120
       - name: Its size
         run: stat -c "the Linux release is %s bytes" "$PWD/out-presto"
       - name: Size and packaging
