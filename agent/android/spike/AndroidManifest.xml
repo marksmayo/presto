@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.presto.spike">
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="presto-spike" android:hasCode="true" />
     <instrumentation android:name="dev.presto.agent.Instr" android:targetPackage="dev.presto.spike" android:label="presto-spike" />
