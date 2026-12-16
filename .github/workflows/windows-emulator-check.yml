@@ -41,3 +41,21 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: false
           script: bash bench/ci/instrument-phases.sh
+
+  linux-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Tools for the musl build
+        run: sudo apt-get update && sudo apt-get install -y musl-tools lld binutils
+      - name: Build the Linux release
+        run: sh bench/ci/build-linux.sh "$PWD/out-presto"
+      - name: Its size
+        run: stat -c "the Linux release is %s bytes" "$PWD/out-presto"
+      - name: Size and packaging
+        run: PRESTO_SIZE_BIN="$PWD/out-presto" cargo test --release -p presto --test size
