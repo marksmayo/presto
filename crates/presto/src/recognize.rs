@@ -108,7 +108,6 @@ fn squeeze(s: &str, out: &mut String) {
 /// comma. Only for a selector of one plain text (no regex, no index): the line, or the lines that
 /// follow each other (each starting within a line's height of the last's end) whose texts make
 /// it, as one line with the first's frame.
-#[inline(never)]
 fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
     if sel.index.is_some() {
         return None;
@@ -148,7 +147,6 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
 /// iOS's tree has a page's text split into an element a word or number ("Progress:", "1", "/",
 /// "3"; "$", "54.00"). One run of them ends where the next starts on another line, or further
 /// along than a gap of a line's height (16 points at least).
-#[inline(never)]
 fn runs(screen: &ScreenTree) -> Vec<(&str, Rect, bool)> {
     let mut out: Vec<(&str, Rect, bool)> = vec![];
     for i in (0..screen.elements.len()).filter(|&i| screen.matchable(i)) {
@@ -173,7 +171,6 @@ fn runs(screen: &ScreenTree) -> Vec<(&str, Rect, bool)> {
 /// joined with a space, or with none ("$" and "54.00"); the selector's pattern matches the whole.
 /// Only for a selector of a text alone, and only where two or more elements make it: one is for
 /// the tree's own match.
-#[inline(never)]
 pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
     if !applies(sel) || sel.index.is_some() {
         return None;
