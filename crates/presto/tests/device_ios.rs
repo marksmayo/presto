@@ -1928,11 +1928,10 @@ fn typing_into_an_empty_field_waits_for_its_echo_not_half_a_second() {
     assert!(medians.iter().all(|(_, ms)| *ms < 450), "median typing times (ms): {medians:?}");
 }
 
-/// A web page's input takes a tap by point: a touch held 10 ms reaches a WKWebView as a tap
-/// that never focuses it (the coupon field of TAM's WebView Accessibility stayed empty and no
-/// keyboard came up), so a touch on a web view is held as long as one on a UIKit control.
+/// A web page's input takes a tap by point and then the typed text (TAM's WebView Accessibility
+/// coupon field stayed empty and no keyboard came up).
 #[test]
-fn a_tap_on_a_web_pages_input_focuses_it() {
+fn a_web_pages_input_takes_a_tap_and_what_is_typed() {
     let Some(mut d) = device() else { return };
     fresh(&mut d, FIXTURE);
     tap_on(&mut d, "Web");
@@ -1941,4 +1940,7 @@ fn a_tap_on_a_web_pages_input_focuses_it() {
     d.tap(x, y + 40).unwrap();
     settled(&mut d);
     assert!(wait_for(&mut d, "Focused: yes", 5).is_some(), "the page saw the input take focus: {}", seen(&mut d, "web-focus"));
+    d.input_text("TA-BENCH-50").unwrap();
+    settled(&mut d);
+    assert!(wait_for(&mut d, "Value: TA-BENCH-50", 5).is_some(), "the page got what was typed: {}", seen(&mut d, "web-typed"));
 }
