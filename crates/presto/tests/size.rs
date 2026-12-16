@@ -58,7 +58,8 @@ mod linked {
         // agent's Swift sources it builds from (~113 KB) could never run.
         let b = binary();
         assert!(!contains(&b, b"import XCTest"), "the iOS agent's sources are embedded");
-        assert!(!contains(&b, b"simctl"), "the iOS simulator code is linked");
+        // (not "simctl" alone: the no-device message names `xcrun simctl list` on every platform)
+        assert!(!contains(&b, b"simctl's device list"), "the iOS simulator code is linked");
     }
 }
 
