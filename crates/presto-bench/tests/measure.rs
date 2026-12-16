@@ -1,7 +1,7 @@
 //! Measuring tool runs.
 
 use std::time::{Duration, Instant};
-use presto_bench::measure::{parse_time_line, run, run_for, Runner};
+use presto_bench::measure::{parse_cputime, parse_ps, parse_time_line, run, run_for, Runner};
 
 #[test]
 fn gnu_time_output_is_read_from_among_other_lines() {
@@ -60,6 +60,44 @@ fn a_native_unix_run_reports_peak_memory_and_the_cpu_of_what_it_starts() {
     assert_eq!(m.exit, 0, "{}", m.output);
     assert!(m.cpu_ms.unwrap() > 100.0, "cpu {:?} ms, wall {} ms", m.cpu_ms, m.wall_ms);
     assert!(m.peak_rss_kb.unwrap() > 100.0, "peak {:?} KB", m.peak_rss_kb);
+}
+
+#[test]
+fn ps_cpu_times_are_read_in_milliseconds() {
+    assert_eq!(parse_cputime("0:01.50"), Some(1500.0));
+    assert_eq!(parse_cputime("12:34.56"), Some(754_560.0));
+    assert_eq!(parse_cputime("1:02:03.04"), Some(3_723_040.0));
+    assert_eq!(parse_cputime("2-03:04:05"), Some(183_845_000.0));
+    assert_eq!(parse_cputime("not a time"), None);
+}
+
+#[test]
+fn a_ps_listing_gives_the_processes_carrying_a_runs_tag() {
+    // `ps -Eww -axo pid=,rss=,cputime=,command=`: the environment follows the arguments.
+    let out = "\
+  101   2048   0:00.10 /usr/bin/vibium serve HOME=/Users/x PRESTO_BENCH_RUN=500-3 PATH=/bin
+  102 180000  12:34.56 /Applications/Chrome --headless PRESTO_BENCH_RUN=500-3
+  103  90000   0:05.00 /Applications/Chrome helper PRESTO_BENCH_RUN=500-30 A=b
+  104  70000   0:07.00 /Applications/Chrome helper OTHER_PRESTO_BENCH_RUN=500-3
+  105  50000   0:01.00 /bin/sleep 60 HOME=/Users/x
+  garbage line
+  106   6000   0:02.00 /bin/tool PRESTO_BENCH_RUN=500-3
+";
+    let found = parse_ps(out, "500-3", 106);
+    let pids: Vec<u32> = found.iter().map(|p| p.pid).collect();
+    assert_eq!(pids, vec![101, 102], "the run's own tag only (not 500-30, not a longer name), and not the tool itself");
+    assert_eq!(found[1].rss_kb, 180_000.0);
+    assert_eq!(found[1].cpu_ms, 754_560.0);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_macos_run_counts_the_cpu_and_memory_of_a_process_it_orphans() {
+    // As on Linux: the tool exits at once leaving a busy process (as Vibium's daemon leaves
+    // Chrome); launchd adopts it and wait4 never counts it.
+    let m = run(&Runner::Native, &["sh".into(), "-c".into(), "(awk 'BEGIN{for(i=0;i<30000000;i++)s+=i}' &); sleep 1; exit 0".into()], &[], ".").unwrap();
+    assert_eq!(m.exit, 0, "{}", m.output);
+    assert!(m.cpu_ms.unwrap() > 100.0, "cpu {:?} ms, wall {} ms", m.cpu_ms, m.wall_ms);
 }
 
 #[cfg(target_os = "linux")]

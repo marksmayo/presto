@@ -35,6 +35,46 @@ pub fn parse_time_line(output: &str) -> Option<(f64, f64, f64, i32)> {
     Some((num(0)? * 1000.0, num(1)?, (num(2)? + num(3)?) * 1000.0, num(4)? as i32))
 }
 
+/// One process of a run's, as `ps` lists it: its memory (KB) and the CPU time it has used (ms).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PsProc {
+    pub pid: u32,
+    pub rss_kb: f64,
+    pub cpu_ms: f64,
+}
+
+/// A `ps` CPU time ("0:01.50", "1:02:03.04" or "2-03:04:05") in milliseconds.
+pub fn parse_cputime(s: &str) -> Option<f64> {
+    let (days, rest) = match s.split_once('-') {
+        Some((d, r)) => (d.parse::<f64>().ok()?, r),
+        None => (0.0, s),
+    };
+    let mut secs = 0.0;
+    for part in rest.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    Some((days * 86400.0 + secs) * 1000.0)
+}
+
+/// The processes in `ps -Eww -ax -o pid=,rss=,cputime=,command=` output that carry the run's
+/// tag (`PRESTO_BENCH_RUN=<tag>`, in the environment `-E` shows after the arguments), the
+/// tool's own process (`run`) left out. The tag must end at a word boundary: run 500-3 is not
+/// run 500-30, and `OTHER_PRESTO_BENCH_RUN=` is not the tag's variable.
+pub fn parse_ps(output: &str, tag: &str, run: u32) -> Vec<PsProc> {
+    let entry = format!("PRESTO_BENCH_RUN={tag}");
+    output
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            let pid = f.next()?.parse::<u32>().ok()?;
+            let rss_kb = f.next()?.parse::<f64>().ok()?;
+            let cpu_ms = parse_cputime(f.next()?)?;
+            let ours = f.any(|w| w == entry);
+            (ours && pid != run).then_some(PsProc { pid, rss_kb, cpu_ms })
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Runner {
     /// A Windows program, measured through its process handle.
@@ -127,6 +167,9 @@ fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Durat
     // what identifies the processes it starts once they are orphaned (see `linux`).
     #[cfg(target_os = "linux")]
     let tag = linux::prepare(&mut cmd);
+    // On macOS a tag in its environment alone (there is no subreaper there): see `macos`.
+    #[cfg(target_os = "macos")]
+    let tag = macos::prepare(&mut cmd);
     let start = Instant::now();
     let mut child = cmd.spawn().with_context(|| format!("starting {}", argv[0]))?;
     // Both pipes drain on their own threads: a tool that fills one would otherwise block.
@@ -171,6 +214,11 @@ fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Durat
         let orphans = linux::collect(child.id() as libc::pid_t, &tag, if timed_out { Duration::ZERO } else { linux::ORPHAN_GRACE });
         let (exit, peak, cpu) = unix::wait(&child)?;
         Ok((exit, peak.map(|p| p.max(orphans.peak_kb)), cpu.map(|c| c + orphans.cpu_ms)))
+    });
+    #[cfg(target_os = "macos")]
+    let waited = waited.map(|(exit, peak, cpu)| {
+        let orphans = macos::collect(child.id(), &tag, if timed_out { Duration::ZERO } else { macos::ORPHAN_GRACE });
+        (exit, peak.map(|p| p.max(orphans.peak_kb)), cpu.map(|c| c + orphans.cpu_ms))
     });
     let (exit, peak, cpu) = waited?;
     #[cfg(windows)]
@@ -424,6 +472,73 @@ mod linux {
         // SAFETY: rusage is plain data; pid is our child and the run's, which nothing else waits on.
         let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
         (unsafe { libc::wait4(pid, &mut status, libc::WNOHANG, &mut usage) } > 0).then(|| (super::unix::cpu_ms(&usage), usage.ru_maxrss as f64))
+    }
+}
+
+/// macOS: the processes a tool orphans count for its run.
+///
+/// wait4 counts a process and the descendants it waited for; one whose parent exits (Vibium's
+/// daemon leaves Chrome so) goes to launchd, and without a child subreaper nothing else sees it.
+/// So each run's environment carries a tag, which its descendants inherit; once the tool has
+/// exited, `ps -E` lists the processes still carrying it. Their CPU time and the largest of
+/// their resident sizes (read while they run) are added to the run's, as on Linux, and any
+/// still running ORPHAN_GRACE after the tool exited is killed. The CPU of one that ended before
+/// the tool did is missed: nothing can be read of it afterwards.
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::parse_ps;
+    use std::collections::HashMap;
+    use std::process::Command;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{Duration, Instant};
+
+    pub const ORPHAN_GRACE: Duration = Duration::from_secs(5);
+    const KILL_WAIT: Duration = Duration::from_secs(10);
+    const POLL: Duration = Duration::from_millis(100);
+
+    /// What the processes a tool left behind used: CPU time (ms), the largest resident size (KB).
+    pub struct Orphans {
+        pub cpu_ms: f64,
+        pub peak_kb: f64,
+    }
+
+    /// Gives the run a tag in its environment; returns the tag.
+    pub fn prepare(cmd: &mut Command) -> String {
+        static RUNS: AtomicU64 = AtomicU64::new(0);
+        let tag = format!("{}-{}", std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed));
+        cmd.env("PRESTO_BENCH_RUN", &tag);
+        tag
+    }
+
+    fn listing() -> String {
+        Command::new("ps").args(["-Eww", "-ax", "-o", "pid=,rss=,cputime=,command="]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+    }
+
+    /// What the processes the tool `run` left used: read while they run, those still running
+    /// after `grace` stopped.
+    pub fn collect(run: u32, tag: &str, grace: Duration) -> Orphans {
+        let mut cpu: HashMap<u32, f64> = HashMap::new();
+        let mut peak = 0.0f64;
+        let kill_at = Instant::now() + grace;
+        let give_up = kill_at + KILL_WAIT;
+        loop {
+            let found = parse_ps(&listing(), tag, run);
+            for p in &found {
+                cpu.insert(p.pid, p.cpu_ms);
+                peak = peak.max(p.rss_kb);
+            }
+            if found.is_empty() || Instant::now() >= give_up {
+                break;
+            }
+            if Instant::now() >= kill_at {
+                for p in &found {
+                    // SAFETY: a signal to one of the run's own processes.
+                    unsafe { libc::kill(p.pid as libc::pid_t, libc::SIGKILL) };
+                }
+            }
+            std::thread::sleep(POLL);
+        }
+        Orphans { cpu_ms: cpu.values().sum(), peak_kb: peak }
     }
 }
 
