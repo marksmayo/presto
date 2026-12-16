@@ -1568,17 +1568,17 @@ Not measured: playwright, puppeteer, cypress, e2e and maestro: none drives Safar
 
 ### Web benchmark in Safari on iOS
 
-Safari on the iOS simulator, on the macOS runner, with two tools that can drive it: presto, which launches Safari and drives it through the simulator, and Maestro, which drives the same Safari through the accessibility tree. The flows are the nine web flows at least one tool passes there, translated by `bench/ci/safari-ios-flows.py` into text-only steps (the first run tried 15; six, among them `date_picker`, `native_dialogs` and `new_tab_flow`, failed for both tools because their steps need a button with no text of its own, a system alert or a second tab). Selenium's safaridriver does not run on iOS, and Playwright, Puppeteer, Cypress and e2e have no Safari mode.
+Safari on the iOS simulator, on the macOS runner, with two tools that can drive it: presto, which launches Safari and drives it through the simulator, and Maestro, which drives the same Safari through the accessibility tree. The flows are all 34 web flows of `bench/web-flows`, translated by `bench/ci/safari-ios-flows.py` into steps the simulator's Safari can run, and run in six groups, each on its own simulator. None is left out for failing: a flow a tool does not pass in at least most of its five runs shows as a dash and is no medal for it (14 of the 34 do that for both tools, among them `native_dialogs` and `new_tab_flow`, whose steps need a system alert or a second tab). Selenium's safaridriver does not run on iOS, and Playwright, Puppeteer, Cypress and e2e have no Safari mode.
 
 <!-- benchmark-safari-ios:start -->
-Each of the 16 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (iOS simulator)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
+Each of the 41 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (iOS simulator)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
 **Performance**
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 15 | 0 | 0 | 15 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 11 | 0 | 11 |
+| [presto](https://github.com/marksmayo/presto) | 26 | 0 | 0 | 26 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 19 | 0 | 19 |
 
 ### Safari (iOS simulator)
 
@@ -1588,8 +1588,8 @@ Safari on bench (iOS 26.2 simulator); GitHub macos-26 runner (Apple Silicon, 3 v
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 15 | 0 | 0 | 15 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 11 | 0 | 11 |
+| [presto](https://github.com/marksmayo/presto) | 26 | 0 | 0 | 26 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 19 | 0 | 19 |
 
 ![Safari (iOS simulator): every scenario](docs/bench/safari-ios-simulator-scenarios.svg)
 
@@ -1598,21 +1598,46 @@ Safari on bench (iOS 26.2 simulator); GitHub macos-26 runner (Apple Silicon, 3 v
 | Metric | presto | maestro |
 |---|---:|---:|
 | Install size | **2.5 MB** | 396.3 MB |
-| CLI start (--version) | — | — |
-| Peak host memory | **20.8 MB** | 228.9 MB |
-| Host CPU time, whole suite | **2.19 s** | 221.42 s |
-| Runs passed | **100%** | 67% |
-| aria_hidden_flow | **108.33 s** | — |
-| deferred_dialog | **11.32 s** | 42.59 s |
-| div_soup | **12.20 s** | — |
-| filter_deep_link | **10.78 s** | 44.53 s |
-| iframe_form | **12.03 s** | 53.29 s |
-| overlay_trap | **11.03 s** | 40.43 s |
-| price_sorting | **47.43 s** | — |
-| product_reviews | **9.20 s** | 42.30 s |
-| shadow_dom_form | **11.52 s** | 51.58 s |
-| Whole app suite (sum) | **233.83 s** | — |
-| App flows passed | **100%** | 67% |
+| CLI start (--version) | **8 ms** | 2709 ms |
+| Peak host memory | **20.8 MB** | 227.9 MB |
+| Host CPU time, whole suite | **9.32 s** | 966.52 s |
+| Runs passed | **62%** | 36% |
+| aria_hidden_flow | **107.71 s** | — |
+| async_states | **13.52 s** | — |
+| cart_totals | **10.60 s** | 60.37 s |
+| checkout_review | **9.91 s** | 53.09 s |
+| context_menu_trap | **14.34 s** | — |
+| control_inventory | **23.63 s** | 96.76 s |
+| date_picker | **32.07 s** | — |
+| debounced_search | — | — |
+| deferred_dialog | **11.65 s** | 54.34 s |
+| div_soup | **12.79 s** | — |
+| filter_deep_link | **10.99 s** | 79.88 s |
+| gift_card_purchase | — | — |
+| iframe_form | **11.92 s** | 73.66 s |
+| infinite_scroll | — | — |
+| kanban_board | — | — |
+| login_form | — | — |
+| lying_labels | — | — |
+| native_dialogs | — | — |
+| new_tab_flow | — | — |
+| newsletter_signup | **12.29 s** | 70.99 s |
+| onboarding_wizard | — | — |
+| order_history | **10.85 s** | 39.61 s |
+| otp_auto_advance | — | — |
+| overlay_trap | **11.60 s** | 53.26 s |
+| playbook_cleanup | — | — |
+| price_sorting | **9.53 s** | — |
+| product_reviews | **8.96 s** | 41.16 s |
+| promo_storefront | **12.14 s** | — |
+| saved_addresses | **10.19 s** | 35.89 s |
+| shadow_dom_form | **11.51 s** | 44.22 s |
+| stale_dom | — | — |
+| sticky_chrome | — | — |
+| virtualized_table | — | — |
+| wishlist | **11.24 s** | 35.31 s |
+| Whole app suite (sum) | — | — |
+| App flows passed | **62%** | 36% |
 
 </details>
 <!-- benchmark-safari-ios:end -->
