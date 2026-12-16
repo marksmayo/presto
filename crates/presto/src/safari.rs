@@ -308,7 +308,9 @@ impl WebDriver {
                 Ok(v) => last = v.to_string(),
                 Err(e) => last = format!("{e:#}"),
             }
-            std::thread::sleep(Duration::from_millis(50));
+            // A refused connection costs nothing, and safaridriver is ready a few ms after it
+            // listens: a long wait here is time added to every launch.
+            std::thread::sleep(READY_POLL);
         }
         bail!("safaridriver on {} did not answer ready within {timeout:?} (last: {last})", self.addr)
     }
@@ -422,6 +424,9 @@ pub struct Safari {
     pub capabilities: Value,
     process: Option<Started>,
 }
+
+/// How long `wait_ready` waits between asking the server whether it is ready.
+const READY_POLL: Duration = Duration::from_millis(3);
 
 /// How long a launch waits for safaridriver to answer.
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -829,6 +834,17 @@ mod tests {
         // Not ready, then ready.
         let (a, _rx) = stand_in(vec![ok(json!({"ready": false, "message": "busy"})), ok(json!({"ready": true}))]);
         WebDriver::new(a).wait_ready(Duration::from_secs(5)).unwrap();
+    }
+
+    #[test]
+    fn readiness_is_polled_in_milliseconds() {
+        // Three answers of not ready, then ready: a 50 ms poll between them is 150 ms of every
+        // launch (safaridriver is ready a few ms after it listens).
+        let busy = || ok(json!({"ready": false, "message": "busy"}));
+        let (a, _rx) = stand_in(vec![busy(), busy(), busy(), ok(json!({"ready": true}))]);
+        let t = Instant::now();
+        WebDriver::new(a).wait_ready(Duration::from_secs(5)).unwrap();
+        assert!(t.elapsed() < Duration::from_millis(100), "{:?}", t.elapsed());
     }
 
     #[test]
