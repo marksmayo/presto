@@ -24,6 +24,10 @@ rquickjs = { version = "0.9", default-features = false, features = ["classes", "
 fancy-regex = { version = "0.19", default-features = false, features = ["std"] }
 regex-automata = { version = "0.4", default-features = false, features = ["unicode-case", "unicode-perl", "unicode-word-boundary"] }
 
+[features]
+# The Android agent starts as an installed app's instrumentation (always so in Windows builds).
+instrument = []
+
 [dev-dependencies]
 tempfile = "3"
 # The decoder image_util replaced (~110 KB of the binary): the tests check it against it.
@@ -39,3 +43,7 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 [build-dependencies]
 # The agent jar is recompressed at build time (smaller than R8's deflate).
 zopfli = { version = "0.8", default-features = false, features = ["std", "zlib"] }
+# The agent APK is signed here (APK Signature Scheme v2, ECDSA P-256 with SHA-256) rather than by
+# apksigner, which leaves 2 KB of zeros before the signing block.
+sha2 = { version = "0.10", default-features = false }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
