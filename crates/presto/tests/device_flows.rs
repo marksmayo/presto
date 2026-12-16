@@ -147,7 +147,7 @@ fn open_notifications_pulls_down_the_shade_and_drag_and_drop_runs() {
 fn a_crashed_agent_is_restarted_and_the_command_goes_through() {
     let Some(mut d) = device() else { return };
     let serial = std::env::var("PRESTO_DEVICE").unwrap();
-    let killed = std::process::Command::new("adb").args(["-s", &serial, "shell", "kill -9 $(pidof presto-agent)"]).output().unwrap();
+    let killed = std::process::Command::new("adb").args(["-s", &serial, "shell", "am force-stop dev.presto.agent; kill -9 $(pidof presto-agent)"]).output().unwrap();
     assert!(killed.status.success(), "{}", String::from_utf8_lossy(&killed.stderr));
     std::thread::sleep(Duration::from_millis(300));
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- assertVisible: Network & internet\n"));

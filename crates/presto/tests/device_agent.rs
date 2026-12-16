@@ -125,7 +125,7 @@ fn dropping_the_agent_returns_at_once_and_the_agent_goes() {
     drop(agent);
     assert!(t.elapsed() < std::time::Duration::from_millis(50), "drop took {:?}", t.elapsed());
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while !adb.shell("pidof presto-agent || true").unwrap().trim().is_empty() {
+    while !adb.shell("pidof presto-agent dev.presto.agent || true").unwrap().trim().is_empty() {
         assert!(std::time::Instant::now() < deadline, "the agent is still running");
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
@@ -197,8 +197,8 @@ fn another_builds_agent_stays_on_the_device_unless_it_is_stale() {
     // Two presto builds sharing a device used to delete each other's agent on every start,
     // so each run pushed its own again.
     let Some(adb) = device() else { return };
-    let other = "/data/local/tmp/presto-agent-00000000000000aa.jar";
-    let stale = "/data/local/tmp/presto-agent-00000000000000bb.jar";
+    let other = "/data/local/tmp/presto-agent-00000000000000aa.apk";
+    let stale = "/data/local/tmp/presto-agent-00000000000000bb.apk";
     adb.shell(&format!("echo x > {other}; echo x > {stale}; touch -d 2020-01-01 {stale}")).unwrap();
     let agent = AndroidAgent::start(&adb).unwrap();
     drop(agent);
@@ -211,7 +211,7 @@ fn another_builds_agent_stays_on_the_device_unless_it_is_stale() {
 #[test]
 fn a_missing_agent_is_pushed_through_the_adb_server_and_starts() {
     let Some(adb) = device() else { return };
-    let jar = format!("/data/local/tmp/presto-agent-{}.jar", presto::android::AGENT_HASH);
+    let jar = format!("/data/local/tmp/presto-agent-{}.apk", presto::android::AGENT_HASH);
     adb.shell(&format!("rm -f {jar}")).unwrap();
     let mut agent = AndroidAgent::start(&adb).unwrap();
     agent.client().ping().unwrap();
@@ -254,7 +254,7 @@ fn agent_memory() {
     adb.shell("input keyevent KEYCODE_HOME").unwrap();
     let mut agent = AndroidAgent::start(&adb).unwrap();
     let rss = |adb: &Adb| {
-        let s = adb.shell("grep -E 'VmHWM|VmRSS|RssAnon' /proc/$(pidof presto-agent)/status | tr -s ' \n' ' '").unwrap();
+        let s = adb.shell("grep -E 'VmHWM|VmRSS|RssAnon' /proc/$(pidof dev.presto.agent presto-agent | cut -d' ' -f1)/status | tr -s ' \n' ' '").unwrap();
         s.trim().to_string()
     };
     println!("started:         {}", rss(&adb));
@@ -345,7 +345,7 @@ fn accessibility_events_come_to_the_main_thread_without_a_thread_of_their_own() 
     let Some(adb) = device() else { return };
     let mut agent = AndroidAgent::start(&adb).unwrap();
     let sdk = agent.client().call(json!({"op": "info"})).unwrap()["sdk"].as_i64().unwrap();
-    let threads = adb.shell("cat /proc/$(pidof presto-agent)/task/*/comm").unwrap();
+    let threads = adb.shell("cat /proc/$(pidof dev.presto.agent presto-agent | cut -d' ' -f1)/task/*/comm").unwrap();
     eprintln!("{} threads", threads.lines().count());
     if sdk >= 30 {
         assert!(!threads.contains("presto-uiauto"), "{threads}");
