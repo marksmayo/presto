@@ -29,6 +29,12 @@ jobs:
   bench:
     runs-on: macos-26
     timeout-minutes: 360
+    # The flows split over six jobs, each its own simulator: one job running all 34 flows, with
+    # Maestro failing most of them slowly, took over GitHub's six hours (14 flows in 6 h).
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2, 3, 4, 5]
     env:
       PRESTO_BENCH_HOST: "GitHub macos-26 runner (Apple Silicon, 3 vCPU, 7 GB)"
       PRESTO_BENCH_IOS_BROWSER: safari
@@ -94,6 +100,9 @@ jobs:
         run: |
           flows="${{ inputs.only }}"
           if [ -z "$flows" ]; then flows=$(ls bench/web-flows/safari-ios/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' | paste -sd, -); fi
+          # Every sixth flow, from this job's group (slow flows spread over the groups).
+          flows=$(echo "$flows" | tr ',' '\n' | awk -v g="${{ matrix.group }}" '(NR - 1) % 6 == g' | paste -sd, -)
+          [ -n "$flows" ] || { echo "no flows in group ${{ matrix.group }}"; exit 0; }
           scenarios=$(echo "$flows" | tr ',' '\n' | sed 's|^|web/|' | paste -sd, -)
           tools="${{ inputs.tools }}"; [ -n "$tools" ] || tools=presto,maestro
           target/harness/presto-bench run --platform ios --device "$UDID" --tools "$tools" \
@@ -102,13 +111,13 @@ jobs:
       - uses: ./.github/actions/upload-retry
         if: always()
         with:
-          name: safari-ios-results
+          name: safari-ios-results-${{ matrix.group }}
           path: results.json
           if-no-files-found: ignore
       - uses: ./.github/actions/upload-retry
         if: always()
         with:
-          name: safari-ios-outputs
+          name: safari-ios-outputs-${{ matrix.group }}
           path: |
             outputs
             prep.txt
