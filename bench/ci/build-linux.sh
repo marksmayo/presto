@@ -30,7 +30,7 @@ export CFLAGS_x86_64_unknown_linux_musl='-fno-asynchronous-unwind-tables -fno-un
 # purpose: a newer one can change what these flags save, or take a flag away.
 nightly=${PRESTO_NIGHTLY:-nightly-2026-12-14}
 rustup toolchain install "$nightly" --profile minimal --component rust-src --target $target >/dev/null
-RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--build-id=none --remap-path-prefix=$registry/= --remap-path-prefix=$repo/= -Zlocation-detail=none -Zfmt-debug=none -Cpanic=immediate-abort -Zunstable-options -Cllvm-args=-enable-machine-outliner=always" \
+RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--build-id=none -C link-arg=-Wl,-z,noseparate-code --remap-path-prefix=$registry/= --remap-path-prefix=$repo/= -Zlocation-detail=none -Zfmt-debug=none -Cpanic=immediate-abort -Zunstable-options -Cllvm-args=-enable-machine-outliner=always" \
   cargo "+$nightly" build --release -p presto --target $target -Zbuild-std=std,panic_abort -Zbuild-std-features=
 cp "${CARGO_TARGET_DIR:-target}/$target/release/presto" "$out"
 objcopy --remove-section .eh_frame --remove-section .eh_frame_hdr --remove-section .comment \
