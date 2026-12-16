@@ -1,7 +1,7 @@
 //! Measuring tool runs.
 
 use std::time::{Duration, Instant};
-use presto_bench::measure::{parse_cputime, parse_ps, parse_time_line, run, run_for, PsProc, Runner, Seen};
+use presto_bench::measure::{parse_cputime, parse_ps, parse_time_line, run, run_for, total_cpu, PsProc, Runner, Seen};
 
 #[test]
 fn gnu_time_output_is_read_from_among_other_lines() {
@@ -250,4 +250,30 @@ fn a_wsl_run_that_hangs_is_stopped_at_its_limit() {
     assert!(start.elapsed() < Duration::from_secs(20), "stopped after {:?}", start.elapsed());
     assert_ne!(m.exit, 0);
     assert!(m.output.contains("timed out after 2 s"), "{}", m.output);
+}
+
+#[test]
+fn every_process_seen_counts_in_the_lower_bound_whoever_its_parent() {
+    // A browser's helpers: live parents when sampled, so none is an orphan, and their CPU grows.
+    let mut seen = Seen::default();
+    seen.observe(&[proc(10, 9, 40_000.0, 30.0), proc(11, 10, 50_000.0, 40.0)]);
+    seen.observe(&[proc(10, 9, 41_000.0, 500.0), proc(11, 10, 52_000.0, 700.0), proc(12, 10, 9_000.0, 100.0)]);
+    assert_eq!(seen.all_cpu_ms(), 500.0 + 700.0 + 100.0);
+    // None was orphaned: the orphans' own total stays zero.
+    assert_eq!(seen.totals().0, 0.0);
+}
+
+#[test]
+fn a_run_counts_what_was_sampled_when_the_tools_own_number_misses_it() {
+    // The tool's own 260 ms (a launcher nobody waited the browser of), nothing orphaned, while the
+    // sampled processes used 1.4 s: the run used at least that.
+    assert_eq!(total_cpu(260.0, 0.0, 1_400.0), 1_400.0);
+}
+
+#[test]
+fn a_run_counts_the_tools_own_number_when_it_is_the_larger() {
+    // Waited-for descendants are in the tool's own number, which the samples can only undercount.
+    assert_eq!(total_cpu(1_300.0, 0.0, 1_200.0), 1_300.0);
+    // Orphans are added to it.
+    assert_eq!(total_cpu(1_300.0, 200.0, 1_200.0), 1_500.0);
 }

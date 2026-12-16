@@ -116,10 +116,24 @@ impl Seen {
         }
     }
 
+    /// The CPU time (ms) of every process seen, orphaned or not: what it had used the last time it was
+    /// sampled, so a lower bound on the whole tree's.
+    pub fn all_cpu_ms(&self) -> f64 {
+        self.procs.values().map(|(_, cpu)| cpu).sum()
+    }
+
     /// The CPU time (ms) of the orphans seen and the largest resident size (KB) of any.
     pub fn totals(&self) -> (f64, f64) {
         (self.procs.values().filter(|(orphan, _)| *orphan).map(|(_, cpu)| cpu).sum(), self.peak_kb)
     }
+}
+
+/// A run's CPU time (ms): the tool's own (its waited-for descendants too) with its orphans' added,
+/// but never less than `seen_ms`, the CPU of every process of the run that was sampled while it ran.
+/// A browser the tool starts and leaves alive has a live parent when sampled and no one waits for
+/// it, so the tool's own number misses it; the sampled one is a lower bound that does not.
+pub fn total_cpu(own_ms: f64, orphans_ms: f64, seen_ms: f64) -> f64 {
+    (own_ms + orphans_ms).max(seen_ms)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -268,7 +282,7 @@ fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Durat
     #[cfg(target_os = "macos")]
     let waited = waited.map(|(exit, peak, cpu)| {
         let orphans = macos::collect(child.id(), &tag, if timed_out { Duration::ZERO } else { macos::ORPHAN_GRACE }, sampler.finish());
-        (exit, peak.map(|p| p.max(orphans.peak_kb)), cpu.map(|c| c + orphans.cpu_ms))
+        (exit, peak.map(|p| p.max(orphans.peak_kb)), cpu.map(|c| total_cpu(c, orphans.cpu_ms, orphans.seen_ms)))
     });
     let (exit, peak, cpu) = waited?;
     #[cfg(windows)]
@@ -549,10 +563,12 @@ mod macos {
     /// How often the run's processes are sampled while it goes on.
     const SAMPLE: Duration = Duration::from_millis(100);
 
-    /// What the processes a tool left behind used: CPU time (ms), the largest resident size (KB).
+    /// What the processes a tool left behind used: CPU time (ms), the largest resident size (KB); and
+    /// the CPU (ms) of every process of the run that was sampled, orphaned or not.
     pub struct Orphans {
         pub cpu_ms: f64,
         pub peak_kb: f64,
+        pub seen_ms: f64,
     }
 
     /// Gives the run a tag in its environment; returns the tag.
@@ -618,7 +634,7 @@ mod macos {
             std::thread::sleep(POLL);
         }
         let (cpu_ms, peak_kb) = seen.totals();
-        Orphans { cpu_ms, peak_kb }
+        Orphans { cpu_ms, peak_kb, seen_ms: seen.all_cpu_ms() }
     }
 }
 
