@@ -91,14 +91,16 @@ fn build(src: &Path, out: &Path) -> Result<(), String> {
     }
     // Main: app_process starts it by name. Instr: the system starts it by the manifest's name.
     let rules = "-keep class dev.presto.agent.Main { public static void main(java.lang.String[]); }\n-keep class dev.presto.agent.Instr { <init>(); void onCreate(android.os.Bundle); void onStart(); }\n-dontwarn **\n";
-    let keystore = src.join("../presto-agent.p12");
-    println!("cargo:rerun-if-changed={}", keystore.display());
+    let keystore = src.join("../presto-agent.pk8");
+    for key_file in [keystore.clone(), keystore.with_extension("cert.der")] {
+        println!("cargo:rerun-if-changed={}", key_file.display());
+    }
 
     // Built once per set of inputs, under target/: debug, release and test builds (each its own
     // OUT_DIR) and a rerun of this script for an iOS change copy it rather than run javac and R8
     // (two JVMs, seconds each). The key covers the sources, this script (the tool flags and the
     // zip writer are in it), the tools and the SDK files.
-    let kept = keep_dir(out).map(|d| d.join(format!("{:016x}.apk", inputs_key(src, &sources, &[&android_jar, &d8, &keystore], rules))));
+    let kept = keep_dir(out).map(|d| d.join(format!("{:016x}.apk", inputs_key(src, &sources, &[&android_jar, &d8, &keystore, &keystore.with_extension("cert.der")], rules))));
     if let Some(jar) = kept.as_ref().and_then(|k| fs::read(k).ok()).filter(|j| !j.is_empty()) {
         return fs::write(out, jar).map_err(|e| e.to_string());
     }
@@ -193,8 +195,7 @@ fn inputs_key(src: &Path, sources: &[PathBuf], files: &[&Path], rules: &str) -> 
 /// The agent as an APK: AndroidManifest.xml and classes.dex in the smallest zip both ART and the
 /// package installer read (deflated by zopfli, no extra fields, data descriptors or comment),
 /// signed with the v2 scheme alone by the key kept beside the sources (a throwaway key: it only
-/// has to stay the same, for `pm install -r` over an older build), the signing block's padding
-/// taken out (apksigner pads it to 4 KB; nothing needs that). The binary embeds it byte for byte.
+/// has to stay the same, for `pm install -r` over an older build). The binary embeds it byte for byte.
 fn apk(dex: &[u8], out: &Path, sdk: &Path, android_jar: &Path, keystore: &Path) -> Result<Vec<u8>, String> {
     let work = out.with_extension("apk-work");
     let _ = fs::remove_dir_all(&work);
@@ -205,8 +206,9 @@ fn apk(dex: &[u8], out: &Path, sdk: &Path, android_jar: &Path, keystore: &Path) 
     );
     fs::write(work.join("AndroidManifest.xml"), manifest).map_err(|e| e.to_string())?;
     fs::create_dir_all(work.join("linked")).map_err(|e| e.to_string())?;
-    let bt = newest(&sdk.join("build-tools"), |p| p.join("lib/apksigner.jar").exists())?;
-    let aapt2 = if cfg!(windows) { bt.join("aapt2.exe") } else { bt.join("aapt2") };
+    let aapt2_name = if cfg!(windows) { "aapt2.exe" } else { "aapt2" };
+    let bt = newest(&sdk.join("build-tools"), |p| p.join(aapt2_name).exists())?;
+    let aapt2 = bt.join(aapt2_name);
     let status = Command::new(&aapt2)
         .arg("link")
         .arg("--output-to-dir")
@@ -223,27 +225,8 @@ fn apk(dex: &[u8], out: &Path, sdk: &Path, android_jar: &Path, keystore: &Path) 
     }
     let compiled = fs::read(work.join("linked/AndroidManifest.xml")).map_err(|e| format!("aapt2 output: {e}"))?;
     let unsigned = zip(&[("AndroidManifest.xml", &compiled), ("classes.dex", dex)])?;
-    let unsigned_path = work.join("unsigned.apk");
-    fs::write(&unsigned_path, &unsigned).map_err(|e| e.to_string())?;
-    let signed_path = work.join("signed.apk");
-    let status = Command::new(tool("java"))
-        .args(["-XX:TieredStopAtLevel=1", "-Xshare:auto", "-XX:+UseSerialGC", "-jar"])
-        .arg(bt.join("lib/apksigner.jar"))
-        .args(["sign", "--ks"])
-        .arg(keystore)
-        .args(["--ks-pass", "pass:presto-agent", "--key-pass", "pass:presto-agent"])
-        .args(["--v1-signing-enabled", "false", "--v2-signing-enabled", "true", "--v3-signing-enabled", "false", "--v4-signing-enabled", "false"])
-        .arg("--out")
-        .arg(&signed_path)
-        .arg(&unsigned_path)
-        .status()
-        .map_err(|e| format!("apksigner: {e}"))?;
-    if !status.success() {
-        return Err("apksigner failed".into());
-    }
-    let signed = fs::read(&signed_path).map_err(|e| e.to_string())?;
     let _ = fs::remove_dir_all(&work);
-    strip_signing_padding(&signed)
+    sign_v2(&unsigned, keystore)
 }
 
 /// The entries in the smallest zip: each deflated by zopfli, in this order.
@@ -291,9 +274,6 @@ fn zip(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
 }
 
 const SIGNING_MAGIC: &[u8; 16] = b"APK Sig Block 42";
-/// The id of the signing block's padding pair.
-const PADDING_ID: u32 = 0x4272_6577;
-
 /// Where an APK's signing block starts and ends (the central directory starts at the end), if it has one.
 fn signing_block(apk: &[u8]) -> Option<(usize, usize)> {
     let eocd = apk.len().checked_sub(22)?;
@@ -308,33 +288,73 @@ fn signing_block(apk: &[u8]) -> Option<(usize, usize)> {
     Some((central.checked_sub(size + 8)?, central))
 }
 
-/// The APK without the padding apksigner adds to the signing block (to a multiple of 4096 bytes):
-/// the signature is over the entries, the central directory and the end record with the
-/// directory's offset taken as the block's start, none of which this touches but that offset.
-fn strip_signing_padding(apk: &[u8]) -> Result<Vec<u8>, String> {
-    let Some((start, end)) = signing_block(apk) else { return Ok(apk.to_vec()) };
-    // size (8) | pairs: length (8), id (4), value | size (8) | magic (16)
-    let mut kept = Vec::new();
-    let mut at = start + 8;
-    while at < end - 24 {
-        let len = u64::from_le_bytes(apk[at..at + 8].try_into().unwrap()) as usize;
-        let id = u32::from_le_bytes(apk[at + 8..at + 12].try_into().unwrap());
-        if id != PADDING_ID {
-            kept.extend_from_slice(&apk[at..at + 8 + len]);
+/// The APK signed with APK Signature Scheme v2 alone (ECDSA P-256, SHA-256): the signing block
+/// goes between the last entry and the central directory with nothing round it (apksigner pads
+/// the block's start to 4 KB). The key is `keys` (presto-agent.pk8, PKCS #8) and its certificate
+/// presto-agent.cert.der, kept beside it: a throwaway pair, which only has to stay the same
+/// for `pm install -r` over an older build.
+fn sign_v2(unsigned: &[u8], keys: &Path) -> Result<Vec<u8>, String> {
+    use p256::ecdsa::{signature::Signer, DerSignature, SigningKey};
+    use p256::pkcs8::{DecodePrivateKey, EncodePublicKey};
+    let eocd = unsigned.len().checked_sub(22).filter(|e| unsigned[*e..*e + 4] == 0x06054b50u32.to_le_bytes()).ok_or("no end record")?;
+    let central = u32::from_le_bytes(unsigned[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+    let key = SigningKey::from_pkcs8_der(&fs::read(keys).map_err(|e| format!("key: {e}"))?).map_err(|e| format!("key: {e}"))?;
+    let cert = fs::read(keys.with_extension("cert.der")).map_err(|e| format!("certificate: {e}"))?;
+    let public = p256::PublicKey::from(key.verifying_key()).to_public_key_der().map_err(|e| e.to_string())?;
+    // What the digest covers: the entries, the central directory, and the end record with the
+    // directory's offset as the signing block's start (which is where the directory is now).
+    let digest = {
+        use sha2::{Digest, Sha256};
+        let chunk = |data: &[u8]| {
+            // Chunks of 1 MB at most: this file is far smaller, so one a section.
+            let mut h = Sha256::new();
+            h.update([0xa5]);
+            h.update((data.len() as u32).to_le_bytes());
+            h.update(data);
+            h.finalize()
+        };
+        let mut top = Sha256::new();
+        top.update([0x5a]);
+        top.update(3u32.to_le_bytes());
+        for section in [&unsigned[..central], &unsigned[central..eocd], &unsigned[eocd..]] {
+            top.update(chunk(section));
         }
-        at += 8 + len;
+        top.finalize()
+    };
+    fn lp(b: &[u8]) -> Vec<u8> {
+        let mut v = (b.len() as u32).to_le_bytes().to_vec();
+        v.extend_from_slice(b);
+        v
     }
-    let size = (kept.len() + 24) as u64;
-    let mut out = apk[..start].to_vec();
-    out.extend_from_slice(&size.to_le_bytes());
-    out.extend_from_slice(&kept);
-    out.extend_from_slice(&size.to_le_bytes());
-    out.extend_from_slice(SIGNING_MAGIC);
-    let central = out.len() as u32;
-    out.extend_from_slice(&apk[end..]);
-    // The end record's directory offset follows the directory.
-    let eocd = out.len() - 22;
-    out[eocd + 16..eocd + 20].copy_from_slice(&central.to_le_bytes());
+    const ECDSA_SHA256: u32 = 0x0201;
+    // signed data: digests, certificates, additional attributes (none)
+    let mut one_digest = ECDSA_SHA256.to_le_bytes().to_vec();
+    one_digest.extend(lp(&digest));
+    let mut signed_data = lp(&lp(&one_digest));
+    signed_data.extend(lp(&lp(&cert)));
+    signed_data.extend(lp(&[]));
+    let signature: DerSignature = key.sign(&signed_data);
+    let mut one_signature = ECDSA_SHA256.to_le_bytes().to_vec();
+    one_signature.extend(lp(signature.as_bytes()));
+    let mut signer = lp(&signed_data);
+    signer.extend(lp(&lp(&one_signature)));
+    signer.extend(lp(public.as_bytes()));
+    let value = lp(&lp(&signer));
+    // The block: its size, the pairs (length, id, value), its size again, the magic.
+    let pair_len = (value.len() + 4) as u64;
+    let size = pair_len + 8 + 8 + 16;
+    let mut out = unsigned[..central].to_vec();
+    out.extend(size.to_le_bytes());
+    out.extend(pair_len.to_le_bytes());
+    out.extend(0x7109871au32.to_le_bytes());
+    out.extend(value);
+    out.extend(size.to_le_bytes());
+    out.extend(SIGNING_MAGIC);
+    let new_central = out.len();
+    out.extend_from_slice(&unsigned[central..]);
+    // The end record's directory offset now follows the block.
+    let eocd_at = out.len() - 22;
+    out[eocd_at + 16..eocd_at + 20].copy_from_slice(&(new_central as u32).to_le_bytes());
     Ok(out)
 }
 

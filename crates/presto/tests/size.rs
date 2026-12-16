@@ -74,7 +74,8 @@ fn the_embedded_agent_fits_its_budget() {
     // the app's last event): the jar is 16_450 with it.
     // Raised, 2026-12-17, for the agent as an installable APK (a manifest, a signing block, and the
     // instrumentation class): the APK is 21_234 with them.
-    const AGENT_BUDGET: usize = 21_300;
+    // Signed by build.rs, with no gap before the signing block: 19_507.
+    const AGENT_BUDGET: usize = 19_600;
     let n = presto::android::AGENT_APK.len();
     assert!(n > 0 && n <= AGENT_BUDGET, "the agent jar is {n} bytes, over the budget of {AGENT_BUDGET}");
 }

@@ -85,3 +85,48 @@ fn the_apk_file_name_on_the_device_goes_by_the_hash_and_the_hash_ignores_the_sig
     assert_eq!(presto::android::AGENT_HASH.len(), 16);
     assert!(presto::android::AGENT_HASH.chars().all(|c| c.is_ascii_hexdigit()));
 }
+
+#[test]
+fn the_signing_block_follows_the_last_entry_with_no_gap() {
+    if apk().is_empty() {
+        return;
+    }
+    // apksigner starts the block on a 4 KB boundary, leaving up to 4 KB of zeros inside what the
+    // signature covers. Here the last entry ends where the block begins: the file is the two
+    // entries' headers and data, the central directory, and a block of a few hundred bytes.
+    let b = apk();
+    let eocd = b.len() - 22;
+    let central = u32_at(b, eocd + 16);
+    let size = u64::from_le_bytes(b[central - 24..central - 16].try_into().unwrap()) as usize;
+    let block_start = central - size - 8;
+    let mut at = 0;
+    while u32_at(b, at) == 0x04034b50 {
+        let (packed, name, extra) = (u32_at(b, at + 18), u16_at(b, at + 26), u16_at(b, at + 28));
+        at += 30 + name + extra + packed;
+    }
+    assert_eq!(at, block_start, "{} bytes between the last entry and the signing block", block_start - at);
+}
+
+/// `apksigner verify` of the embedded APK, when the Android SDK's build tools are on this machine.
+#[test]
+fn apksigner_verifies_the_apk() {
+    if apk().is_empty() {
+        return;
+    }
+    let Some(sdk) = std::env::var_os("ANDROID_HOME").or_else(|| std::env::var_os("ANDROID_SDK_ROOT")) else { return };
+    let tools = std::path::Path::new(&sdk).join("build-tools");
+    let Some(signer) = std::fs::read_dir(tools).ok().and_then(|d| {
+        let mut found: Vec<_> = d.filter_map(|e| e.ok()).map(|e| e.path().join("lib/apksigner.jar")).filter(|p| p.exists()).collect();
+        found.sort();
+        found.pop()
+    }) else {
+        return;
+    };
+    let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("presto-agent-verify.apk");
+    std::fs::write(&file, apk()).unwrap();
+    let Ok(out) = std::process::Command::new(std::env::var_os("JAVA_HOME").map(|h| std::path::Path::new(&h).join("bin/java")).filter(|p| p.exists() || p.with_extension("exe").exists()).unwrap_or_else(|| "java".into())).arg("-jar").arg(&signer).args(["verify", "--verbose", "--min-sdk-version", "26"]).arg(&file).output() else { return };
+    let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("Verified using v2 scheme (APK Signature Scheme v2): true"), "{said}");
+    assert!(said.contains("Number of signers: 1"), "{said}");
+}
