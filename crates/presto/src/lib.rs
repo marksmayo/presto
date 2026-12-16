@@ -22,6 +22,7 @@ pub mod recognize;
 pub mod screen;
 pub mod report;
 pub mod runner;
+pub mod secure;
 pub mod safari;
 pub mod select;
 pub mod sort;

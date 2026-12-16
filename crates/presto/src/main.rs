@@ -152,7 +152,7 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     let listener = std::net::TcpListener::bind(std::net::SocketAddr::from(([127, 0, 0, 1], 0)))?;
     let token = format!("{:x}{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos());
     let file = session_file();
-    std::fs::write(&file, object([("port", listener.local_addr()?.port().into()), ("token", token.as_str().into())]).to_string())?;
+    presto::secure::write_private(&file, object([("port", listener.local_addr()?.port().into()), ("token", token.as_str().into())]).to_string().as_bytes())?;
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let mut line = String::new();

@@ -121,6 +121,22 @@ mod replacing {
     }
 
     #[test]
+    fn a_work_folder_someone_made_first_stops_the_update() {
+        let release = tempfile::tempdir().unwrap();
+        serve(release.path(), "9.9.9", false);
+        let home = tempfile::tempdir().unwrap();
+        let exe = home.path().join("presto");
+        std::fs::copy(env!("CARGO_BIN_EXE_presto"), &exe).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        // `exec` keeps the shell's pid, which names the work folder: made before presto starts.
+        let script = r#"mkdir "$TMPDIR/presto-update-$$" && exec "$0" update"#;
+        let o = output(Command::new("sh").arg("-c").arg(script).arg(&exe).env("TMPDIR", tmp.path()).env("PRESTO_RELEASE_API", format!("file://{}/latest.json", release.path().display())));
+        assert!(!o.status.success());
+        assert!(String::from_utf8_lossy(&o.stderr).contains("private folder"), "{}", String::from_utf8_lossy(&o.stderr));
+        assert!(says(&exe).starts_with("presto 0."), "{}", says(&exe));
+    }
+
+    #[test]
     fn check_says_what_is_there_and_installs_nothing() {
         let release = tempfile::tempdir().unwrap();
         serve(release.path(), "9.9.9", false);
