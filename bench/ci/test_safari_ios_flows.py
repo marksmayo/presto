@@ -73,6 +73,14 @@ class Translation(unittest.TestCase):
         self.assertLess(sheet, before_password)
         self.assertLess(text.index("- inputText: tester@tester.army"), sheet, "after the email is in")
 
+    def test_the_code_boxes_are_typed_into_through_their_label(self):
+        # Safari's tree has no digit boxes or ids, only the "Enter code" label above them.
+        text = flows.translate("otp_auto_advance")
+        self.assertIn("- tapOn: Enter code\n", text)
+        self.assertNotIn("otp-input", text)
+        self.assertIn("- assertVisible: Code verified\n", text)
+        self.assertEqual(text.count("- inputText:"), 3, "the digits are typed as before")
+
     def test_a_rewrite_that_no_longer_applies_is_an_error(self):
         saved = flows.REWRITES.get("div_soup")
         flows.REWRITES["div_soup"] = [("this is not in the flow\n", "x\n")]

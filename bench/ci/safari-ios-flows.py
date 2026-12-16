@@ -50,6 +50,11 @@ REWRITES = {
         ("- assertNotVisible:\n    id: cookie-banner\n", "- assertNotVisible: Accept\n"),
         ("- assertNotVisible:\n    id: chat-panel\n", "- assertNotVisible: Hi! How can we help?\n"),
     ],
+    "otp_auto_advance": [
+        ("- tapOn:\n    id: otp-input-0\n", "- tapOn: Enter code\n"),
+        ("- assertVisible:\n    id: otp-input-1\n    focused: true\n", ""),
+        ("- assertVisible:\n    id: otp-input-5\n    focused: true\n", ""),
+    ],
     "login_form": [("- tapOn: Password\n", "- tapOn:\n    text: Not Now\n    optional: true\n- tapOn: Password\n")],
     "order_history": [("- assertVisible:\n    id: settings-panel\n", "- assertVisible: 'Email: alex@example.com'\n")],
     "saved_addresses": [
