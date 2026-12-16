@@ -244,11 +244,11 @@ fn session_save(path: &Path) -> Result<u8> {
     Ok(0)
 }
 
-const SKILL: &str = include_str!("skill.md");
+use presto::embedded::SKILL;
 
 fn skills(dir: Option<PathBuf>, print: bool) -> Result<u8> {
     if print {
-        print!("{SKILL}");
+        print!("{}", *SKILL);
         return Ok(0);
     }
     let dir = match dir {
@@ -260,7 +260,7 @@ fn skills(dir: Option<PathBuf>, print: bool) -> Result<u8> {
     };
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("SKILL.md");
-    std::fs::write(&path, SKILL)?;
+    std::fs::write(&path, SKILL.as_bytes())?;
     println!("installed {}", path.display());
     Ok(0)
 }

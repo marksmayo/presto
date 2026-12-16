@@ -33,6 +33,7 @@ pub mod web;
 pub mod websocket;
 pub mod workspace;
 pub mod device;
+pub mod embedded;
 pub mod envfile;
 #[cfg(test)]
 mod scripted;

@@ -58,7 +58,8 @@ mod linked {
         // agent's Swift sources it builds from (~113 KB) could never run.
         let b = binary();
         assert!(!contains(&b, b"import XCTest"), "the iOS agent's sources are embedded");
-        assert!(!contains(&b, b"simctl"), "the iOS simulator code is linked");
+        // (not "simctl" alone: the no-device message names `xcrun simctl list` on every platform)
+        assert!(!contains(&b, b"simctl's device list"), "the iOS simulator code is linked");
     }
 }
 
@@ -100,6 +101,21 @@ fn the_built_agent_is_kept_for_other_builds_of_the_same_sources() {
 mod linux {
     fn binary() -> Vec<u8> {
         std::fs::read(std::env::var("PRESTO_SIZE_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_presto").to_string())).unwrap()
+    }
+
+    /// What the Linux release must not exceed: the file the benchmark measures as the install
+    /// size. Set 2026-12-17 for the build that rebuilds std (nightly, -Zbuild-std; no backtrace
+    /// code, no panic messages), packs the embedded text and has no unwinder: 2_016_624 in CI
+    /// (2_578_288 before). Gold on install size is within 2% of uiautomator's 1_980_258: 2_019_863.
+    const LINUX_BUDGET: usize = 2_019_000;
+
+    #[test]
+    fn the_linux_release_fits_its_budget() {
+        // Only the build of bench/ci/build-linux.sh is the Linux release: a plain `cargo build`
+        // of it is bigger and meant to be.
+        let Some(path) = std::env::var_os("PRESTO_SIZE_BIN") else { return };
+        let n = std::fs::metadata(&path).unwrap().len() as usize;
+        assert!(n <= LINUX_BUDGET, "{} is {n} bytes, over the Linux budget of {LINUX_BUDGET}", path.to_string_lossy());
     }
 
     fn contains(hay: &[u8], needle: &[u8]) -> bool {
