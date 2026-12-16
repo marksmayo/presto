@@ -20,7 +20,7 @@ target=x86_64-unknown-linux-musl
 repo=$(pwd)
 registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
 export CC_x86_64_unknown_linux_musl=musl-gcc
-export CFLAGS_x86_64_unknown_linux_musl='-fno-asynchronous-unwind-tables -fno-unwind-tables'
+export CFLAGS_x86_64_unknown_linux_musl='-fno-asynchronous-unwind-tables -fno-unwind-tables -fcf-protection=none'
 # std is rebuilt on a pinned nightly (-Zbuild-std), at the size optimisation the release profile
 # asks for, without its backtrace code (-Zbuild-std-features= leaves out std's defaults), and
 # with panics that abort at once (-Cpanic=immediate-abort: no message, no backtrace, still a
