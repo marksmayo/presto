@@ -126,7 +126,7 @@ fn dropping_the_agent_returns_at_once_and_the_agent_goes() {
     assert!(t.elapsed() < std::time::Duration::from_millis(50), "drop took {:?}", t.elapsed());
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     while !adb.shell("pidof presto-agent dev.presto.agent || true").unwrap().trim().is_empty() {
-        assert!(std::time::Instant::now() < deadline, "the agent is still running: {}", adb.shell("ps -A | grep -i presto").unwrap_or_default());
+        assert!(std::time::Instant::now() < deadline, "the agent is still running: {}", adb.shell("ps -A | grep -i presto; logcat -d -t 400 | grep -iE 'presto|instrument|ActivityManager.*(kill|died|force)' | tail -30").unwrap_or_default());
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
