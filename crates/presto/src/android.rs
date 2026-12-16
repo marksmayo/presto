@@ -226,10 +226,19 @@ pub struct AndroidAgent {
     instrumented: bool,
 }
 
-/// Whether dropping an agent must force-stop its app: an instrumentation the quit request did not
-/// reach (the host had not connected yet) would run on; an app_process dies with its shell.
-pub fn needs_force_stop(instrumented: bool, quit_sent: bool) -> bool {
-    instrumented && !quit_sent
+/// Whether dropping an agent must force-stop its app: an instrumentation can run on after its quit
+/// request (one dropped before it served a request did); an app_process dies with its shell.
+pub fn needs_force_stop(instrumented: bool) -> bool {
+    instrumented
+}
+
+/// Agents started so far in this process: a delayed force-stop checks that none has since.
+static STARTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Whether a force-stop planned when `then` agents had been started may still go: none has been
+/// started since.
+pub fn force_stop_is_safe(then: u64, now: u64) -> bool {
+    then == now
 }
 
 fn new_token() -> String {
@@ -322,6 +331,7 @@ impl AndroidAgent {
     /// `start_with`, its steps marked on `steps` (the trace of a launch's start).
     pub fn start_traced(adb: &Adb, animations_off: bool, steps: crate::phases::Steps) -> Result<Self> {
         steps.mark("agent start began");
+        STARTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if AGENT_APK.is_empty() {
             bail!("this build of presto has no Android agent (built without a JDK or Android SDK)");
         }
@@ -576,12 +586,16 @@ impl Drop for AndroidAgent {
         }
         // The agent exits on its own; the next start stops one that did not. The forward stays
         // for the next run, which rebinds it.
-        let quit_sent = self.client.quit();
+        self.client.quit();
         self.child.kill();
-        if needs_force_stop(self.instrumented, quit_sent) {
-            let adb = self.adb.clone();
+        if needs_force_stop(self.instrumented) {
+            let (adb, then) = (self.adb.clone(), STARTS.load(std::sync::atomic::Ordering::SeqCst));
             std::thread::spawn(move || {
-                let _ = adb.run(&["shell", &format!("am force-stop {AGENT_PACKAGE}")]);
+                // Its quit gets a moment first; an agent started meanwhile stops this one itself.
+                std::thread::sleep(Duration::from_millis(400));
+                if force_stop_is_safe(then, STARTS.load(std::sync::atomic::Ordering::SeqCst)) {
+                    let _ = adb.run(&["shell", &format!("am force-stop {AGENT_PACKAGE}")]);
+                }
             });
         }
     }
