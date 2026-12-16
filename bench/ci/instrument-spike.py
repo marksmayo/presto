@@ -41,8 +41,10 @@ def connect(port, deadline):
 def rss_of(name_part):
     best = None
     for line in adb("shell", "ps", "-A", "-o", "PID,RSS,ARGS").splitlines():
-        if name_part in line and "ps -A" not in line and "grep" not in line:
-            p = line.split()
+        p = line.split()
+        # The process's own name: the `am instrument` command that starts an instrumentation has the
+        # package in its arguments, and is another process (the shell's own client).
+        if len(p) >= 3 and p[2] == name_part:
             try:
                 v = (int(p[0]), int(p[1]))
             except ValueError:
