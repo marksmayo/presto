@@ -103,6 +103,24 @@ fn ops(log: &Log) -> Vec<String> {
 }
 
 #[test]
+fn media_goes_to_simctl_through_a_temp_copy_that_is_removed() {
+    let _one = serial();
+    let (mut d, _) = device("media", Duration::ZERO, ok);
+    let file = std::env::temp_dir().join(format!("presto-media-src-{}.png", std::process::id()));
+    std::fs::write(&file, b"png").unwrap();
+    let before = simctl_runs();
+    d.add_media(&[file.as_path()]).unwrap();
+    assert_eq!(simctl_runs(), before + 1, "one addmedia for one file");
+    let left = std::fs::read_dir(std::env::temp_dir())
+        .unwrap()
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().starts_with(&format!("presto-media-{}-", std::process::id())));
+    assert!(!left, "the temp copy is removed");
+    assert!(d.add_media(&[std::path::Path::new("no-such-file.png")]).is_err());
+    std::fs::remove_file(&file).unwrap();
+}
+
+#[test]
 fn the_appearance_this_run_set_is_known_without_asking_simctl() {
     // setDarkMode, then assertDarkMode / toggleDarkMode: each `simctl ui` is a process and a
     // CoreSimulator round trip; what this run set itself is not read back.

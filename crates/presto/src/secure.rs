@@ -31,8 +31,12 @@ pub fn private_dir(path: &Path) -> io::Result<()> {
 /// Unix, BCryptGenRandom on Windows.) Only when that source fails is it mixed from the hasher's
 /// own random keys, the clock and the pid.
 pub fn token() -> String {
+    token_with(fill_random)
+}
+
+fn token_with(fill: fn(&mut [u8]) -> bool) -> String {
     let mut b = [0u8; 16];
-    if !fill_random(&mut b) {
+    if !fill(&mut b) {
         mix(&mut b);
     }
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -75,6 +79,19 @@ pub fn same(a: &str, b: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failed_random_source_still_gives_a_token() {
+        let t = super::token_with(|_| false);
+        assert_eq!(t.len(), 32);
+        assert!(t.bytes().all(|b| b.is_ascii_hexdigit()), "{t}");
+        assert_ne!(t, super::token_with(|_| false));
+        // A source that works is what the token is made of: nothing is mixed in.
+        assert_eq!(super::token_with(|b| {
+            b.fill(0xab);
+            true
+        }), "ab".repeat(16));
+    }
+
     #[test]
     fn the_fallback_fills_every_byte_differently_each_time() {
         let (mut a, mut b) = ([0u8; 16], [0u8; 16]);
