@@ -205,7 +205,9 @@ mod replacing {
         std::fs::write(release.path().join(format!("{name}.sha256")), format!("{sum}  {name}\n")).unwrap();
         let (o, exe, _home) = update(release.path(), &[]);
         assert!(!o.status.success());
-        assert!(String::from_utf8_lossy(&o.stderr).contains("no presto"), "{}", String::from_utf8_lossy(&o.stderr));
+        // Only the `presto` member is asked of tar, so a missing one is tar's own error.
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(err.contains("could not unpack") && err.contains("presto"), "{err}");
         assert!(says(&exe).starts_with("presto 0."));
     }
 }
