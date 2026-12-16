@@ -444,27 +444,30 @@ pub fn agent_start_script(remote: &str, animations: &str, token: &str, stop: boo
         // Other builds' agents stay (two builds sharing a device would push over each other's
         // on every run) unless unused for a week; starting an agent marks it used. That
         // housekeeping runs alongside the start, not before it: this start does not need it.
+        // The instrumentation's install marker is spoiled: this runs when that did not start.
         "{stop} [ -f {remote} ] || {{ echo missing; exit 0; }}; \
          (touch {remote}; find /data/local/tmp -maxdepth 1 -name '{AGENT_NAME}-*' -mtime +7 -delete) & {animations} \
-         CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT} {token}"
+         echo stale > {remote}.installed; CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT} {token}"
     )
 }
 
 /// The script that starts the agent as the instrumentation of its app (the APK at `remote`):
 /// stops an agent already running, says `missing` (doing nothing more) when the APK is not on the
-/// device, installs it unless this build's version (`version`) is already there (an uninstall
-/// first: another build's version may be newer, and a downgrade is refused), says
+/// device, installs it unless the marker the last install left beside the file holds this build's
+/// `version` (a read by the shell itself, not a `pm` call: each process started is 30-100 ms on an
+/// emulator; an uninstall first: another build's version may be newer, and a downgrade is refused), says
 /// `install-failed` when the device refuses it, runs `animations`, and runs the instrumentation.
 /// Hidden API checks are switched off where `am` has the flag (Android 9 on): the agent reads
 /// framework classes by reflection, as it does as the shell's process.
 pub fn instrument_start_script(remote: &str, version: &str, animations: &str, token: &str, stop: bool) -> String {
-    let stop = if stop { format!("{STOP_AGENT} {STOP_INSTRUMENTATION}") } else { String::new() };
+    // One pidof for both agents; the stops below run only when it found one.
+    let stop = if stop { format!("pidof {AGENT_NAME} {AGENT_PACKAGE} >/dev/null && {{ {STOP_AGENT} {STOP_INSTRUMENTATION} }}; ") } else { String::new() };
     format!(
-        "{stop} [ -f {remote} ] || {{ echo missing; exit 0; }}; \
+        "{stop}[ -f {remote} ] || {{ echo missing; exit 0; }}; \
          (touch {remote}; find /data/local/tmp -maxdepth 1 -name '{AGENT_NAME}-*' -mtime +7 -delete) & {animations} \
-         v=$(pm list packages --show-versioncode {AGENT_PACKAGE}); \
-         case \"$v\" in *versionCode:{version}|*\"versionCode:{version} \"*) ;; \
-         *) pm uninstall {AGENT_PACKAGE} >/dev/null 2>&1; pm install -t -g {remote} >&2 || {{ echo install-failed; exit 0; }};; esac; \
+         v=; {{ read -r v < {remote}.installed; }} 2>/dev/null; \
+         [ \"$v\" = {version} ] || {{ rm -f /data/local/tmp/{AGENT_NAME}-*.installed; pm uninstall {AGENT_PACKAGE} >/dev/null 2>&1; \
+         pm install -t -g {remote} >&2 || {{ echo install-failed; exit 0; }}; echo {version} > {remote}.installed; }}; \
          f=; [ \"$(getprop ro.build.version.sdk)\" -ge 28 ] && f=--no-hidden-api-checks; \
          exec am instrument -w -e port {AGENT_PORT} -e token {token} $f {AGENT_PACKAGE}/.Instr"
     )
