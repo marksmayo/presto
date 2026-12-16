@@ -157,4 +157,24 @@ jobs:
           PRESTO_WEB_BROWSER: safari
           ANDROID_HOME: ""
           ANDROID_SDK_ROOT: ""
-        run: cargo test -p presto --test device_web --test device_safari -- --test-threads=1
+        # safaridriver sometimes never answers when a page opens an alert while a navigation or an
+        # async script is running (a 130 s timeout, seen twice in 34 jobs). Those two tests, and
+        # only those, run once more when they are the only failures; anything else fails the job.
+        run: |
+          set +e
+          cargo test -p presto --test device_web --test device_safari --no-fail-fast -- --test-threads=1 2>&1 | tee safari.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            failed=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' safari.log | sort -u)
+            known="clear_state_on_a_site_whose_unknown_pages_alert_still_clears_it a_waits_look_ends_with_a_dialog_the_page_opens_or_a_page_it_goes_to"
+            other=0
+            for t in $failed; do
+              case " $known " in *" ${t##*::} "*) ;; *) other=1 ;; esac
+            done
+            if [ -n "$failed" ] && [ "$other" -eq 0 ]; then
+              echo "::warning::known safaridriver hang on an alert: running $failed once more"
+              cargo test -p presto --test device_web --test device_safari -- --test-threads=1 $known
+              status=$?
+            fi
+          fi
+          exit $status
