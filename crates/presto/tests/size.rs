@@ -105,8 +105,9 @@ mod linux {
 
     /// What the Linux release must not exceed: the file the benchmark measures as the install
     /// size. Set 2026-12-17 for the build that rebuilds std (nightly, -Zbuild-std; no backtrace
-    /// code, no panic messages) and packs the embedded text: 2_097_328 in CI (2_578_288 before).
-    const LINUX_BUDGET: usize = 2_100_000;
+    /// code, no panic messages), packs the embedded text and has no unwinder: 2_016_624 in CI
+    /// (2_578_288 before). Gold on install size is within 2% of uiautomator's 1_980_258: 2_019_863.
+    const LINUX_BUDGET: usize = 2_019_000;
 
     #[test]
     fn the_linux_release_fits_its_budget() {

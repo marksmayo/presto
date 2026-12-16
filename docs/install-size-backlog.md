@@ -197,8 +197,8 @@ Beyond the 38 items above, the remaining ideas each save under 1 KB, so they are
 
 ## Done 2026-12-17 (Linux release, bench/ci/build-linux.sh)
 
-2,578,288 -> 2,097,328 bytes (-481 KB), against uiautomator's 1,980,258 (gold: within 2%, about
-2,019,800):
+2,578,288 -> 2,016,624 bytes (-562 KB), against uiautomator's 1,980,258 (gold: within 2%, at
+most 2,019,863):
 
 - std rebuilt on a pinned nightly (`nightly-2026-12-14`, `-Zbuild-std=std,panic_abort`,
   `-Zbuild-std-features=` for no std backtrace code), `-Cpanic=immediate-abort`,
@@ -208,5 +208,9 @@ Beyond the 38 items above, the remaining ideas each save under 1 KB, so they are
 - The embedded text (JS prelude, faker lists, skill text, web scripts) packed by zopfli at build
   time and inflated once on first use by the PNG decoder already linked: -23 KB.
 
-Still to find, about 78 KB: serde_yaml + libyaml (~55 KB), the runner's `exec` (~41 KB), and the
-regex engines (fancy-regex plus regex-automata, ~307 KB, a medium-risk replacement).
+- anyhow without its `std` feature (no `std::backtrace` capture, so the DWARF unwinder is no
+  longer linked): -77 KB.
+- The C parts built with `-fcf-protection=none` (no `endbr64` on every function): -3.5 KB.
+
+Not done: the regex engines (fancy-regex plus regex-automata, ~307 KB, a medium-risk
+replacement), the runner's `exec` (~40 KB) and QuickJS's unicode tables.
