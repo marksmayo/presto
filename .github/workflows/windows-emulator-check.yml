@@ -1,33 +1,30 @@
 name: windows-emulator-check
 
-# Can a GitHub Windows runner host the Android emulator at a usable speed? The emulator's own
-# check says whether a hypervisor (WHPX, AEHD) is there to accelerate it.
+# SPIKE (not for main): the Android agent started as an instrumentation (forked from the zygote)
+# against as an app_process, on the same emulator: start time and resident memory.
 on:
-  push:
-    branches: [ios]
-    paths: ['.github/workflows/windows-emulator-check.yml']
   workflow_dispatch:
 
 jobs:
-  check:
-    runs-on: windows-latest
-    timeout-minutes: 20
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - name: What the runner offers
-        continue-on-error: true
-        shell: pwsh
+      - uses: actions/checkout@v7
+      - name: KVM for the emulator
         run: |
-          systeminfo | Select-String -Pattern "Hyper-V|Virtualization|Processor"
-          Get-CimInstance Win32_Processor | Select-Object Name, VirtualizationFirmwareEnabled, SecondLevelAddressTranslationExtensions
-          foreach ($f in "HypervisorPlatform", "Microsoft-Hyper-V-All", "VirtualMachinePlatform") {
-            try { Get-WindowsOptionalFeature -Online -FeatureName $f | Select-Object FeatureName, State } catch { echo "$f: $_" }
-          }
-      - name: The emulator's acceleration check
-        shell: pwsh
-        run: |
-          $sdk = $env:ANDROID_HOME
-          if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
-          echo "SDK: $sdk"
-          & "$sdk\cmdline-tools\latest\bin\sdkmanager.bat" --install emulator | Out-Null
-          & "$sdk\emulator\emulator.exe" -accel-check
-          echo "exit: $LASTEXITCODE"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: false
+          script: bash bench/ci/instrument-spike.sh
