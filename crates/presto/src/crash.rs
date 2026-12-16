@@ -46,7 +46,7 @@ pub fn install() {
         // does what a handler may.
         unsafe {
             let mut act: libc::sigaction = std::mem::zeroed();
-            act.sa_sigaction = handler as usize;
+            act.sa_sigaction = handler as *const () as usize;
             // The alternate stack std keeps for its stack overflow handler serves this one too.
             act.sa_flags = libc::SA_SIGINFO | libc::SA_NODEFER | libc::SA_ONSTACK;
             libc::sigemptyset(&mut act.sa_mask);
