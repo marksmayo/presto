@@ -239,6 +239,23 @@ fn ios_needs_macos_and_says_so_for_the_commands_that_connect() {
     }
 }
 
+/// `--platform ios devices` asks for simulators, not adb: with no adb in reach it must still
+/// say what iOS needs, not fall through to the Android listing.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn ios_devices_lists_simulators_not_android_devices() {
+    let empty = tempfile::tempdir().unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_presto"))
+        .args(["--platform", "ios", "devices"])
+        .env_remove("ANDROID_HOME")
+        .env_remove("ANDROID_SDK_ROOT")
+        .env("PATH", empty.path())
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("iOS simulators need macOS"), "{}", text(&o));
+}
+
 #[test]
 fn test_without_paths_or_with_unsupported_options_says_which() {
     let o = run(&["test"], &[]);
