@@ -47,7 +47,11 @@ final class Exec {
             code = p.waitFor();
         } else {
             // The exit code comes back as the last line: the system hands back the output only.
-            ParcelFileDescriptor fd = viaUa.executeShellCommand("{ " + Util.shellQuote(argv) + "; } 2>&1; echo \"" + MARK + "$?\"");
+            // executeShellCommand splits its string on spaces and runs the program, no shell: so
+            // the script travels as one word (base64, with $IFS for the spaces) to `sh -c`.
+            String script = "{ " + Util.shellQuote(argv) + "; } 2>&1; echo \"" + MARK + "$?\"";
+            String b64 = java.util.Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_8));
+            ParcelFileDescriptor fd = viaUa.executeShellCommand("sh -c eval${IFS}\"$(echo${IFS}" + b64 + "|base64${IFS}-d)\"");
             byte[] all = readAll(new ParcelFileDescriptor.AutoCloseInputStream(fd));
             String s = new String(all, StandardCharsets.UTF_8);
             int at = s.lastIndexOf(MARK);

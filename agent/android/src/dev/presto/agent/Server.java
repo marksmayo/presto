@@ -113,6 +113,7 @@ final class Server {
                     UiAutomation.class.getMethod("disconnect").invoke(ua);
                 } catch (Exception ignored) {
                 }
+                if (instr != null) android.os.Process.killProcess(android.os.Process.myPid());
                 System.exit(0);
             }
             long start = System.nanoTime();

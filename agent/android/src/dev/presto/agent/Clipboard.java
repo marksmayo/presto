@@ -10,7 +10,8 @@ import java.lang.reflect.Method;
  * calling package, then nulls for further strings and 0 (user 0, the default device) for ints.
  */
 final class Clipboard {
-    private static final String PACKAGE = "com.android.shell";
+    /** The package the service is told the call is from: the shell's, or an instrumentation's own app. */
+    static String PACKAGE = "com.android.shell";
 
     private final Object service;
 
