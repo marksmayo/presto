@@ -82,6 +82,15 @@ roots are on the screen like the rest. `setLocation`, `setPermissions`, dark mod
 on the PATH. `--device` is `chrome`, a browser's path, or `ws://...` to drive one already
 running. What a page has no use for (the volume keys, notifications, media) is not supported.
 
+## Documentation
+
+- [Getting started](docs/getting-started.md): install, a first flow on each platform.
+- [Command line](docs/cli.md): every command, option and exit code.
+- [Flow syntax](docs/flow-syntax.md): commands, selectors, variables and JavaScript, `config.yaml`.
+- [Maestro compatibility](docs/maestro-compatibility.md): what runs, what differs, what does not.
+- [Troubleshooting](docs/troubleshooting.md): the error messages and what to do about them.
+- [Architecture](docs/architecture.md): how the agents, the host and the web drivers fit together.
+
 ## How it works
 
 - `agent/android` — a small Java agent (no Gradle: `javac` + `d8`, built by `build.rs` and
