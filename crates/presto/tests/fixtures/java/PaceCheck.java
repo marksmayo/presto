@@ -27,6 +27,8 @@ public final class PaceCheck {
             } else if (a.startsWith("echo:")) {
                 String[] p = a.substring(5).split("\\|", -1);
                 System.out.println(echo(p[0], p[1], p[2].split(",")));
+            } else if (a.startsWith("quote:")) {
+                System.out.println(Util.shellQuote(a.substring(6).split("\\|", -1)));
             } else if (a.startsWith("resume:")) {
                 String[] p = a.substring(7).split("\\|", -1);
                 System.out.println(p[1].substring(Pace.resumeAt(p[0], p[1])));

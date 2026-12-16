@@ -121,12 +121,17 @@ public final class Main implements Runnable {
         } catch (NoSuchMethodException e) {
             UiAutomation.class.getMethod("connect").invoke(ua);
         }
+        configure(ua);
+        return ua;
+    }
+
+    /** What the agent reads of the screen: every view, with ids and every window. */
+    static void configure(UiAutomation ua) {
         AccessibilityServiceInfo info = ua.getServiceInfo();
         info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
                 | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
                 | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
         info.eventTypes = EVENT_TYPES;
         ua.setServiceInfo(info);
-        return ua;
     }
 }

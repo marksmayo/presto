@@ -39,7 +39,15 @@ final class Server {
     /** Raw bytes that follow the reply in their own frame (a screenshot). */
     private java.io.ByteArrayOutputStream blob;
 
+    /** The instrumentation that started this server, which gets the ready line (none: stdout). */
+    private final Instr instr;
+
     Server(UiAutomation ua, int port, String token) {
+        this(ua, port, token, null);
+    }
+
+    Server(UiAutomation ua, int port, String token, Instr instr) {
+        this.instr = instr;
         this.ua = ua;
         this.port = port;
         this.token = token.getBytes(StandardCharsets.UTF_8);
@@ -59,8 +67,13 @@ final class Server {
         } catch (Exception e) {
             // the host asks for `info` itself
         }
-        System.out.println("listening on 127.0.0.1:" + port + " " + display.close());
-        System.out.flush();
+        String ready = "listening on 127.0.0.1:" + port + " " + display.close();
+        if (instr != null) {
+            instr.ready(ready);
+        } else {
+            System.out.println(ready);
+            System.out.flush();
+        }
         Thread keys = new Thread(input, "presto-keys");
         keys.setDaemon(true);
         keys.start();

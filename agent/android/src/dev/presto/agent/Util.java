@@ -11,6 +11,16 @@ final class Util {
         return t;
     }
 
+    /** `argv` as one sh command line: each word in single quotes (a quote in a word is closed, escaped, opened again). */
+    static String shellQuote(String[] argv) {
+        StringBuilder b = new StringBuilder();
+        for (String w : argv) {
+            if (b.length() > 0) b.append(' ');
+            b.append('\'').append(w.replace("'", "'\\''")).append('\'');
+        }
+        return b.toString();
+    }
+
     static void sleep(long ms) {
         if (ms <= 0) return;
         try {

@@ -1,8 +1,5 @@
 package dev.presto.agent;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
@@ -75,17 +72,9 @@ final class MockLocation implements Runnable {
 
     /** Runs a program as the shell user; `check`: failing with its output when it fails. */
     private static void run(boolean check, String... argv) throws Exception {
-        Process p = new ProcessBuilder(argv).redirectErrorStream(true).start();
-        p.getOutputStream().close();
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        InputStream in = p.getInputStream();
-        byte[] chunk = new byte[4096];
-        int n;
-        while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
-        int code = p.waitFor();
-        if (check && code != 0) {
-            throw new IllegalStateException(String.join(" ", argv) + " failed (" + code + "): "
-                    + buf.toString(StandardCharsets.UTF_8.name()).trim());
+        Exec.Result r = Exec.capture(argv);
+        if (check && r.code != 0) {
+            throw new IllegalStateException(String.join(" ", argv) + " failed (" + r.code + "): " + r.out.trim());
         }
     }
 }

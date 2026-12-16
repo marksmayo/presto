@@ -83,7 +83,7 @@ fn pace(cases: &[&str]) -> Option<Vec<String>> {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let out = std::env::temp_dir().join(format!("presto-agent-pace-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&out);
-    let status = Command::new(javac).arg("-d").arg(&out).arg(src.join("Pace.java")).arg(root.join("tests/fixtures/java/PaceCheck.java")).status().unwrap();
+    let status = Command::new(javac).arg("-d").arg(&out).arg(src.join("Pace.java")).arg(src.join("Util.java")).arg(root.join("tests/fixtures/java/PaceCheck.java")).status().unwrap();
     assert!(status.success(), "javac failed");
     let run = Command::new(java).arg("-cp").arg(&out).arg("dev.presto.agent.PaceCheck").args(cases).output().unwrap();
     let _ = std::fs::remove_dir_all(&out);
@@ -129,6 +129,15 @@ fn a_field_that_shows_its_keys_ends_the_check_as_soon_as_before() {
     // that formats its text, as a phone number's dashes).
     let Some(got) = pace(&["echo:|sneaker|0=sneaker", "echo:|sneaker|20=sneaker", "echo:|sneaker|5=s,10=sneaker", "echo:|5550101234|50=555-010-1234"]) else { return };
     assert_eq!(got, ["sneaker@0", "sneaker@20", "sneaker@10", "555-010-1234@50"]);
+}
+
+#[test]
+fn a_program_run_as_the_shell_has_each_word_quoted_for_the_one_shell_that_starts_it() {
+    // Instr cannot start a program itself (it runs as an app): the system does, from a command
+    // line. Each word goes in single quotes, a quote in a word closed, escaped and opened again,
+    // so nothing a flow types can end a word or start another command.
+    let Some(got) = pace(&["quote:id|-un", "quote:echo|a;id", "quote:echo|it's", "quote:echo|$(id) `id` *", "quote:echo|"]) else { return };
+    assert_eq!(got, ["'id' '-un'", "'echo' 'a;id'", r#"'echo' 'it'\''s'"#, "'echo' '$(id) `id` *'", "'echo' ''"]);
 }
 
 #[test]
