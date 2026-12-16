@@ -1253,7 +1253,8 @@ impl<'a> Runner<'a> {
                 };
                 // A native alert (a page's confirm) over the screen is the app's answer: a tap
                 // now would land on its button.
-                let alerted = screen.elements.iter().any(|e| &*e.class == "Alert") && !before.elements.iter().any(|e| &*e.class == "Alert");
+                let has_alert = |t: &ScreenTree| t.elements.iter().any(|e| &*e.class == "Alert");
+                let alerted = has_alert(&screen) && !has_alert(before);
                 if (moved || busy && !settled.changed) && same && unreacted() && !alerted {
                     self.act(Act::Tap(bx, by))?;
                 }

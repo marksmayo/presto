@@ -164,7 +164,7 @@ fn plain_texts(p: &str) -> Option<(std::collections::HashSet<String>, usize)> {
 /// for a regex, an alternation, or any other.
 pub(crate) fn plain_text(p: &str) -> Option<String> {
     let (texts, _) = plain_texts(p)?;
-    (texts.len() == 1).then(|| texts.into_iter().next()).flatten()
+    texts.iter().next().filter(|_| texts.len() == 1).cloned()
 }
 
 /// `value` lowercase as the regex's case-insensitive match sees it against ASCII text: Unicode's

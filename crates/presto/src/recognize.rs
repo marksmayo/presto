@@ -96,6 +96,13 @@ pub fn find(lines: &[Line], screen: &ScreenTree, sel: &Selector) -> Result<Optio
     Ok(Some(lines_tree(&[Line { text: l.text.clone(), bounds: l.bounds }], screen.width, screen.height)))
 }
 
+/// `s` lowercase and without whitespace, appended to `out`.
+fn squeeze(s: &str, out: &mut String) {
+    for c in s.chars().filter(|c| !c.is_whitespace()) {
+        out.extend(c.to_lowercase());
+    }
+}
+
 /// A text with its spacing, and its breaks between lines, left out of the match: a page's
 /// "Progress: 1 / 3" read back as "Progress: 1/ 3", or its "September 17, 2026" wrapped after the
 /// comma. Only for a selector of one plain text (no regex, no index): the line, or the lines that
@@ -105,21 +112,21 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
     if sel.index.is_some() {
         return None;
     }
-    let squeezed = |s: &str| s.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>();
-    let want = squeezed(&crate::select::plain_text(sel.text.as_deref()?)?);
+    let mut want = String::new();
+    squeeze(&crate::select::plain_text(sel.text.as_deref()?)?, &mut want);
+    let mut have = String::new();
     for start in 0..lines.len() {
-        let (mut have, mut text) = (String::new(), String::new());
+        have.clear();
         for end in start..lines.len() {
             if end > start {
                 let (prev, next) = (&lines[end - 1].bounds, &lines[end].bounds);
                 if next.top - prev.bottom > prev.bottom - prev.top {
                     break;
                 }
-                text.push(' ');
             }
-            have.push_str(&squeezed(&lines[end].text));
-            text.push_str(lines[end].text.trim());
+            squeeze(&lines[end].text, &mut have);
             if have == want {
+                let text = lines[start..=end].iter().map(|l| l.text.trim()).collect::<Vec<_>>().join(" ");
                 return Some(Line { text, bounds: lines[start].bounds });
             }
             if have.len() >= want.len() {
@@ -170,9 +177,9 @@ pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
         for start in 0..run.len() {
             for end in start + 1..run.len().min(start + 8) {
                 let parts = &run[start..=end];
-                let spaced = parts.iter().map(|(t, _)| *t).collect::<Vec<_>>().join(" ");
-                let tight = parts.iter().map(|(t, _)| *t).collect::<String>();
-                if p.matches(&spaced) || p.matches(&tight) {
+                let texts = parts.iter().map(|(t, _)| *t).collect::<Vec<_>>();
+                let spaced = texts.join(" ");
+                if p.matches(&spaced) || p.matches(&texts.concat()) {
                     let bounds = parts.iter().skip(1).fold(parts[0].1, |a, (_, b)| Rect { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) });
                     return Some(Line { text: spaced, bounds });
                 }
