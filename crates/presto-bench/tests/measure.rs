@@ -125,6 +125,18 @@ fn a_process_orphaned_part_way_counts_all_its_cpu() {
 }
 
 #[test]
+fn what_an_orphan_started_counts_its_cpu_too() {
+    // Chrome left to launchd, and its GPU and renderer processes (children of that Chrome, which
+    // nobody waits for): all of them are the run's, the helpers seen in a sample before the
+    // browser itself or after it.
+    let mut seen = Seen::default();
+    seen.observe(&[proc(402, 401, 90_000.0, 500.0), proc(401, 1, 150_000.0, 300.0)]);
+    seen.observe(&[proc(403, 402, 60_000.0, 200.0), proc(402, 401, 95_000.0, 700.0)]);
+    seen.observe(&[proc(403, 402, 70_000.0, 400.0)]);
+    assert_eq!(seen.totals(), (300.0 + 700.0 + 400.0, 150_000.0));
+}
+
+#[test]
 fn orphans_are_summed_and_the_memory_is_the_largest_single_process() {
     let mut seen = Seen::default();
     seen.observe(&[proc(1, 1, 10_000.0, 100.0), proc(2, 1, 30_000.0, 250.0), proc(3, 7, 99_000.0, 5.0)]);

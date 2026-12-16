@@ -80,9 +80,10 @@ pub fn parse_ps(output: &str, tag: &str, run: u32) -> Vec<PsProc> {
 
 /// What samples of a run's processes, taken while it ran, add up to (macOS has no subreaper, and
 /// the browser a tool starts may be gone before the tool is). Memory: the largest resident size
-/// any of them reached. CPU: that of the processes seen with launchd as their parent (pid 1),
-/// orphaned, which no wait4 counts; one whose parent lives is a descendant the parent waits for
-/// (or kills), already in the tool's own numbers.
+/// any of them reached. CPU: that of the orphans, which no wait4 counts: the processes seen with
+/// launchd as their parent (pid 1), and the ones they started. One whose parent is not an orphan
+/// is a descendant of the tool, waited for by its parent (or killed), already in the tool's own
+/// numbers.
 #[derive(Debug, Default)]
 pub struct Seen {
     procs: std::collections::HashMap<u32, (bool, f64)>,
@@ -94,9 +95,24 @@ impl Seen {
     pub fn observe(&mut self, procs: &[PsProc]) {
         for p in procs {
             let e = self.procs.entry(p.pid).or_insert((false, 0.0));
-            e.0 |= p.ppid == 1;
             e.1 = e.1.max(p.cpu_ms);
             self.peak_kb = self.peak_kb.max(p.rss_kb);
+        }
+        // Orphaned: launchd is the parent, or the parent is an orphan (the processes a browser
+        // started, which the tool never waits for once the browser is left behind). Repeated
+        // until no more are found: a helper can be listed before its browser.
+        loop {
+            let mut changed = false;
+            for p in procs {
+                let parent_orphaned = p.ppid == 1 || self.procs.get(&p.ppid).is_some_and(|(orphan, _)| *orphan);
+                if parent_orphaned && !self.procs[&p.pid].0 {
+                    self.procs.get_mut(&p.pid).unwrap().0 = true;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
         }
     }
 
