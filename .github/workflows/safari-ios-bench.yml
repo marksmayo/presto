@@ -33,6 +33,9 @@ jobs:
     # Maestro failing most of them slowly, took over GitHub's six hours (14 flows in 6 h).
     strategy:
       fail-fast: false
+      # Four of the account's five macOS runners (six groups are two waves either way): the fifth
+      # stays free so the pull requests' own macOS checks run during the benchmark.
+      max-parallel: 4
       matrix:
         group: [0, 1, 2, 3, 4, 5]
     env:
