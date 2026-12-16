@@ -96,11 +96,12 @@ pub fn find(lines: &[Line], screen: &ScreenTree, sel: &Selector) -> Result<Optio
     Ok(Some(lines_tree(&[Line { text: l.text.clone(), bounds: l.bounds }], screen.width, screen.height)))
 }
 
-/// `s` lowercase and without whitespace, appended to `out`.
-fn squeeze(s: &str, out: &mut String) {
-    for c in s.chars().filter(|c| !c.is_whitespace()) {
-        out.extend(c.to_lowercase());
+/// `want` less `text` lowercase and without whitespace, if `want` starts so.
+fn eat<'a>(mut want: &'a str, text: &str) -> Option<&'a str> {
+    for c in text.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase) {
+        want = want.strip_prefix(c)?;
     }
+    Some(want)
 }
 
 /// A text with its spacing, and its breaks between lines, left out of the match: a page's
@@ -112,11 +113,9 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
     if sel.index.is_some() {
         return None;
     }
-    let mut want = String::new();
-    squeeze(&crate::select::plain_text(sel.text.as_deref()?)?, &mut want);
-    let mut have = String::new();
+    let want = crate::select::plain_text(sel.text.as_deref()?)?.split_whitespace().collect::<String>();
     for start in 0..lines.len() {
-        have.clear();
+        let mut rest = want.as_str();
         for end in start..lines.len() {
             if end > start {
                 let (prev, next) = (&lines[end - 1].bounds, &lines[end].bounds);
@@ -124,8 +123,9 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
                     break;
                 }
             }
-            squeeze(&lines[end].text, &mut have);
-            if have == want {
+            let Some(r) = eat(rest, &lines[end].text) else { break };
+            rest = r;
+            if rest.is_empty() {
                 let mut text = String::new();
                 for (k, l) in lines[start..=end].iter().enumerate() {
                     if k > 0 {
@@ -134,9 +134,6 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
                     text.push_str(l.text.trim());
                 }
                 return Some(Line { text, bounds: lines[start].bounds });
-            }
-            if have.len() >= want.len() {
-                break;
             }
         }
     }
