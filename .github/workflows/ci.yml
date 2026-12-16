@@ -34,6 +34,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools lld binutils
       - name: Build the Linux release
         run: sh bench/ci/build-linux.sh "$PWD/out-presto"
+      - name: Its size
+        run: stat -c "the Linux release is %s bytes" "$PWD/out-presto"
       - name: Size and packaging
         run: PRESTO_SIZE_BIN="$PWD/out-presto" cargo test --release -p presto --test size
 
