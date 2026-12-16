@@ -141,24 +141,21 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
 /// iOS's tree has a page's text split into an element a word or number ("Progress:", "1", "/",
 /// "3"; "$", "54.00"). One run of them ends where the next starts on another line, or further
 /// along than a gap of a line's height (16 points at least).
-fn runs(screen: &ScreenTree) -> Vec<Vec<(&str, Rect)>> {
-    let mut out: Vec<Vec<(&str, Rect)>> = vec![];
+fn runs(screen: &ScreenTree) -> Vec<(&str, Rect, bool)> {
+    let mut out: Vec<(&str, Rect, bool)> = vec![];
     for i in (0..screen.elements.len()).filter(|&i| screen.matchable(i)) {
         let e = &screen.elements[i];
         if e.text.trim().is_empty() {
             continue;
         }
-        let next = (e.text.trim(), e.bounds);
-        let follows = out.last().and_then(|r| r.last()).is_some_and(|(_, prev)| {
-            let (h_prev, h_next) = (prev.bottom - prev.top, next.1.bottom - next.1.top);
-            let overlap = prev.bottom.min(next.1.bottom) - prev.top.max(next.1.top);
-            let gap = next.1.left - prev.right;
-            overlap * 2 >= h_prev.min(h_next) && next.1.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
+        let next = e.bounds;
+        let follows = out.last().is_some_and(|&(_, prev, _)| {
+            let (h_prev, h_next) = (prev.bottom - prev.top, next.bottom - next.top);
+            let overlap = prev.bottom.min(next.bottom) - prev.top.max(next.top);
+            let gap = next.left - prev.right;
+            overlap * 2 >= h_prev.min(h_next) && next.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
         });
-        match out.last_mut() {
-            Some(run) if follows => run.push(next),
-            _ => out.push(vec![next]),
-        }
+        out.push((e.text.trim(), next, !follows));
     }
     out
 }
@@ -173,16 +170,18 @@ pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
         return None;
     }
     let p = Pattern::cached(sel.text.as_deref()?);
-    for run in runs(screen).iter().filter(|r| r.len() >= 2) {
-        for start in 0..run.len() {
-            for end in start + 1..run.len().min(start + 8) {
-                let parts = &run[start..=end];
-                let texts = parts.iter().map(|(t, _)| *t).collect::<Vec<_>>();
-                let spaced = texts.join(" ");
-                if p.matches(&spaced) || p.matches(&texts.concat()) {
-                    let bounds = parts.iter().skip(1).fold(parts[0].1, |a, (_, b)| Rect { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) });
-                    return Some(Line { text: spaced, bounds });
-                }
+    let items = runs(screen);
+    for start in 0..items.len() {
+        for end in start + 1..items.len().min(start + 8) {
+            if items[end].2 {
+                break;
+            }
+            let parts = &items[start..=end];
+            let texts = parts.iter().map(|x| x.0).collect::<Vec<_>>();
+            let spaced = texts.join(" ");
+            if p.matches(&spaced) || p.matches(&texts.concat()) {
+                let bounds = parts.iter().skip(1).fold(parts[0].1, |a, &(_, b, _)| Rect { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) });
+                return Some(Line { text: spaced, bounds });
             }
         }
     }
