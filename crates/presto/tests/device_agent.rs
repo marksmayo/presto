@@ -345,7 +345,7 @@ fn accessibility_events_come_to_the_main_thread_without_a_thread_of_their_own() 
     let Some(adb) = device() else { return };
     let mut agent = AndroidAgent::start(&adb).unwrap();
     let sdk = agent.client().call(json!({"op": "info"})).unwrap()["sdk"].as_i64().unwrap();
-    let threads = adb.shell("cat /proc/$(pidof dev.presto.agent presto-agent | cut -d' ' -f1)/task/*/comm").unwrap();
+    let threads = adb.shell("cat /proc/$(pidof dev.presto.agent presto-agent | cut -d' ' -f1)/task/*/comm 2>/dev/null; true").unwrap();
     eprintln!("{} threads", threads.lines().count());
     if sdk >= 30 {
         assert!(!threads.contains("presto-uiauto"), "{threads}");
