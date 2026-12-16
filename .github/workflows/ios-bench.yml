@@ -239,8 +239,9 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      # Every macOS runner the account has (5): seven tools on 43 groups take most of a day.
-      max-parallel: 5
+      # Four of the account's five macOS runners: seven tools on 43 groups take most of a day,
+      # and the fifth stays free so the pull requests' own macOS checks run during the benchmark.
+      max-parallel: 4
       matrix:
         group: ${{ fromJson(needs.plan.outputs.groups) }}
     env:
