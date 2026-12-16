@@ -48,10 +48,8 @@ final class Exec {
         } else {
             // The exit code comes back as the last line: the system hands back the output only.
             // executeShellCommand splits its string on spaces and runs the program, no shell: so
-            // the script travels as one word (base64, with $IFS for the spaces) to `sh -c`.
-            String script = "{ " + Util.shellQuote(argv) + "; } 2>&1; echo \"" + MARK + "$?\"";
-            String b64 = java.util.Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_8));
-            ParcelFileDescriptor fd = viaUa.executeShellCommand("sh -c eval${IFS}\"$(echo${IFS}" + b64 + "|base64${IFS}-d)\"");
+            // the script is one word for `sh -c`, with no space in it (see Util.shellWords).
+            ParcelFileDescriptor fd = viaUa.executeShellCommand("sh -c (" + Util.shellWords(argv) + ")2>&1;echo${IFS}$'\\x01presto-exit:'$?");
             byte[] all = readAll(new ParcelFileDescriptor.AutoCloseInputStream(fd));
             String s = new String(all, StandardCharsets.UTF_8);
             int at = s.lastIndexOf(MARK);
@@ -64,6 +62,7 @@ final class Exec {
         return r;
     }
 
+    /** What the script prints before the exit code: $'\x01presto-exit:' in the script. */
     private static final String MARK = "\u0001presto-exit:";
 
     private static byte[] readAll(InputStream in) throws Exception {

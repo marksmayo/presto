@@ -21,6 +21,23 @@ final class Util {
         return b.toString();
     }
 
+    /**
+     * `argv` as one sh word with no space in it (the system splits a command on spaces and runs
+     * no shell): each word's bytes as $'\xHH' escapes, the words apart by ${IFS}.
+     */
+    static String shellWords(String[] argv) {
+        StringBuilder b = new StringBuilder();
+        for (String w : argv) {
+            if (b.length() > 0) b.append("${IFS}");
+            b.append("$'");
+            for (byte x : w.getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+                b.append("\\x").append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
+            }
+            b.append('\'');
+        }
+        return b.toString();
+    }
+
     static void sleep(long ms) {
         if (ms <= 0) return;
         try {

@@ -132,6 +132,25 @@ fn a_field_that_shows_its_keys_ends_the_check_as_soon_as_before() {
 }
 
 #[test]
+fn a_command_for_the_uiautomation_has_no_space_and_each_word_as_hex_escaped_bytes() {
+    // executeShellCommand splits on spaces and runs no shell: the one `sh -c` word it is given
+    // has the words hex-escaped ($'\xHH', every byte), told apart by $IFS, so nothing in a
+    // value can be taken for syntax and no `eval` or `base64` has to run first.
+    let Some(got) = pace(&["words:id|-un", "words:echo|a b;$(id)", "words:x|", "words:\u{e9}"]) else { return };
+    assert_eq!(
+        got,
+        [
+            "$'\\x69\\x64'${IFS}$'\\x2d\\x75\\x6e'",
+            "$'\\x65\\x63\\x68\\x6f'${IFS}$'\\x61\\x20\\x62\\x3b\\x24\\x28\\x69\\x64\\x29'",
+            // An empty word is still a word.
+            "$'\\x78'${IFS}$''",
+            // A multi-byte character is its UTF-8 bytes.
+            "$'\\xc3\\xa9'",
+        ]
+    );
+}
+
+#[test]
 fn a_program_run_as_the_shell_has_each_word_quoted_for_the_one_shell_that_starts_it() {
     // Instr cannot start a program itself (it runs as an app): the system does, from a command
     // line. Each word goes in single quotes, a quote in a word closed, escaped and opened again,
