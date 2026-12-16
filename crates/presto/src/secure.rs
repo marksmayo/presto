@@ -33,15 +33,19 @@ pub fn private_dir(path: &Path) -> io::Result<()> {
 pub fn token() -> String {
     let mut b = [0u8; 16];
     if !fill_random(&mut b) {
-        use std::hash::{BuildHasher, Hasher};
-        for half in b.chunks_mut(8) {
-            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-            h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
-            h.write_u32(std::process::id());
-            half.copy_from_slice(&h.finish().to_le_bytes());
-        }
+        mix(&mut b);
     }
     b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn mix(b: &mut [u8]) {
+    use std::hash::{BuildHasher, Hasher};
+    for half in b.chunks_mut(8) {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+        h.write_u32(std::process::id());
+        half.copy_from_slice(&h.finish().to_le_bytes());
+    }
 }
 
 #[cfg(unix)]
@@ -67,4 +71,17 @@ pub fn same(a: &str, b: &str) -> bool {
         diff |= usize::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
     }
     diff == 0 && !a.is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_fallback_fills_every_byte_differently_each_time() {
+        let (mut a, mut b) = ([0u8; 16], [0u8; 16]);
+        super::mix(&mut a);
+        super::mix(&mut b);
+        assert_ne!(a, b);
+        assert_ne!(a[..8], a[8..], "the two halves are mixed separately");
+        assert!(a.iter().any(|&x| x != 0));
+    }
 }
