@@ -36,7 +36,12 @@ name: WebView Accessibility
           timeout: 20000
       - copyTextFrom: "TA-BENCH-[0-9]+"
       # "Coupon code" names three elements in iOS's tree (the label twice, then the field), and
-      # a tap on the label does not focus the field: the field is tapped where it is.
+      # a tap on the label does not focus the field: the field is tapped where it is. The first
+      # touch on the page often does not focus it (no keyboard, and what is typed is lost; the
+      # next always does), so it is tapped twice: the second only moves the caret when the first
+      # took.
+      - tapOn:
+          point: 50%,37%
       - tapOn:
           point: 50%,37%
       - inputText: ${maestro.copiedText}
