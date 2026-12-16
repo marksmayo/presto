@@ -121,4 +121,5 @@ jobs:
           path: |
             outputs
             prep.txt
+            /Users/runner/diag
           if-no-files-found: ignore

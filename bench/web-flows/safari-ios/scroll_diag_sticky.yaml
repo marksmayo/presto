@@ -1,0 +1,56 @@
+# DIAGNOSTIC (branch safari-ios-scroll-diag only): where is the page after Accept terms is tapped?
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/sticky-chrome
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/sticky-0-open-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/sticky-0-open-simctl.png
+- scrollUntilVisible:
+    element: Accept terms
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/sticky-1-button-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/sticky-1-button-simctl.png
+- tapOn: Accept terms
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/sticky-2-tapped-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/sticky-2-tapped-simctl.png
+- swipe:
+    direction: DOWN
+    duration: 600
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/sticky-3-up-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/sticky-3-up-simctl.png
+- swipe:
+    direction: DOWN
+    duration: 600
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/sticky-4-up-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/sticky-4-up-simctl.png
+- swipe:
+    direction: DOWN
+    duration: 600
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/sticky-5-up-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/sticky-5-up-simctl.png
+- swipe:
+    direction: DOWN
+    duration: 600
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/sticky-6-up-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/sticky-6-up-simctl.png

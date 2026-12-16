@@ -1,0 +1,53 @@
+# DIAGNOSTIC (branch safari-ios-scroll-diag only): does the feed append when the page is scrolled?
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/infinite-scroll
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/inf-0-open-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/inf-0-open-simctl.png
+- scroll
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/inf-1-scroll-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/inf-1-scroll-simctl.png
+- scroll
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/inf-2-scroll-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/inf-2-scroll-simctl.png
+- scroll
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/inf-3-scroll-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/inf-3-scroll-simctl.png
+- swipe:
+    direction: UP
+    duration: 600
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/inf-4-swipe-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/inf-4-swipe-simctl.png
+- swipe:
+    direction: UP
+    duration: 600
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/inf-5-swipe-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/inf-5-swipe-simctl.png
+- swipe:
+    direction: UP
+    duration: 600
+- wait:
+    duration: 1000
+- takeScreenshot: /Users/runner/diag/inf-6-swipe-presto
+- runShell:
+    command: mkdir -p /Users/runner/diag && xcrun simctl io "$UDID" screenshot /Users/runner/diag/inf-6-swipe-simctl.png
