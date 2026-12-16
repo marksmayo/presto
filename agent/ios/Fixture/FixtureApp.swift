@@ -25,6 +25,7 @@ struct FixtureApp: App {
                     NavigationLink("Form") { FormScreen() }
                     NavigationLink("Long list") { LongList() }
                     NavigationLink("Location") { LocationScreen() }
+                    NavigationLink("Web") { WebScreen() }
                     NavigationLink("Counter") { CounterScreen() }
                     NavigationLink("Loading") { LoadingScreen() }
                     NavigationLink("Wizard") { KeyboardScreen(closesOnTouch: true) }

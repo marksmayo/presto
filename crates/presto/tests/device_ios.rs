@@ -1927,3 +1927,18 @@ fn typing_into_an_empty_field_waits_for_its_echo_not_half_a_second() {
     // 700 ms and more); a first key's echo comes in ~100-200 ms.
     assert!(medians.iter().all(|(_, ms)| *ms < 450), "median typing times (ms): {medians:?}");
 }
+
+/// A web page's input takes a tap by point: a touch held 10 ms reaches a WKWebView as a tap
+/// that never focuses it (the coupon field of TAM's WebView Accessibility stayed empty and no
+/// keyboard came up), so a touch on a web view is held as long as one on a UIKit control.
+#[test]
+fn a_tap_on_a_web_pages_input_focuses_it() {
+    let Some(mut d) = device() else { return };
+    fresh(&mut d, FIXTURE);
+    tap_on(&mut d, "Web");
+    let (x, y) = wait_for(&mut d, "Coupon code", 10).expect("the page's input");
+    // The input is the label's neighbour below it: the page puts nothing else there.
+    d.tap(x, y + 40).unwrap();
+    settled(&mut d);
+    assert!(wait_for(&mut d, "Focused: yes", 5).is_some(), "the page saw the input take focus: {}", seen(&mut d, "web-focus"));
+}
