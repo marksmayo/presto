@@ -169,10 +169,10 @@
       "features": [
         {"key": "dist.singleFile", "label": "one file, device agent built in", "support": {"presto": "yes", "maestro-runner": "partial", "speedrun": "yes", "maestro": "no"}, "notes": {"maestro-runner": "needs its drivers/ folder next to the binary", "maestro": "zip of a launcher script and lib/ jars"}},
         {"key": "dist.noJvm", "label": "no JVM needed on the host", "support": {"presto": "yes", "maestro-runner": "yes", "speedrun": "yes", "maestro": "no"}, "notes": {"maestro": "needs Java 17+ (README)"}},
-        {"key": "dist.releases", "label": "prebuilt releases", "support": {"presto": "no", "maestro-runner": "yes", "speedrun": "yes", "maestro": "yes"}},
-        {"key": "dist.script", "label": "install script", "support": {"presto": "no", "maestro-runner": "yes", "speedrun": "yes", "maestro": "yes"}, "notes": {"maestro": "curl get.maestro.mobile.dev | bash"}},
+        {"key": "dist.releases", "label": "prebuilt releases", "support": {"presto": "yes", "maestro-runner": "yes", "speedrun": "yes", "maestro": "yes"}},
+        {"key": "dist.script", "label": "install script", "support": {"presto": "yes", "maestro-runner": "yes", "speedrun": "yes", "maestro": "yes"}, "notes": {"maestro": "curl get.maestro.mobile.dev | bash"}},
         {"key": "dist.pkg", "label": "package manager (npm / Homebrew)", "support": {"presto": "no", "maestro-runner": "yes", "speedrun": "yes", "maestro": "yes"}, "notes": {"maestro": "Homebrew tap mobile-dev-inc/tap (docs)"}},
-        {"key": "dist.update", "label": "self update", "support": {"presto": "no", "maestro-runner": "no", "speedrun": "yes", "maestro": "no"}, "notes": {"maestro": "prints an upgrade notice; no update command (App.kt)"}},
+        {"key": "dist.update", "label": "self update", "support": {"presto": "yes", "maestro-runner": "no", "speedrun": "yes", "maestro": "no"}, "notes": {"maestro": "prints an upgrade notice; no update command (App.kt)"}},
         {"key": "dist.buildSimple", "label": "builds with one standard toolchain command", "support": {"presto": "yes", "maestro-runner": "yes", "speedrun": "partial", "maestro": "yes"}, "notes": {"presto": "cargo build (JDK + Android SDK for the agent)", "speedrun": "build.sh: Odin, JDK 17, a C compiler, Xcode for iOS", "maestro": "./gradlew :maestro-cli:installDist (JDK 17)"}}
       ]
     }

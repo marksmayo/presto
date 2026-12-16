@@ -301,6 +301,11 @@ fn unfilter(kind: u8, row: &mut [u8], prev: &[u8], bpp: usize) -> Result<()> {
     Ok(())
 }
 
+/// A whole zlib stream inflated: its first `len` bytes.
+pub fn inflate_zlib(z: &[u8], len: usize) -> Result<Vec<u8>> {
+    Ok(Inflate::new(vec![z])?.take(len)?.to_vec())
+}
+
 /// A zlib stream (RFC 1950/1951) inflated as its bytes are asked for: what was taken is let go,
 /// but for deflate's 32 KB window that later copies reach back into. Its Adler-32 is not
 /// checked: the png crate did not check it either, and each chunk's CRC already was.

@@ -649,7 +649,7 @@ impl WebDevice {
                     c
                 }
             };
-            let r = self.page_call("Runtime.evaluate", json!({"expression": SCREEN_JS, "contextId": ctx, "returnByValue": true}));
+            let r = self.page_call("Runtime.evaluate", json!({"expression": SCREEN_JS.as_str(), "contextId": ctx, "returnByValue": true}));
             if let Ok(r) = r {
                 if r.get("exceptionDetails").is_none() && r["result"]["value"].is_object() {
                     return Ok(Some(r["result"]["value"].clone()));
@@ -1131,13 +1131,13 @@ impl WebDevice {
     }
 }
 
-/// The script that reads the screen in the page (see its own comment).
-/// Compacted by build.rs (no comment lines, no indentation): bytes the binary's budget counts.
-const SCREEN_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/web_screen.js"));
+// The script that reads the screen in the page (see its own comment), compacted by build.rs
+// (no comment lines, no indentation) and packed (embedded.rs): bytes the binary's budget counts.
+use crate::embedded::WEB_SCREEN as SCREEN_JS;
 
 /// The screen read as one JSON string: Chrome passes a string through whole, where it turns an
 /// object into protocol values field by field (a 4 200-node page read in 21 ms, not 27).
-static SCREEN_AS_JSON: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!("JSON.stringify({SCREEN_JS})"));
+static SCREEN_AS_JSON: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!("JSON.stringify({})", *SCREEN_JS));
 
 /// A screen read as the page sent it: its JSON string parsed (an object as it is). A string
 /// that is no read is none.
@@ -1148,21 +1148,21 @@ pub fn screen_read(v: Value) -> Value {
     }
 }
 
-/// What a settle reads, installed in every page before its own scripts (see its own comment).
-const TRACKER_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/web_tracker.js"));
+// What a settle reads, installed in every page before its own scripts (see its own comment).
+use crate::embedded::WEB_TRACKER as TRACKER_JS;
 
 /// Firefox's tracker: Chrome's, then the screen read defined for the page's reads to call by name
 /// (`SCREEN_GIVEN`). Defined outside the tracker's closure, it sees the page's globals as a read
 /// sent whole does; and it is defined once a document, not run.
 static FIREFOX_TRACKER_JS: std::sync::LazyLock<String> =
-    std::sync::LazyLock::new(|| format!("{TRACKER_JS}\nif (window.__presto && !__presto.screenJson) __presto.screenJson = () => {};", *SCREEN_AS_JSON));
+    std::sync::LazyLock::new(|| format!("{}\nif (window.__presto && !__presto.screenJson) __presto.screenJson = () => {};", *TRACKER_JS, *SCREEN_AS_JSON));
 
 /// The tracker a page is given: Firefox's carries the screen read.
 fn tracker_js(firefox: bool) -> &'static str {
     if firefox {
         FIREFOX_TRACKER_JS.as_str()
     } else {
-        TRACKER_JS
+        TRACKER_JS.as_str()
     }
 }
 
@@ -3152,7 +3152,7 @@ mod tests {
 
     #[test]
     fn the_scripts_go_into_the_binary_without_comments_or_indentation() {
-        for js in [SCREEN_JS, TRACKER_JS, tracker_js(true)] {
+        for js in [SCREEN_JS.as_str(), TRACKER_JS.as_str(), tracker_js(true)] {
             assert!(js.lines().all(|l| !l.trim_start().starts_with("//")), "a comment line in {js:.80}");
             assert!(js.lines().all(|l| !l.starts_with(' ')), "an indented line in {js:.80}");
             assert!(js.contains("window") || js.contains("document"), "the script itself is there");
@@ -3228,9 +3228,9 @@ mod tests {
         // Firefox: the tracker its pages are given carries the screen read, defined once a
         // document; each read calls it by name (0 where the page has it not, then read whole).
         let ms = Duration::from_millis;
-        assert_eq!(tracker_js(false), TRACKER_JS, "Chrome's tracker as it was");
+        assert_eq!(tracker_js(false), TRACKER_JS.as_str(), "Chrome's tracker as it was");
         let given = tracker_js(true);
-        assert!(given.starts_with(TRACKER_JS) && given.contains(SCREEN_JS), "{given:.80}");
+        assert!(given.starts_with(TRACKER_JS.as_str()) && given.contains(SCREEN_JS.as_str()), "{given:.80}");
         assert_eq!(screen_js(false), SCREEN_AS_JSON.as_str(), "Chrome's read sent whole");
         assert_eq!(screen_with_idle(false), SCREEN_WITH_IDLE.as_str());
         let firefox = [
@@ -3241,10 +3241,10 @@ mod tests {
             land_expression(2, screen_js(true)),
         ];
         for e in firefox {
-            assert!(!e.contains(SCREEN_JS), "no screen source sent: {e:.120}");
+            assert!(!e.contains(SCREEN_JS.as_str()), "no screen source sent: {e:.120}");
             assert!(e.contains("__presto.screenJson()"), "{e}");
         }
-        assert!(land_expression(2, screen_js(false)).contains(SCREEN_JS), "Chrome's land reads whole");
+        assert!(land_expression(2, screen_js(false)).contains(SCREEN_JS.as_str()), "Chrome's land reads whole");
         assert!(whole_if_missing(&json!(0)), "a page without it");
         assert!(!whole_if_missing(&json!("{}")));
         assert!(!whole_if_missing(&Value::Null), "a read under a dialog, or none");
@@ -3255,10 +3255,10 @@ mod tests {
         let ms = Duration::from_millis;
         let with = until_expression(ms(30), ms(2000), "null, null", Some(screen_js(false)));
         assert!(with.contains("__presto.until(30, 2000, 10, null, null)"), "{with}");
-        assert!(with.contains(SCREEN_JS), "the screen, once still, for the lookup next");
+        assert!(with.contains(SCREEN_JS.as_str()), "the screen, once still, for the lookup next");
         let without = until_expression(ms(0), ms(500), "\"Done\", null", None);
         assert!(without.contains("__presto.until(0, 500, 10, \"Done\", null)"), "{without}");
-        assert!(!without.contains(SCREEN_JS), "no screen read with no lookup next");
+        assert!(!without.contains(SCREEN_JS.as_str()), "no screen read with no lookup next");
     }
 
     #[test]
