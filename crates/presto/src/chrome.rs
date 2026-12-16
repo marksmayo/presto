@@ -777,7 +777,15 @@ pub(crate) fn fresh_named(root: &Path, kind: &str, pid: u32, n: &std::sync::atom
         tries += 1;
         let profile = root.join(format!("{kind}-{pid}-{}", n.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         open_profiles().push(profile.clone());
-        match std::fs::create_dir(&profile) {
+        // Private to the user on unix: its DevToolsActivePort names the port that drives it.
+        #[cfg(unix)]
+        let made = {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&profile)
+        };
+        #[cfg(not(unix))]
+        let made = std::fs::create_dir(&profile);
+        match made {
             Ok(()) => return Ok((profile, tries)),
             Err(e) => {
                 closed(&profile);
