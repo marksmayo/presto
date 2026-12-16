@@ -237,7 +237,7 @@ fn the_agent_starts_without_waiting_on_the_old_jars_cleanup() {
     let script = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.jar", "", "tok", true);
     let missing = script.find("[ -f /data/local/tmp/presto-agent-1.jar ] || { echo missing; exit 0; }; ").unwrap_or_else(|| panic!("{script}"));
     // This build's jar is touched before find can take it for an old one.
-    let housekeeping = script.find("(touch /data/local/tmp/presto-agent-1.jar; find /data/local/tmp -maxdepth 1 -name 'presto-agent-*.jar' -mtime +7 -delete) & ").unwrap_or_else(|| panic!("{script}"));
+    let housekeeping = script.find("(touch /data/local/tmp/presto-agent-1.jar; find /data/local/tmp -maxdepth 1 -name 'presto-agent-*' -mtime +7 -delete) & ").unwrap_or_else(|| panic!("{script}"));
     let start = script.find("exec app_process").unwrap();
     assert!(missing < housekeeping && housekeeping < start, "{script}");
     assert_eq!(script.matches("find ").count(), 1, "{script}");
@@ -321,4 +321,111 @@ fn after_pushing_the_agent_it_starts_without_stopping_one_again() {
     assert!(!second.contains("pidof") && !second.contains("kill"), "{second}");
     // The first exited before its housekeeping: this one does it.
     assert!(second.contains("find /data/local/tmp") && second.contains("exec app_process"), "{second}");
+}
+
+/// Runs the instrumentation start script in `sh` (None when there is no `sh`) with `pm` and `am`
+/// and the rest faked: `installed` is what `pm list packages --show-versioncode` prints, `sdk` the
+/// device's. What the script ran, one call a line.
+fn run_instrument(installed: &str, sdk: &str, stop: bool) -> Option<String> {
+    let script = presto::android::instrument_start_script("/data/local/tmp/presto-agent-1.apk", "123", "anim;", "tok", stop);
+    // Calls are logged to a file: the script sends `pm`'s own output elsewhere, and a `$(...)` keeps it.
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let log = std::env::temp_dir().join(format!("presto-instrument-{}-{}.log", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let log_path = log.to_string_lossy().replace('\\', "/");
+    let fakes = format!(
+        "pm() {{ echo \"pm $*\" >> {log_path}; case \"$1\" in list) echo '{installed}';; esac; }}; am() {{ echo \"am $*\" >> {log_path}; }}; \
+         getprop() {{ echo {sdk}; }}; pidof() {{ return 1; }}; sleep() {{ :; }}; touch() {{ :; }}; find() {{ :; }}; "
+    );
+    std::fs::write(std::env::temp_dir().join("presto-agent-1.apk.probe"), "").ok()?;
+    // The agent file is "there" for the script (a file in the temp folder), and `exec` (a special
+    // builtin, which a function cannot stand in for) is left out so the faked `am` is what runs.
+    let there = std::env::temp_dir().join("presto-agent-1.apk.probe").to_string_lossy().replace('\\', "/");
+    let script = script.replace("/data/local/tmp/presto-agent-1.apk", &there).replace("exec am", "am");
+    let out = std::process::Command::new("sh").arg("-c").arg(fakes + &script).output().ok()?;
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    let _ = std::fs::remove_file(&log);
+    Some(String::from_utf8_lossy(&out.stdout).into_owned() + &calls)
+}
+
+#[test]
+fn the_agent_is_started_as_an_instrumentation_of_the_installed_app() {
+    let Some(out) = run_instrument("package:dev.presto.agent versionCode:123 minSdk:26", "36", true) else { return };
+    let start = out.lines().find(|l| l.starts_with("am instrument")).unwrap_or_else(|| panic!("{out}"));
+    assert_eq!(start, "am instrument -w -e port 7999 -e token tok --no-hidden-api-checks dev.presto.agent/.Instr", "{out}");
+}
+
+#[test]
+fn an_app_already_installed_at_this_builds_version_is_not_installed_again() {
+    let Some(out) = run_instrument("package:dev.presto.agent versionCode:123 minSdk:26", "36", true) else { return };
+    assert!(!out.contains("pm install") && !out.contains("pm uninstall"), "{out}");
+}
+
+#[test]
+fn another_version_or_none_is_installed_over_a_fresh_uninstall() {
+    // A different build's version (an older or newer one: a downgrade is refused) or none.
+    for installed in ["package:dev.presto.agent versionCode:77 minSdk:26", ""] {
+        let Some(out) = run_instrument(installed, "36", true) else { return };
+        let (un, install, start) = (out.find("pm uninstall dev.presto.agent"), out.find("pm install -t -g "), out.find("am instrument"));
+        assert!(un < install && install < start && un.is_some(), "{installed}: {out}");
+    }
+}
+
+#[test]
+fn hidden_api_checks_are_switched_off_only_where_the_flag_exists() {
+    // Android 9 (28) brought both the checks and the flag; before it `am` would refuse the flag.
+    let Some(old) = run_instrument("package:dev.presto.agent versionCode:123", "27", true) else { return };
+    assert!(old.contains("am instrument -w -e port 7999 -e token tok dev.presto.agent/.Instr"), "{old}");
+    let Some(new) = run_instrument("package:dev.presto.agent versionCode:123", "28", true) else { return };
+    assert!(new.contains("--no-hidden-api-checks"), "{new}");
+}
+
+#[test]
+fn an_agent_missing_from_the_device_is_said_before_anything_is_installed() {
+    let script = presto::android::instrument_start_script("/nonexistent/presto-agent-1.apk", "123", "", "tok", true);
+    let Ok(out) = std::process::Command::new("sh").arg("-c").arg(format!("pm() {{ echo pm; }}; am() {{ echo am; }}; pidof() {{ return 1; }}; {script}")).output() else { return };
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "missing");
+}
+
+#[test]
+fn a_refused_install_is_said_so_the_host_can_fall_back() {
+    let script = presto::android::instrument_start_script("/nonexistent/x.apk", "123", "", "tok", false).replace("[ -f /nonexistent/x.apk ] || { echo missing; exit 0; }; ", "");
+    let fakes = "pm() { case \"$1\" in list) ;; install) echo 'Failure [INSTALL_FAILED_USER_RESTRICTED]' >&2; return 1;; esac; }; am() { echo AM-RAN; }; getprop() { echo 36; }; ";
+    let Ok(out) = std::process::Command::new("sh").arg("-c").arg(format!("{fakes}{script}")).output() else { return };
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("install-failed") && !said.contains("AM-RAN"), "{said}");
+}
+
+#[test]
+fn stopping_the_instrumentation_force_stops_its_app_and_waits_for_its_process() {
+    let script = presto::android::instrument_start_script("/nonexistent/presto-agent-1.apk", "123", "", "tok", true);
+    // Both agents are stopped: the app_process one by pid, the instrumentation's app by name.
+    assert!(script.contains("pidof presto-agent") && script.contains("am force-stop dev.presto.agent"), "{script}");
+    let fakes = "alive=1; pidof() { case \"$1\" in dev.presto.agent) [ $alive = 1 ] && { echo 9; return 0; }; return 1;; *) return 1;; esac; }; \
+                 am() { echo \"am $*\"; alive=0; }; sleep() { :; }; ";
+    let Ok(out) = std::process::Command::new("sh").arg("-c").arg(format!("{fakes}{script}")).output() else { return };
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("am force-stop dev.presto.agent") && said.trim_end().ends_with("missing"), "{said}");
+}
+
+#[test]
+fn the_ready_line_is_found_as_printed_or_as_instrumentation_status() {
+    use presto::android::ready_line;
+    let plain = "listening on 127.0.0.1:7999 {\"width\":1080}";
+    assert_eq!(ready_line(plain), Some(plain));
+    // `am instrument -r` and some Android versions print a status's stream with a prefix.
+    assert_eq!(ready_line(&format!("INSTRUMENTATION_STATUS: stream={plain}")), Some(plain));
+    assert_eq!(ready_line("INSTRUMENTATION_FAILED: dev.presto.agent/.Instr"), None);
+    assert_eq!(ready_line("INSTRUMENTATION_STATUS_CODE: 0"), None);
+    assert_eq!(ready_line("warning: input manager injection unavailable"), None);
+}
+
+#[test]
+fn an_agent_that_failed_to_start_as_an_instrumentation_is_started_as_app_process() {
+    use presto::android::{launch_fallback, StartFailure};
+    // Any refusal falls back: an install a device or its vendor refuses, an `am` that does not
+    // know the flag, a start that never said listening. The app_process agent is what ran before.
+    assert!(launch_fallback(&StartFailure::InstallRefused));
+    assert!(launch_fallback(&StartFailure::NotListening("INSTRUMENTATION_FAILED".into())));
+    // No fallback for what a second start would fail the same way: no agent in this build.
+    assert!(!launch_fallback(&StartFailure::NoAgent));
 }

@@ -71,8 +71,10 @@ fn the_embedded_agent_fits_its_budget() {
     // lost agent goes on from what the field shows): the jar is 16_346 with both.
     // Raised again, 2026-11-28, for the deep-link settle (M035: a link's settle ends 100 ms after
     // the app's last event): the jar is 16_450 with it.
-    const AGENT_BUDGET: usize = 16_500;
-    let n = presto::android::AGENT_JAR.len();
+    // Raised, 2026-12-17, for the agent as an installable APK (a manifest, a signing block, and the
+    // instrumentation class): the APK is 21_234 with them.
+    const AGENT_BUDGET: usize = 21_300;
+    let n = presto::android::AGENT_APK.len();
     assert!(n > 0 && n <= AGENT_BUDGET, "the agent jar is {n} bytes, over the budget of {AGENT_BUDGET}");
 }
 
@@ -80,7 +82,7 @@ fn the_embedded_agent_fits_its_budget() {
 fn the_built_agent_is_kept_for_other_builds_of_the_same_sources() {
     // Under target/presto-agent, named by a hash of what went into it: another profile, or a
     // build script run again for an iOS change, copies it instead of running javac and R8.
-    if std::env::var_os("PRESTO_AGENT_JAR").is_some() || presto::android::AGENT_JAR.is_empty() {
+    if std::env::var_os("PRESTO_AGENT_JAR").is_some() || presto::android::AGENT_APK.is_empty() {
         return;
     }
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("../presto-agent");
@@ -90,7 +92,7 @@ fn the_built_agent_is_kept_for_other_builds_of_the_same_sources() {
         eprintln!("{} is not there (a restored build): nothing to check", dir.display());
         return;
     }
-    let kept = std::fs::read_dir(&dir).map(|d| d.flatten().any(|e| std::fs::read(e.path()).is_ok_and(|b| b == presto::android::AGENT_JAR)));
+    let kept = std::fs::read_dir(&dir).map(|d| d.flatten().any(|e| std::fs::read(e.path()).is_ok_and(|b| b == presto::android::AGENT_APK)));
     assert!(kept.unwrap_or(false), "no copy of the embedded agent in {}", dir.display());
 }
 

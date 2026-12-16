@@ -216,7 +216,7 @@ fn a_missing_agent_is_pushed_through_the_adb_server_and_starts() {
     let mut agent = AndroidAgent::start(&adb).unwrap();
     agent.client().ping().unwrap();
     let size = adb.shell(&format!("stat -c %s {jar}")).unwrap();
-    assert_eq!(size.trim(), presto::android::AGENT_JAR.len().to_string());
+    assert_eq!(size.trim(), presto::android::AGENT_APK.len().to_string());
 }
 
 #[test]

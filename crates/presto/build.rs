@@ -1,7 +1,9 @@
-//! Builds the Android agent (agent/android) into a dex jar that the binary embeds.
+//! Builds the Android agent (agent/android) into a signed APK that the binary embeds: the dex
+//! of the agent and a manifest of an app whose instrumentation (dev.presto.agent.Instr) is the
+//! agent. The same file is the jar app_process runs when the app cannot be installed.
 //!
 //! Needs a JDK (`javac`/`java` on PATH or in JAVA_HOME) and an Android SDK (ANDROID_HOME or
-//! ANDROID_SDK_ROOT) with a platform and build-tools. PRESTO_AGENT_JAR=<path> uses a jar built
+//! ANDROID_SDK_ROOT) with a platform and build-tools. PRESTO_AGENT_JAR=<path> uses an APK built
 //! elsewhere instead (cross builds). Without either, the binary embeds an empty agent and
 //! refuses Android devices at run time.
 
@@ -12,7 +14,7 @@ use std::process::Command;
 
 fn main() {
     compact_web_scripts();
-    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("presto-agent.jar");
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("presto-agent.apk");
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agent/android/src");
     println!("cargo:rerun-if-changed={}", src.display());
     println!("cargo:rerun-if-env-changed=PRESTO_AGENT_JAR");
@@ -31,7 +33,8 @@ fn main() {
     }
     // `--version` names the agent: two builds with different agents push over each other's.
     let jar = fs::read(&out).unwrap();
-    println!("cargo:rustc-env=PRESTO_AGENT_HASH={:016x}", fnv1a(&jar));
+    println!("cargo:rustc-env=PRESTO_AGENT_HASH={:016x}", content_id(&jar));
+    println!("cargo:rustc-env=PRESTO_AGENT_VERSION_CODE={}", version_code(&jar));
 }
 
 /// FNV-1a, as the agent's file name on the device uses (`android::fnv1a`).
@@ -72,13 +75,16 @@ fn build(src: &Path, out: &Path) -> Result<(), String> {
     for s in &sources {
         println!("cargo:rerun-if-changed={}", s.display());
     }
-    let rules = "-keep class dev.presto.agent.Main { public static void main(java.lang.String[]); }\n-dontwarn **\n";
+    // Main: app_process starts it by name. Instr: the system starts it by the manifest's name.
+    let rules = "-keep class dev.presto.agent.Main { public static void main(java.lang.String[]); }\n-keep class dev.presto.agent.Instr { <init>(); void onCreate(android.os.Bundle); void onStart(); }\n-dontwarn **\n";
+    let keystore = src.join("../presto-agent.p12");
+    println!("cargo:rerun-if-changed={}", keystore.display());
 
     // Built once per set of inputs, under target/: debug, release and test builds (each its own
     // OUT_DIR) and a rerun of this script for an iOS change copy it rather than run javac and R8
     // (two JVMs, seconds each). The key covers the sources, this script (the tool flags and the
     // zip writer are in it), the tools and the SDK files.
-    let kept = keep_dir(out).map(|d| d.join(format!("{:016x}.jar", inputs_key(src, &sources, &[&android_jar, &d8], rules))));
+    let kept = keep_dir(out).map(|d| d.join(format!("{:016x}.apk", inputs_key(src, &sources, &[&android_jar, &d8, &keystore], rules))));
     if let Some(jar) = kept.as_ref().and_then(|k| fs::read(k).ok()).filter(|j| !j.is_empty()) {
         return fs::write(out, jar).map_err(|e| e.to_string());
     }
@@ -130,7 +136,7 @@ fn build(src: &Path, out: &Path) -> Result<(), String> {
         return Err("r8 failed".into());
     }
     let dex = fs::read(dex_dir.join("classes.dex")).map_err(|e| format!("r8 output: {e}"))?;
-    let jar = jar(&dex)?;
+    let jar = apk(&dex, out, &sdk, &android_jar, &keystore)?;
     if let Some(kept) = kept {
         // Written aside and renamed: another build may be reading or writing the same one.
         let tmp = kept.with_extension(format!("{}.tmp", std::process::id()));
@@ -170,45 +176,181 @@ fn inputs_key(src: &Path, sources: &[PathBuf], files: &[&Path], rules: &str) -> 
     fnv1a(&bytes)
 }
 
-/// classes.dex alone in the smallest zip ART reads: deflated by zopfli (~8% under R8's own
-/// jar), no extra fields, data descriptor or comment. The binary embeds it byte for byte.
-fn jar(dex: &[u8]) -> Result<Vec<u8>, String> {
-    let mut packed = Vec::new();
-    zopfli::compress(zopfli::Options::default(), zopfli::Format::Deflate, dex, &mut packed).map_err(|e| e.to_string())?;
-    let name = b"classes.dex";
-    let (crc, packed_len, len) = (crc32(dex), packed.len() as u32, dex.len() as u32);
-    // version 2.0, no flags, deflated, 1980-01-01 00:00
-    let entry = |z: &mut Vec<u8>| {
-        for v in [20u16, 0, 8, 0, 0x21] {
-            z.extend_from_slice(&v.to_le_bytes());
-        }
-        for v in [crc, packed_len, len] {
-            z.extend_from_slice(&v.to_le_bytes());
-        }
-        z.extend_from_slice(&(name.len() as u16).to_le_bytes());
-        z.extend_from_slice(&0u16.to_le_bytes());
-    };
-    let mut z = Vec::with_capacity(packed.len() + 128);
-    z.extend_from_slice(&0x04034b50u32.to_le_bytes());
-    entry(&mut z);
-    z.extend_from_slice(name);
-    z.extend_from_slice(&packed);
-    let central = z.len() as u32;
-    z.extend_from_slice(&0x02014b50u32.to_le_bytes());
-    z.extend_from_slice(&20u16.to_le_bytes());
-    entry(&mut z);
-    // comment length, disk, internal and external attributes, the local header's offset
-    z.extend_from_slice(&[0; 14]);
-    z.extend_from_slice(name);
-    let central_len = z.len() as u32 - central;
+/// The agent as an APK: AndroidManifest.xml and classes.dex in the smallest zip both ART and the
+/// package installer read (deflated by zopfli, no extra fields, data descriptors or comment),
+/// signed with the v2 scheme alone by the key kept beside the sources (a throwaway key: it only
+/// has to stay the same, for `pm install -r` over an older build), the signing block's padding
+/// taken out (apksigner pads it to 4 KB; nothing needs that). The binary embeds it byte for byte.
+fn apk(dex: &[u8], out: &Path, sdk: &Path, android_jar: &Path, keystore: &Path) -> Result<Vec<u8>, String> {
+    let work = out.with_extension("apk-work");
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    let version = version_of(crc32(dex));
+    let manifest = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"dev.presto.agent\" android:versionCode=\"{version}\">\n<uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"35\"/>\n<uses-permission android:name=\"android.permission.INTERNET\"/>\n<application android:hasCode=\"true\"/>\n<instrumentation android:name=\"dev.presto.agent.Instr\" android:targetPackage=\"dev.presto.agent\"/>\n</manifest>\n"
+    );
+    fs::write(work.join("AndroidManifest.xml"), manifest).map_err(|e| e.to_string())?;
+    fs::create_dir_all(work.join("linked")).map_err(|e| e.to_string())?;
+    let bt = newest(&sdk.join("build-tools"), |p| p.join("lib/apksigner.jar").exists())?;
+    let aapt2 = if cfg!(windows) { bt.join("aapt2.exe") } else { bt.join("aapt2") };
+    let status = Command::new(&aapt2)
+        .arg("link")
+        .arg("--output-to-dir")
+        .arg("-o")
+        .arg(work.join("linked"))
+        .arg("-I")
+        .arg(android_jar)
+        .arg("--manifest")
+        .arg(work.join("AndroidManifest.xml"))
+        .status()
+        .map_err(|e| format!("aapt2: {e}"))?;
+    if !status.success() {
+        return Err("aapt2 failed".into());
+    }
+    let compiled = fs::read(work.join("linked/AndroidManifest.xml")).map_err(|e| format!("aapt2 output: {e}"))?;
+    let unsigned = zip(&[("AndroidManifest.xml", &compiled), ("classes.dex", dex)])?;
+    let unsigned_path = work.join("unsigned.apk");
+    fs::write(&unsigned_path, &unsigned).map_err(|e| e.to_string())?;
+    let signed_path = work.join("signed.apk");
+    let status = Command::new(tool("java"))
+        .args(["-XX:TieredStopAtLevel=1", "-Xshare:auto", "-XX:+UseSerialGC", "-jar"])
+        .arg(bt.join("lib/apksigner.jar"))
+        .args(["sign", "--ks"])
+        .arg(keystore)
+        .args(["--ks-pass", "pass:presto-agent", "--key-pass", "pass:presto-agent"])
+        .args(["--v1-signing-enabled", "false", "--v2-signing-enabled", "true", "--v3-signing-enabled", "false", "--v4-signing-enabled", "false"])
+        .arg("--out")
+        .arg(&signed_path)
+        .arg(&unsigned_path)
+        .status()
+        .map_err(|e| format!("apksigner: {e}"))?;
+    if !status.success() {
+        return Err("apksigner failed".into());
+    }
+    let signed = fs::read(&signed_path).map_err(|e| e.to_string())?;
+    let _ = fs::remove_dir_all(&work);
+    strip_signing_padding(&signed)
+}
+
+/// The entries in the smallest zip: each deflated by zopfli, in this order.
+fn zip(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
+    let mut z = Vec::new();
+    let mut central = Vec::new();
+    for (name, data) in entries {
+        let mut packed = Vec::new();
+        zopfli::compress(zopfli::Options::default(), zopfli::Format::Deflate, *data, &mut packed).map_err(|e| e.to_string())?;
+        let (crc, packed_len, len) = (crc32(data), packed.len() as u32, data.len() as u32);
+        let offset = z.len() as u32;
+        // version 2.0, no flags, deflated, 1980-01-01 00:00
+        let entry = |z: &mut Vec<u8>| {
+            for v in [20u16, 0, 8, 0, 0x21] {
+                z.extend_from_slice(&v.to_le_bytes());
+            }
+            for v in [crc, packed_len, len] {
+                z.extend_from_slice(&v.to_le_bytes());
+            }
+            z.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            z.extend_from_slice(&0u16.to_le_bytes());
+        };
+        z.extend_from_slice(&0x04034b50u32.to_le_bytes());
+        entry(&mut z);
+        z.extend_from_slice(name.as_bytes());
+        z.extend_from_slice(&packed);
+        central.extend_from_slice(&0x02014b50u32.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        entry(&mut central);
+        // comment length, disk, internal and external attributes
+        central.extend_from_slice(&[0; 10]);
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let central_at = z.len() as u32;
+    z.extend_from_slice(&central);
     z.extend_from_slice(&0x06054b50u32.to_le_bytes());
-    for v in [0u16, 0, 1, 1] {
+    for v in [0u16, 0, entries.len() as u16, entries.len() as u16] {
         z.extend_from_slice(&v.to_le_bytes());
     }
-    z.extend_from_slice(&central_len.to_le_bytes());
-    z.extend_from_slice(&central.to_le_bytes());
+    z.extend_from_slice(&(central.len() as u32).to_le_bytes());
+    z.extend_from_slice(&central_at.to_le_bytes());
     z.extend_from_slice(&0u16.to_le_bytes());
     Ok(z)
+}
+
+const SIGNING_MAGIC: &[u8; 16] = b"APK Sig Block 42";
+/// The id of the signing block's padding pair.
+const PADDING_ID: u32 = 0x4272_6577;
+
+/// Where an APK's signing block starts and ends (the central directory starts at the end), if it has one.
+fn signing_block(apk: &[u8]) -> Option<(usize, usize)> {
+    let eocd = apk.len().checked_sub(22)?;
+    if apk[eocd..eocd + 4] != 0x06054b50u32.to_le_bytes() {
+        return None;
+    }
+    let central = u32::from_le_bytes(apk[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+    if central < 24 || &apk[central - 16..central] != SIGNING_MAGIC {
+        return None;
+    }
+    let size = u64::from_le_bytes(apk[central - 24..central - 16].try_into().unwrap()) as usize;
+    Some((central.checked_sub(size + 8)?, central))
+}
+
+/// The APK without the padding apksigner adds to the signing block (to a multiple of 4096 bytes):
+/// the signature is over the entries, the central directory and the end record with the
+/// directory's offset taken as the block's start, none of which this touches but that offset.
+fn strip_signing_padding(apk: &[u8]) -> Result<Vec<u8>, String> {
+    let Some((start, end)) = signing_block(apk) else { return Ok(apk.to_vec()) };
+    // size (8) | pairs: length (8), id (4), value | size (8) | magic (16)
+    let mut kept = Vec::new();
+    let mut at = start + 8;
+    while at < end - 24 {
+        let len = u64::from_le_bytes(apk[at..at + 8].try_into().unwrap()) as usize;
+        let id = u32::from_le_bytes(apk[at + 8..at + 12].try_into().unwrap());
+        if id != PADDING_ID {
+            kept.extend_from_slice(&apk[at..at + 8 + len]);
+        }
+        at += 8 + len;
+    }
+    let size = (kept.len() + 24) as u64;
+    let mut out = apk[..start].to_vec();
+    out.extend_from_slice(&size.to_le_bytes());
+    out.extend_from_slice(&kept);
+    out.extend_from_slice(&size.to_le_bytes());
+    out.extend_from_slice(SIGNING_MAGIC);
+    let central = out.len() as u32;
+    out.extend_from_slice(&apk[end..]);
+    // The end record's directory offset follows the directory.
+    let eocd = out.len() - 22;
+    out[eocd + 16..eocd + 20].copy_from_slice(&central.to_le_bytes());
+    Ok(out)
+}
+
+/// The versionCode of an agent whose dex has this CRC-32: a changed agent is a different version.
+fn version_of(dex_crc: u32) -> u32 {
+    (dex_crc & 0x7fff_ffff) | 1
+}
+
+/// The versionCode of the agent APK (an empty file, an agent not built: 0), from the CRC-32 of its
+/// classes.dex in the zip's central directory.
+fn version_code(apk: &[u8]) -> u32 {
+    let u16_at = |o: usize| u16::from_le_bytes(apk[o..o + 2].try_into().unwrap()) as usize;
+    let u32_at = |o: usize| u32::from_le_bytes(apk[o..o + 4].try_into().unwrap());
+    let Some(eocd) = apk.len().checked_sub(22).filter(|e| u32_at(*e) == 0x06054b50) else { return 0 };
+    let (count, mut at) = (u16_at(eocd + 10), u32_at(eocd + 16) as usize);
+    for _ in 0..count {
+        let (name_len, extra_len, comment_len) = (u16_at(at + 28), u16_at(at + 30), u16_at(at + 32));
+        if &apk[at + 46..at + 46 + name_len] == b"classes.dex" {
+            return version_of(u32_at(at + 16));
+        }
+        at += 46 + name_len + extra_len + comment_len;
+    }
+    0
+}
+
+/// What names an agent build: a hash of the APK without its signature (a signature differs from
+/// one build of the same agent to the next; the file name and the version on a device go by this).
+fn content_id(apk: &[u8]) -> u64 {
+    let end = signing_block(apk).map_or(apk.len(), |(start, _)| start);
+    fnv1a(&apk[..end])
 }
 
 fn crc32(bytes: &[u8]) -> u32 {

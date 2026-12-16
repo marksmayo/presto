@@ -209,7 +209,7 @@ pub fn tools(repo: &Path, host: &Host) -> Vec<Tool> {
             flow_ext: "yaml".into(),
             skips: vec![],
             install_files: vec![presto],
-            agent_processes: vec!["presto-agent".into()],
+            agent_processes: vec!["dev.presto.agent".into(), "presto-agent".into()],
             flow_variant: None,
         },
         Tool {
