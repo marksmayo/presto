@@ -173,6 +173,7 @@ jobs:
           PRESTO_BENCH_EMULATE: ${{ matrix.job.field != 'desktop' && matrix.job.field || '' }}
           PRESTO_BENCH_BROWSER: ${{ inputs.browser == 'safari' && format('Safari {0}', env.SAFARI_VERSION) || inputs.browser == 'firefox' && format('Firefox {0} (Playwright and e2e on Playwright''s own Firefox build)', env.FIREFOX_VERSION) || format('Chrome for Testing {0}', env.CHROME_VERSION) }}${{ inputs.browser != 'safari' && ', headless' || '' }}${{ matrix.job.field != 'desktop' && format(', emulating a {0}', matrix.job.field) || ', 1280 x 800' }}
           PRESTO_BENCH_HOST: GitHub ${{ runner.os }} runner
+          PRESTO_BENCH_PS_DEBUG: "1"
         run: |
           exe=""; [ "$RUNNER_OS" = Windows ] && exe=.exe
           export PRESTO_WEB_BIN="$PWD/target/release/presto$exe"
