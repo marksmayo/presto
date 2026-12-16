@@ -390,17 +390,6 @@ mod linux {
         let mut known = HashSet::new();
         let kill_at = Instant::now() + grace;
         let give_up = kill_at + KILL_WAIT;
-        if std::env::var_os("PRESTO_BENCH_PS_DEBUG").is_some() {
-            // Diagnostic: what ps shows when the tool has exited, for finding a browser it left.
-            let all = listing();
-            let tagged = all.lines().filter(|l| l.contains("PRESTO_BENCH_RUN")).count();
-            eprintln!("PS-DEBUG run {run} tag {tag}: {} processes, {tagged} carry a PRESTO_BENCH_RUN", all.lines().count());
-            for l in all.lines().filter(|l| { let low = l.to_lowercase(); low.contains("chrome") || low.contains("vibium") || low.contains("clicker") }) {
-                let has = l.contains(&format!("PRESTO_BENCH_RUN={tag}"));
-                let (head, _) = l.split_at(l.char_indices().nth(200).map_or(l.len(), |(i, _)| i));
-                eprintln!("PS-DEBUG   tagged={has} {head}");
-            }
-        }
         loop {
             let mut left = 0;
             let (found, unknown) = members(run, me, tag.as_bytes(), &mut known);
@@ -528,6 +517,17 @@ mod macos {
     /// What the processes the tool `run` left used: read while they run, those still running
     /// after `grace` stopped.
     pub fn collect(run: u32, tag: &str, grace: Duration) -> Orphans {
+        if std::env::var_os("PRESTO_BENCH_PS_DEBUG").is_some() {
+            // Diagnostic: what ps shows when the tool has exited, for finding a browser it left.
+            let all = listing();
+            let tagged = all.lines().filter(|l| l.contains("PRESTO_BENCH_RUN")).count();
+            eprintln!("PS-DEBUG run {run} tag {tag}: {} processes, {tagged} carry a PRESTO_BENCH_RUN", all.lines().count());
+            for l in all.lines().filter(|l| { let low = l.to_lowercase(); low.contains("chrome") || low.contains("vibium") || low.contains("clicker") }) {
+                let has = l.contains(&format!("PRESTO_BENCH_RUN={tag}"));
+                let (head, _) = l.split_at(l.char_indices().nth(200).map_or(l.len(), |(i, _)| i));
+                eprintln!("PS-DEBUG   tagged={has} {head}");
+            }
+        }
         let mut cpu: HashMap<u32, f64> = HashMap::new();
         let mut peak = 0.0f64;
         let kill_at = Instant::now() + grace;
