@@ -56,10 +56,16 @@ fn compact_web_scripts() {
     }
 }
 
+/// zopfli's search made longer than its default of 15 passes: a few bytes under it on each file,
+/// and only the build waits.
+fn zopfli_options() -> zopfli::Options {
+    zopfli::Options { iteration_count: std::num::NonZeroU64::new(150).unwrap(), ..Default::default() }
+}
+
 /// `text` as zlib by zopfli, behind its length as four little-endian bytes (src/embedded.rs).
 fn pack(out: &Path, name: &str, text: &[u8]) {
     let mut packed = (text.len() as u32).to_le_bytes().to_vec();
-    zopfli::compress(zopfli::Options::default(), zopfli::Format::Zlib, text, &mut packed).unwrap_or_else(|e| panic!("{name}: {e}"));
+    zopfli::compress(zopfli_options(), zopfli::Format::Zlib, text, &mut packed).unwrap_or_else(|e| panic!("{name}: {e}"));
     fs::write(out.join(name), packed).unwrap();
 }
 
@@ -188,7 +194,7 @@ fn inputs_key(src: &Path, sources: &[PathBuf], files: &[&Path], rules: &str) -> 
 /// jar), no extra fields, data descriptor or comment. The binary embeds it byte for byte.
 fn jar(dex: &[u8]) -> Result<Vec<u8>, String> {
     let mut packed = Vec::new();
-    zopfli::compress(zopfli::Options::default(), zopfli::Format::Deflate, dex, &mut packed).map_err(|e| e.to_string())?;
+    zopfli::compress(zopfli_options(), zopfli::Format::Deflate, dex, &mut packed).map_err(|e| e.to_string())?;
     let name = b"classes.dex";
     let (crc, packed_len, len) = (crc32(dex), packed.len() as u32, dex.len() as u32);
     // version 2.0, no flags, deflated, 1980-01-01 00:00
