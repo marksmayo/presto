@@ -96,10 +96,12 @@ pub fn find(lines: &[Line], screen: &ScreenTree, sel: &Selector) -> Result<Optio
     Ok(Some(lines_tree(&[Line { text: l.text.clone(), bounds: l.bounds }], screen.width, screen.height)))
 }
 
-/// `s` lowercase and without whitespace, appended to `out`.
+/// `s` without whitespace and its ASCII letters lowercase, appended to `out`: all a text that is
+/// ASCII can be matched against (KELVIN SIGN is the one other letter that lowercases to ASCII, a
+/// `k`; any other non-ASCII one stays itself and matches nothing).
 fn squeeze(s: &str, out: &mut String) {
     for c in s.chars().filter(|c| !c.is_whitespace()) {
-        out.extend(c.to_lowercase());
+        out.push(if c == '\u{212a}' { 'k' } else { c.to_ascii_lowercase() });
     }
 }
 

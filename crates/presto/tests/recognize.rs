@@ -125,6 +125,17 @@ fn no_line_matching_finds_nothing() {
 }
 
 #[test]
+fn the_looser_match_ignores_case_and_reads_the_kelvin_sign_as_k() {
+    // "Kelvin" with U+212A KELVIN SIGN: the regex's case folding reads it as k; other non-ASCII
+    // letters stay themselves, and so do not make an ASCII text.
+    let lines = [line("PROGRESS:  1/ 3", [10, 20, 200, 40]), line("\u{212a}elvin  Tea", [10, 50, 200, 70]), line("\u{c9}clair  Tea", [10, 80, 200, 100])];
+    assert_eq!(find(&lines, &tree(&[]), &text("progress: 1 / 3")).unwrap().expect("found").elements[1].text, "PROGRESS:  1/ 3");
+    assert_eq!(find(&lines, &tree(&[]), &text("Kelvin Tea")).unwrap().expect("found").elements[1].text, "\u{212a}elvin  Tea");
+    assert!(find(&lines, &tree(&[]), &text("Eclair Tea")).unwrap().is_none());
+    assert!(find(&lines, &tree(&[]), &text("\u{e9}clair Tea")).unwrap().is_none(), "non-ASCII wanted text is not looked for loosely");
+}
+
+#[test]
 fn a_failed_lookup_lists_what_was_recognised() {
     assert_eq!(describe(&[line("Coupon", [0, 0, 1, 1]), line("TA-BENCH-50", [0, 0, 1, 1])]), "\"Coupon\" | \"TA-BENCH-50\"");
     assert_eq!(describe(&[]), "no text");
