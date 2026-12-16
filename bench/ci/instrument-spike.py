@@ -109,3 +109,19 @@ print(f"{'model':20} {'start ms':>9} {'idle MB':>8} {'peak MB':>8} {'screens/8s'
 for name, r in rows.items():
     if r:
         print(f"{name:20} {statistics.median(x[0] for x in r):9.0f} {statistics.median(x[1] for x in r):8.1f} {statistics.median(x[2] for x in r):8.1f} {statistics.median(x[3] for x in r):10.0f}   rounds={len(r)}")
+
+
+# The floors: an instrumentation that does nothing, and one that only holds a UiAutomation.
+for mode in ("bare", "ua"):
+    adb("shell", "am", "force-stop", "dev.presto.spike")
+    proc = subprocess.Popen(["adb", "shell", f"am instrument -w -e mode {mode} dev.presto.spike/dev.presto.agent.Instr"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(8)
+    r = rss_of("dev.presto.spike")
+    print(f"floor, instrumentation mode={mode}: pid/rss(KB) {r}")
+    if r: print(adb("shell", f"cat /proc/{r[0]}/smaps_rollup | grep -E 'Rss|Pss|Private_Dirty|Shared_Dirty|Shared_Clean'"))
+    adb("shell", "am", "force-stop", "dev.presto.spike")
+    try: proc.kill()
+    except Exception: pass
+    time.sleep(2)
+print("ordinary processes (RSS KB, name):")
+print(adb("shell", "ps -A -o RSS,NAME | sort -n | awk '$1>20000' | tail -25"))

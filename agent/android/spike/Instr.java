@@ -28,6 +28,19 @@ public final class Instr extends Instrumentation {
         super.onStart();
         int port = Integer.parseInt(args.getString("port", "8766"));
         String token = args.getString("token");
+        String mode = args.getString("mode", "server");
+        if (mode.equals("bare")) {
+            // Nothing at all: the floor of an instrumentation process.
+            try { Thread.sleep(60000); } catch (InterruptedException e) { }
+            finish(1, new Bundle());
+            return;
+        }
+        if (mode.equals("ua")) {
+            getUiAutomation();
+            try { Thread.sleep(60000); } catch (InterruptedException e) { }
+            finish(1, new Bundle());
+            return;
+        }
         try {
             Input.warm();
             Screen.warm();
