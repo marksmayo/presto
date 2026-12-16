@@ -11,6 +11,7 @@
 		29DF949B971E29DB0941C21C /* Agent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0797A648CC60751D9348D6 /* Agent.swift */; };
 		381558F31F7CC268DDC0F35A /* FixtureApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0536401D198BD0B94C6302C6 /* FixtureApp.swift */; };
 		3D72225D7F250C38B9BF9C7D /* HostApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D226E903933379B8F01124F5 /* HostApp.swift */; };
+		445FE1585FDA8C8F49523DAA /* WebScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E14E4D01DF9CA9B6DB0F05B /* WebScreen.swift */; };
 		9664E638584C373F9ADFF3DB /* Handler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 132EB5E24B81377E9A98BC7A /* Handler.swift */; };
 /* End PBXBuildFile section */
 
@@ -30,6 +31,7 @@
 		132EB5E24B81377E9A98BC7A /* Handler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Handler.swift; sourceTree = "<group>"; };
 		1F0797A648CC60751D9348D6 /* Agent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agent.swift; sourceTree = "<group>"; };
 		2C868F7C2F135A227FE5D2E0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7E14E4D01DF9CA9B6DB0F05B /* WebScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebScreen.swift; sourceTree = "<group>"; };
 		AE99EC1BC29A51D7A6C44F9D /* PrestoFixture.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PrestoFixture.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B6478553E7783C18F272FCA6 /* PrestoAgent.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PrestoAgent.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CD9567D6B53252BE75BB54A4 /* PrestoHost.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PrestoHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -62,6 +64,7 @@
 				0536401D198BD0B94C6302C6 /* FixtureApp.swift */,
 				2C868F7C2F135A227FE5D2E0 /* Info.plist */,
 				0541E5EB9E5BE5C70A39E3B1 /* LocationScreen.swift */,
+				7E14E4D01DF9CA9B6DB0F05B /* WebScreen.swift */,
 			);
 			path = Fixture;
 			sourceTree = "<group>";
@@ -205,6 +208,7 @@
 			files = (
 				381558F31F7CC268DDC0F35A /* FixtureApp.swift in Sources */,
 				002E7F50620F1B29DFF57811 /* LocationScreen.swift in Sources */,
+				445FE1585FDA8C8F49523DAA /* WebScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
