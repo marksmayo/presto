@@ -104,7 +104,9 @@ pub fn target_for(os: &str, arch: &str) -> Option<&'static str> {
 
 fn fetch(url: &str, to: Option<&Path>) -> Result<Vec<u8>> {
     let mut c = Command::new("curl");
-    c.args(["-fsSL", "-H", "Accept: application/vnd.github+json"]);
+    // https only (a redirect cannot leave it either); files only when a test or a mirror names the release by PRESTO_RELEASE_API.
+    let proto = if std::env::var_os("PRESTO_RELEASE_API").is_some() { "=https,file" } else { "=https" };
+    c.args(["-fsSL", "--proto", proto, "-H", "Accept: application/vnd.github+json"]);
     if let Some(to) = to {
         c.arg("-o").arg(to);
     }
@@ -133,7 +135,7 @@ pub fn run(check: bool) -> Result<u8> {
     let target = target().ok_or_else(|| anyhow!("no release is made for {} on {}", std::env::consts::OS, std::env::consts::ARCH))?;
     let (archive_url, sum_url) = asset_for(&release, target).ok_or_else(|| anyhow!("release {} has no download for {target}", release.tag))?;
     let dir = std::env::temp_dir().join(format!("presto-update-{}", std::process::id()));
-    std::fs::create_dir_all(&dir)?;
+    crate::secure::private_dir(&dir).with_context(|| format!("could not make a private folder {} (is it left over from an earlier update? remove it)", dir.display()))?;
     let result = install(&dir, &archive_url, &sum_url);
     let _ = std::fs::remove_dir_all(&dir);
     result?;
@@ -149,7 +151,7 @@ fn install(dir: &Path, archive_url: &str, sum_url: &str) -> Result<()> {
     if want != have {
         bail!("the download does not match its checksum (wanted {want}, got {have}): not installed");
     }
-    let o = Command::new("tar").arg("-xf").arg(&archive).arg("-C").arg(dir).output().context("could not run tar to unpack the download")?;
+    let o = Command::new("tar").arg("-xf").arg(&archive).arg("-C").arg(dir).arg(if cfg!(windows) { "presto.exe" } else { "presto" }).output().context("could not run tar to unpack the download")?;
     if !o.status.success() {
         bail!("could not unpack the download: {}", String::from_utf8_lossy(&o.stderr).trim());
     }
