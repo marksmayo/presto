@@ -52,6 +52,9 @@ def rss_of(name_part):
 
 def meminfo(pid):
     out = adb("shell", "dumpsys", "meminfo", str(pid))
+    print(out)
+    print(adb("shell", f"cat /proc/{pid}/smaps_rollup"))
+    print(adb("shell", f"awk '/^[0-9a-f]+-[0-9a-f]+ /{{n=$6}} /^Rss:/{{r[n]+=$2}} END{{for(k in r) if(r[k]>1500) print r[k], k}}' /proc/{pid}/smaps | sort -rn | head -25"))
     for l in out.splitlines():
         if l.strip().startswith("TOTAL PSS") or l.strip().startswith("TOTAL:"):
             return l.strip()
