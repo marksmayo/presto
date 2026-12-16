@@ -35,12 +35,12 @@ fn main() {
 }
 
 /// FNV-1a, as the agent's file name on the device uses (`android::fnv1a`).
-/// The scripts the web device runs in a page, into OUT_DIR without their comment lines and
+/// The scripts the web device runs in a page, and the JS prelude, into OUT_DIR without their comment lines and
 /// indentation (the binary carries them; the sources keep their comments). Lines stay lines, so
 /// no statement relies on a semicolon a join would need.
 fn compact_web_scripts() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    for name in ["web_screen.js", "web_tracker.js"] {
+    for name in ["web_screen.js", "web_tracker.js", "prelude.js"] {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(name);
         println!("cargo:rerun-if-changed={}", src.display());
         let text = fs::read_to_string(&src).unwrap_or_else(|e| panic!("{}: {e}", src.display()));
@@ -48,7 +48,7 @@ fn compact_web_scripts() {
         pack(&out, &format!("{name}.z"), compact.join("\n").as_bytes());
     }
     // The other texts the binary carries, as the sources hold them (line ends as LF).
-    for (src, packed) in [("prelude.js", "prelude.js.z"), ("datafaker/data.txt", "faker_data.txt.z"), ("skill.md", "skill.md.z")] {
+    for (src, packed) in [("datafaker/data.txt", "faker_data.txt.z"), ("skill.md", "skill.md.z")] {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(src);
         println!("cargo:rerun-if-changed={}", path.display());
         let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).replace("\r\n", "\n");
