@@ -368,8 +368,8 @@ impl Sample {
 /// processes the shell starts: "No process found"), its own mappings from /proc, summed by name.
 pub fn breakdown_command(name: &str) -> String {
     format!(
-        "p=$(pidof {name}); pp=$(ps -o PPID= -p $p | tr -d ' '); echo \"FACTS of {name} ($p)\"; \
-         ps -A -o PID,PPID,UID,NAME,ARGS | grep -E \"^ *($p|$pp) \" | head -4; \
+        "p=$(pidof {name}); pp=$(awk '/^PPid/{{print $2}}' /proc/$p/status); echo \"FACTS of {name} ($p)\"; \
+         ps -A -o PID,PPID,UID,NAME | grep -E \"^ *($p|$pp) \" | head -4; \
          echo \"parent cmdline: $(tr '\\0' ' ' < /proc/$pp/cmdline)\"; echo \"selinux: $(cat /proc/$p/attr/current)\"; \
          echo \"cmdline: $(tr '\\0' ' ' < /proc/$p/cmdline)\"; grep -E 'Uid|Gid|Seccomp|NSpid' /proc/$p/status; \
          echo 'boot image mappings:'; grep -E '\\.art|boot' /proc/$p/maps | awk '{{print $1, $2, $6}}' | head -24; \
