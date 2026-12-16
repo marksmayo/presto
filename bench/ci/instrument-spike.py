@@ -51,6 +51,8 @@ def rss_of(name_part):
     return best
 
 def meminfo(pid):
+    print("FACTS pid", pid)
+    print(adb("shell", f"pp=$(awk '/^PPid/{{print $2}}' /proc/{pid}/status); echo parent $pp $(tr '\\0' ' ' < /proc/$pp/cmdline); echo cmdline $(tr '\\0' ' ' < /proc/{pid}/cmdline); echo selinux $(cat /proc/{pid}/attr/current); grep -E 'Uid|Seccomp' /proc/{pid}/status; grep -E 'boot-framework.art|boot.art' /proc/{pid}/maps | awk '{{print $1, $2, $6}}' | head -4"))
     out = adb("shell", "dumpsys", "meminfo", str(pid))
     print(out)
     print(adb("shell", f"cat /proc/{pid}/smaps_rollup"))
