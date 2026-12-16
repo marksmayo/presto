@@ -96,12 +96,11 @@ pub fn find(lines: &[Line], screen: &ScreenTree, sel: &Selector) -> Result<Optio
     Ok(Some(lines_tree(&[Line { text: l.text.clone(), bounds: l.bounds }], screen.width, screen.height)))
 }
 
-/// `want` less `text` lowercase and without whitespace, if `want` starts so.
-fn eat<'a>(mut want: &'a str, text: &str) -> Option<&'a str> {
-    for c in text.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase) {
-        want = want.strip_prefix(c)?;
+/// `s` lowercase and without whitespace, appended to `out`.
+fn squeeze(s: &str, out: &mut String) {
+    for c in s.chars().filter(|c| !c.is_whitespace()) {
+        out.extend(c.to_lowercase());
     }
-    Some(want)
 }
 
 /// A text with its spacing, and its breaks between lines, left out of the match: a page's
@@ -109,13 +108,16 @@ fn eat<'a>(mut want: &'a str, text: &str) -> Option<&'a str> {
 /// comma. Only for a selector of one plain text (no regex, no index): the line, or the lines that
 /// follow each other (each starting within a line's height of the last's end) whose texts make
 /// it, as one line with the first's frame.
+#[inline(never)]
 fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
     if sel.index.is_some() {
         return None;
     }
-    let want = crate::select::plain_text(sel.text.as_deref()?)?.split_whitespace().collect::<String>();
+    let mut want = String::new();
+    squeeze(&crate::select::plain_text(sel.text.as_deref()?)?, &mut want);
+    let mut have = String::new();
     for start in 0..lines.len() {
-        let mut rest = want.as_str();
+        have.clear();
         for end in start..lines.len() {
             if end > start {
                 let (prev, next) = (&lines[end - 1].bounds, &lines[end].bounds);
@@ -123,9 +125,8 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
                     break;
                 }
             }
-            let Some(r) = eat(rest, &lines[end].text) else { break };
-            rest = r;
-            if rest.is_empty() {
+            squeeze(&lines[end].text, &mut have);
+            if have == want {
                 let mut text = String::new();
                 for (k, l) in lines[start..=end].iter().enumerate() {
                     if k > 0 {
@@ -135,19 +136,36 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
                 }
                 return Some(Line { text, bounds: lines[start].bounds });
             }
+            if have.len() >= want.len() {
+                break;
+            }
         }
     }
     None
 }
 
-/// Whether `next` follows `prev` on one line: iOS's tree has a page's text split into an element a
-/// word or number ("Progress:", "1", "/", "3"; "$", "54.00"). A run of them ends where the next
-/// starts on another line, or further along than a gap of a line's height (16 points at least).
-fn follows(prev: &Rect, next: &Rect) -> bool {
-    let (h_prev, h_next) = (prev.bottom - prev.top, next.bottom - next.top);
-    let overlap = prev.bottom.min(next.bottom) - prev.top.max(next.top);
-    let gap = next.left - prev.right;
-    overlap * 2 >= h_prev.min(h_next) && next.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
+/// The texts of a screen's elements that follow each other on one line, in reading order: where
+/// iOS's tree has a page's text split into an element a word or number ("Progress:", "1", "/",
+/// "3"; "$", "54.00"). One run of them ends where the next starts on another line, or further
+/// along than a gap of a line's height (16 points at least).
+#[inline(never)]
+fn runs(screen: &ScreenTree) -> Vec<(&str, Rect, bool)> {
+    let mut out: Vec<(&str, Rect, bool)> = vec![];
+    for i in (0..screen.elements.len()).filter(|&i| screen.matchable(i)) {
+        let e = &screen.elements[i];
+        if e.text.trim().is_empty() {
+            continue;
+        }
+        let next = e.bounds;
+        let follows = out.last().is_some_and(|&(_, prev, _)| {
+            let (h_prev, h_next) = (prev.bottom - prev.top, next.bottom - next.top);
+            let overlap = prev.bottom.min(next.bottom) - prev.top.max(next.top);
+            let gap = next.left - prev.right;
+            overlap * 2 >= h_prev.min(h_next) && next.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
+        });
+        out.push((e.text.trim(), next, !follows));
+    }
+    out
 }
 
 /// A text the tree splits over elements that follow each other on one line, found as the one line
@@ -155,21 +173,19 @@ fn follows(prev: &Rect, next: &Rect) -> bool {
 /// joined with a space, or with none ("$" and "54.00"); the selector's pattern matches the whole.
 /// Only for a selector of a text alone, and only where two or more elements make it: one is for
 /// the tree's own match.
+#[inline(never)]
 pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
     if !applies(sel) || sel.index.is_some() {
         return None;
     }
     let p = Pattern::cached(sel.text.as_deref()?);
-    let els = &screen.elements;
-    let shown: Vec<usize> = (0..els.len()).filter(|&i| screen.matchable(i) && !els[i].text.trim().is_empty()).collect();
-    for (k, &first) in shown.iter().enumerate() {
-        let (mut spaced, mut tight, mut bounds) = (els[first].text.trim().to_string(), els[first].text.trim().to_string(), els[first].bounds);
-        for w in k + 1..shown.len().min(k + 8) {
-            let (prev, e) = (&els[shown[w - 1]], &els[shown[w]]);
-            if !follows(&prev.bounds, &e.bounds) {
+    let items = runs(screen);
+    for start in 0..items.len() {
+        let (mut spaced, mut tight, mut bounds) = (items[start].0.to_string(), items[start].0.to_string(), items[start].1);
+        for &(text, b, new_run) in items.iter().skip(start + 1).take(7) {
+            if new_run {
                 break;
             }
-            let (text, b) = (e.text.trim(), e.bounds);
             spaced.push(' ');
             spaced.push_str(text);
             tight.push_str(text);
