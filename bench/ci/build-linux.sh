@@ -10,6 +10,8 @@
 #   ~0.3 ms in WSL against ~0.7-0.9 ms for the dynamic glibc PIE;
 # - QuickJS compiled without unwind tables, and identical functions folded by lld;
 # - no build id, and build paths taken out of panic messages;
+# - std rebuilt on a pinned nightly without its backtrace code, panics that abort at once (see
+#   the build step below);
 # - after linking: .eh_frame (panic=abort unwinds nothing), notes and comments removed.
 # --target keeps the flags off build scripts and proc-macros.
 set -e
@@ -19,8 +21,17 @@ repo=$(pwd)
 registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
 export CC_x86_64_unknown_linux_musl=musl-gcc
 export CFLAGS_x86_64_unknown_linux_musl='-fno-asynchronous-unwind-tables -fno-unwind-tables'
-RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--build-id=none --remap-path-prefix=$registry/= --remap-path-prefix=$repo/=" \
-  cargo build --release -p presto --target $target
+# std is rebuilt on a pinned nightly (-Zbuild-std), at the size optimisation the release profile
+# asks for, without its backtrace code (-Zbuild-std-features= leaves out std's defaults), and
+# with panics that abort at once (-Cpanic=immediate-abort: no message, no backtrace, still a
+# SIGABRT) and no source locations or derived Debug text in the binary (-Zlocation-detail=none,
+# -Zfmt-debug=none), and the machine outliner folding repeated instruction runs. Measured
+# 2,578,288 -> 2,096,912 bytes before the embedded text was compressed. Bump the nightly on
+# purpose: a newer one can change what these flags save, or take a flag away.
+nightly=${PRESTO_NIGHTLY:-nightly-2026-12-14}
+rustup toolchain install "$nightly" --profile minimal --component rust-src --target $target >/dev/null
+RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--build-id=none --remap-path-prefix=$registry/= --remap-path-prefix=$repo/= -Zlocation-detail=none -Zfmt-debug=none -Cpanic=immediate-abort -Zunstable-options -Cllvm-args=-enable-machine-outliner=always" \
+  cargo "+$nightly" build --release -p presto --target $target -Zbuild-std=std,panic_abort -Zbuild-std-features=
 cp "${CARGO_TARGET_DIR:-target}/$target/release/presto" "$out"
 objcopy --remove-section .eh_frame --remove-section .eh_frame_hdr --remove-section .comment \
   --remove-section .note.stapsdt --remove-section .note.gnu.build-id "$out"
