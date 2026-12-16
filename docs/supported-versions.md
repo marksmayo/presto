@@ -1,0 +1,22 @@
+# Supported versions
+
+`docs/supported.toml` is the source of this table, and `crates/presto/tests/supported.rs` fails
+when the two disagree or when a version here is not what the code or CI says.
+
+- **Minimum** is what the code allows. "None stated" means no file in the repository sets a
+  floor, so older versions may work but nothing says so.
+- **Tested** is what CI runs. Nothing older is proven.
+
+| Platform | Minimum | Tested in CI | Where the minimum comes from |
+|---|---|---|---|
+| Android | 30 | 36 | `SDK_INT < 30` in the agent's `Main.java` (the pre-Android-11 UiAutomation path); the emulators run API 36 only |
+| iOS | 16.0 | 26.2 | the agent's deployment target (`project.yml`, `project.pbxproj`); the simulator runs 26.2 only |
+| Chrome | none stated | 159.0.8154.59 | Chrome for Testing 159 and the runner's stable Chrome |
+| Firefox | none stated | 162.0 | WebDriver BiDi only; Firefox 162 has no BiDi touch override |
+| Safari | none stated | runner image | whichever Safari the macOS runner image carries, driven by safaridriver |
+| Linux | none stated | ubuntu-latest | x86_64 static musl build: no glibc floor |
+| macOS | none stated | macos-latest | arm64 only; no deployment target is set, so rustc's default applies (not verified) |
+| Windows | none stated | windows-latest | x86_64; the minimum Windows version is not stated (not verified) |
+
+Not tested: Android 30 to 35, iOS 16 to 25, older Chrome and Firefox, older macOS and Windows,
+Linux on arm64, macOS on Intel. They may work.
