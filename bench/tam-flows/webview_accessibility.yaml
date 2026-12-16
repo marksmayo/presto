@@ -39,8 +39,11 @@ name: WebView Accessibility
       # a tap on the label does not focus the field: the field is tapped where it is.
       - tapOn:
           point: 50%,37%
+      - takeScreenshot: before-typing
       - inputText: ${maestro.copiedText}
+      - takeScreenshot: after-typing
       - hideKeyboard
+      - takeScreenshot: after-hide-keyboard
       - tapOn: I accept the terms
       - tapOn: Apply coupon
 - assertVisible: Coupon applied
