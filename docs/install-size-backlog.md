@@ -184,8 +184,7 @@ passes once the change is in. Item 12 also gets a check that the Linux binary co
 - **UPX compression:** more resident memory (no page sharing), slower start, and antivirus
   false positives on Windows.
 - **Nightly `-Z build-std` with `panic_immediate_abort`, `-Zfmt-debug=none` and
-  `-Zlocation-detail=none`:** would also drop the 166 KB backtrace code, but needs a nightly
-  toolchain.
+  `-Zlocation-detail=none`:** done 2026-12-17 (see below).
 - **Dynamic glibc:** −1.1 MB, but gives back the ~1.1 MB of resident memory that static
   linking saved.
 - **QuickJS without Map, Set or Promise:** −24 KB on Windows and −114 KB on Linux, but valid
@@ -195,3 +194,23 @@ passes once the change is in. Item 12 also gets a check that the Linux binary co
 - **Another YAML parser:** the small ones are not much smaller, and YAML edge cases are a risk.
 
 Beyond the 38 items above, the remaining ideas each save under 1 KB, so they are not listed.
+
+## Done 2026-12-17 (Linux release, bench/ci/build-linux.sh)
+
+2,578,288 -> 2,016,624 bytes (-562 KB), against uiautomator's 1,980,258 (gold: within 2%, at
+most 2,019,863):
+
+- std rebuilt on a pinned nightly (`nightly-2026-12-14`, `-Zbuild-std=std,panic_abort`,
+  `-Zbuild-std-features=` for no std backtrace code), `-Cpanic=immediate-abort`,
+  `-Zlocation-detail=none`, `-Zfmt-debug=none` and the machine outliner: -458 KB. A panic now
+  aborts without a message or backtrace (still SIGABRT, exit 134), and derived `Debug` output
+  prints nothing in the release (no user-visible text used it).
+- The embedded text (JS prelude, faker lists, skill text, web scripts) packed by zopfli at build
+  time and inflated once on first use by the PNG decoder already linked: -23 KB.
+
+- anyhow without its `std` feature (no `std::backtrace` capture, so the DWARF unwinder is no
+  longer linked): -77 KB.
+- The C parts built with `-fcf-protection=none` (no `endbr64` on every function): -3.5 KB.
+
+Not done: the regex engines (fancy-regex plus regex-automata, ~307 KB, a medium-risk
+replacement), the runner's `exec` (~40 KB) and QuickJS's unicode tables.
