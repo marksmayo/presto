@@ -1,0 +1,216 @@
+name: supported-versions
+
+# The oldest versions Presto says it supports (docs/supported.toml, each platform's `oldest`),
+# run through the real device tests. Macs and emulators are scarce, so the heavy legs never run on
+# a pull request: weekly (Sunday 08:00 UTC) and when dispatched. A pull request that changes the
+# manifest or this file runs only the Linux Chrome leg, which is minutes.
+#
+# Versions are read from the manifest by the `versions` job: it is the one place they are written
+# (crates/presto/tests/supported.rs checks that this file reads them and writes none of its own).
+on:
+  schedule:
+    - cron: '0 8 * * 0'
+  pull_request:
+    paths: ['docs/supported.toml', '.github/workflows/supported-versions.yml']
+  workflow_dispatch:
+    inputs:
+      chrome:
+        description: "Oldest Chrome (Chrome for Testing), Linux"
+        type: boolean
+        default: true
+      firefox:
+        description: "Oldest Firefox (BiDi), Linux"
+        type: boolean
+        default: true
+      android:
+        description: "Oldest Android (emulator, about 1 h)"
+        type: boolean
+        default: false
+      ios:
+        description: "Oldest iOS simulator runtime (one macOS job, 1 to 2 h)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supported-versions-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.read.outputs.android }}
+      ios: ${{ steps.read.outputs.ios }}
+      chrome: ${{ steps.read.outputs.chrome }}
+      firefox: ${{ steps.read.outputs.firefox }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        shell: bash
+        run: |
+          # The `oldest = "..."` line of a platform's [section].
+          get() { sed -n "/^\[$1\]/,/^\[/s/^oldest *= *\"\([^\"]*\)\".*/\1/p" docs/supported.toml; }
+          for p in android ios chrome firefox; do
+            v=$(get $p)
+            [ -n "$v" ] || { echo "::error::docs/supported.toml has no oldest for [$p]"; exit 1; }
+            echo "$p=$v" | tee -a "$GITHUB_OUTPUT"
+          done
+
+  # Chrome for Testing at the oldest version, as web.yml installs it. The one leg a pull request runs.
+  chrome:
+    needs: versions
+    if: github.event_name != 'workflow_dispatch' || inputs.chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHROME_VERSION: ${{ needs.versions.outputs.chrome }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: supported-versions
+      - name: ffmpeg
+        timeout-minutes: 10
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          apt="sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
+          $apt update -q || echo "the package lists could not all be refreshed: installing from those there are"
+          $apt install -y -q --no-install-recommends ffmpeg
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Chrome for Testing
+        shell: bash
+        run: |
+          chrome=$(npx -y @puppeteer/browsers@3.2.6 install "chrome@$CHROME_VERSION" --path "$RUNNER_TEMP/cft" | tail -n1 | cut -d' ' -f2-)
+          echo "Chrome: $chrome"
+          test -f "$chrome"
+          "$chrome" --version
+          echo "PRESTO_CHROME=$chrome" >> "$GITHUB_ENV"
+      # Ubuntu 24.04 lets only the browsers its AppArmor profiles name make the user namespaces
+      # Chrome's sandbox needs: Chrome for Testing aborts at launch without this.
+      - name: Chrome's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Web tests
+        env:
+          PRESTO_WEB: "1"
+          ANDROID_HOME: ""
+          ANDROID_SDK_ROOT: ""
+        run: cargo test -p presto --test device_web -- --test-threads=1
+
+  # The oldest Firefox over WebDriver BiDi, as web.yml's firefox job. Not on a pull request.
+  firefox:
+    needs: versions
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.firefox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: supported-versions
+      - id: firefox
+        uses: browser-actions/setup-firefox@v1
+        with:
+          firefox-version: ${{ needs.versions.outputs.firefox }}
+      - name: Firefox
+        run: echo "Firefox at ${{ steps.firefox.outputs.firefox-path }}"
+      - name: Web tests on Firefox
+        env:
+          PRESTO_WEB: "1"
+          PRESTO_WEB_BROWSER: firefox
+          PRESTO_FIREFOX: ${{ steps.firefox.outputs.firefox-path }}
+          ANDROID_HOME: ""
+          ANDROID_SDK_ROOT: ""
+        run: cargo test -p presto --test device_web --test device_firefox -- --test-threads=1
+
+  # The agent's device tests on the oldest Android emulator, as firefox-android.yml starts one.
+  # Weekly or dispatched only.
+  android:
+    needs: versions
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: supported-versions-android
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Device tests on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+        with:
+          api-level: ${{ needs.versions.outputs.android }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -memory 4096 -noaudio -no-boot-anim -no-snapshot -no-metrics
+          disable-animations: false
+          script: PRESTO_DEVICE=emulator-5554 cargo test -p presto --test device_agent -- --test-threads=1
+
+  # The iOS agent's device tests on the oldest simulator runtime, as ios.yml starts one. One
+  # macOS job; weekly or dispatched only.
+  ios:
+    needs: versions
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.ios)
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      IOS_RUNTIME: ${{ needs.versions.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Xcode, and the oldest simulator runtime
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$x"; xcodebuild -version
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          find_runtime() { xcrun simctl list runtimes -j | jq -c --arg v "$IOS_RUNTIME" '[.runtimes[] | select(.platform == "iOS" and .isAvailable and (.version | startswith($v)))] | first // empty'; }
+          runtime=$(find_runtime)
+          if [ -z "$runtime" ]; then
+            echo "iOS $IOS_RUNTIME is not on the image: downloading it"
+            xcodebuild -downloadPlatform iOS -buildVersion "$IOS_RUNTIME"
+            runtime=$(find_runtime)
+          fi
+          [ -n "$runtime" ] || { echo "::error::no iOS $IOS_RUNTIME simulator runtime"; xcrun simctl list runtimes; exit 1; }
+          rid=$(echo "$runtime" | jq -r .identifier)
+          dtype=$(echo "$runtime" | jq -r '[.supportedDeviceTypes[] | select(.name | test("^iPhone [0-9]+$"))] | last | .identifier')
+          udid=$(xcrun simctl create presto "$dtype" "$rid")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          echo "Booted $dtype on $rid: $udid"
+      - name: Build and install the fixture app
+        working-directory: agent/ios
+        run: |
+          xcodebuild build -project PrestoAgent.xcodeproj -scheme PrestoFixture -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf -quiet
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PrestoFixture.app
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: supported-versions-ios
+      - name: iOS device tests
+        env:
+          PRESTO_IOS_DEVICE: ${{ env.UDID }}
+          TMPDIR: ${{ runner.temp }}
+          ANDROID_HOME: ""
+          ANDROID_SDK_ROOT: ""
+        run: cargo test -p presto --test device_ios -- --test-threads=1
+      - name: Agent logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: supported-ios-agent-logs
+          path: ${{ runner.temp }}/presto-ios-agent-*.log
+          if-no-files-found: ignore

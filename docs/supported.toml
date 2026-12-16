@@ -9,26 +9,30 @@
 name = "Android"
 minimum = "30"                                  # API level
 minimum_source = ["agent/android/src/dev/presto/agent/Main.java"]  # SDK_INT < 30 takes the pre-Android-11 UiAutomation path
-tested = ["36"]
+tested = ["30", "36"]
+oldest = "30"                                   # the minimum, on an emulator: supported-versions.yml
 tested_source = [".github/workflows/android-bench.yml", ".github/workflows/web-android-bench.yml", ".github/workflows/firefox-android.yml"]
 
 [ios]
 name = "iOS"
 minimum = "16.0"
 minimum_source = ["agent/ios/project.yml", "agent/ios/PrestoAgent.xcodeproj/project.pbxproj"]
-tested = ["26.2"]                               # simulator runtime
+tested = ["16.4", "26.2"]                       # simulator runtimes
+oldest = "16.4"                                 # the last iOS 16, on a simulator: supported-versions.yml
 tested_source = [".github/workflows/ios.yml", ".github/workflows/ios-bench.yml", ".github/workflows/safari-ios-bench.yml"]
 
 [chrome]
 name = "Chrome"
 minimum = "none"                                # no file states a floor
-tested = ["159.0.8154.59"]                      # Chrome for Testing, plus the runner's stable
+tested = ["130.0.6723.116", "159.0.8154.59"]    # Chrome for Testing, plus the runner's stable
+oldest = "130.0.6723.116"                       # the last Chrome 130: supported-versions.yml
 tested_source = [".github/workflows/web.yml"]
 
 [firefox]
 name = "Firefox"
 minimum = "none"                                # WebDriver BiDi only; no floor is stated
-tested = ["162.0"]
+tested = ["128.0", "162.0"]
+oldest = "128.0"                                # the ESR before the pinned release: supported-versions.yml
 tested_source = [".github/workflows/web.yml"]
 
 [safari]

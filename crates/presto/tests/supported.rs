@@ -22,6 +22,7 @@ struct Platform {
     minimum_source: Vec<String>,
     tested: Vec<String>,
     tested_source: Vec<String>,
+    oldest: Option<String>,
 }
 
 fn strings(v: &str) -> Vec<String> {
@@ -56,6 +57,7 @@ fn manifest() -> BTreeMap<String, Platform> {
             "minimum_source" => p.minimum_source = strings(value),
             "tested" => p.tested = strings(value),
             "tested_source" => p.tested_source = strings(value),
+            "oldest" => p.oldest = strings(value).into_iter().next(),
             other => panic!("unknown key {other}"),
         }
     }
@@ -127,7 +129,7 @@ fn every_tested_version_is_in_the_workflow_that_runs_it() {
         if !["android", "ios", "chrome", "firefox"].contains(&k.as_str()) {
             continue;
         }
-        for v in &p.tested {
+        for v in p.tested.iter().filter(|v| Some(*v) != p.oldest.as_ref()) {
             let want = spelled(&k, v);
             assert!(
                 p.tested_source.iter().any(|f| read(f).contains(&want)),
@@ -135,6 +137,47 @@ fn every_tested_version_is_in_the_workflow_that_runs_it() {
                 p.tested_source
             );
         }
+    }
+}
+
+#[test]
+fn the_oldest_versions_are_run_by_a_workflow_that_reads_them_from_the_manifest() {
+    let m = manifest();
+    let wf = read(".github/workflows/supported-versions.yml");
+    assert!(wf.contains("docs/supported.toml"), "the workflow does not read the manifest");
+    // Each leg takes its version from the manifest job's output, in the workflow's own words.
+    let legs = [
+        ("android", "api-level: ${{ needs.versions.outputs.android }}"),
+        ("ios", "IOS_RUNTIME: ${{ needs.versions.outputs.ios }}"),
+        ("chrome", "CHROME_VERSION: ${{ needs.versions.outputs.chrome }}"),
+        ("firefox", "firefox-version: ${{ needs.versions.outputs.firefox }}"),
+    ];
+    for (k, want) in legs {
+        let p = &m[k];
+        let oldest = p.oldest.as_deref().unwrap_or_else(|| panic!("[{k}] has no oldest"));
+        assert!(p.tested.iter().any(|v| v == oldest), "[{k}] oldest {oldest} is not in tested {:?}", p.tested);
+        assert!(wf.contains(want), "the workflow has no `{want}`");
+        let loop_line = wf.lines().find(|l| l.contains("for p in")).expect("the workflow has no loop over the platforms");
+        assert!(loop_line.split_whitespace().any(|w| w.trim_end_matches(';') == k), "the workflow does not read [{k}]'s oldest");
+        // The manifest is the one place the version is written.
+        assert!(!wf.contains(&format!("\"{oldest}\"")), "the workflow hard-codes {oldest} for [{k}]");
+        // And the oldest is the lowest of what is tested.
+        assert_eq!(p.tested.first().map(String::as_str), Some(oldest), "[{k}] lists its oldest first");
+    }
+}
+
+#[test]
+fn the_heavy_legs_never_run_on_a_pull_request() {
+    let wf = read(".github/workflows/supported-versions.yml");
+    assert!(wf.contains("schedule:") && wf.contains("workflow_dispatch:"));
+    assert!(wf.contains("permissions:\n  contents: read"), "no explicit least-privilege permissions");
+    let pr = wf.split("pull_request:").nth(1).expect("no pull_request trigger");
+    let pr = pr.split("\n\n").next().unwrap();
+    assert!(pr.contains("docs/supported.toml") && pr.contains("supported-versions.yml"), "{pr}");
+    for job in ["android", "ios", "firefox"] {
+        let body = wf.split(&format!("\n  {job}:\n")).nth(1).unwrap_or_else(|| panic!("no {job} job"));
+        let head = body.split("steps:").next().unwrap();
+        assert!(head.contains("github.event_name != 'pull_request'"), "the {job} leg can run on a pull request");
     }
 }
 
