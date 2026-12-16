@@ -342,7 +342,8 @@ fn list_devices(platform: &str) -> Result<u8> {
         println!("chrome ({})", presto::chrome::find_chrome()?.display());
         return Ok(0);
     }
-    for d in devices()? {
+    let found = if platform == "ios" { ios::devices()? } else { devices()? };
+    for d in found {
         println!("{d}");
     }
     Ok(0)
