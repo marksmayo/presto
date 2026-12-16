@@ -109,11 +109,12 @@ final class Server {
             // the system then frees it at once, where it would take its time noticing the
             // process is gone (seconds on a slow emulator), and the next agent would wait.
             if ("quit".equals(req.get("op"))) {
+                // An instrumentation's process is let go by the system once it is gone.
+                if (instr != null) android.os.Process.killProcess(android.os.Process.myPid());
                 try {
                     UiAutomation.class.getMethod("disconnect").invoke(ua);
                 } catch (Exception ignored) {
                 }
-                if (instr != null) android.os.Process.killProcess(android.os.Process.myPid());
                 System.exit(0);
             }
             long start = System.nanoTime();
