@@ -107,3 +107,46 @@ fn an_existing_install_is_replaced() {
     let run = Command::new(into.path().join("presto")).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "presto 9.9.9");
 }
+
+/// The install script with no release server named (so the real one), a `curl` first on the
+/// PATH that logs its arguments and serves the release folder `base` instead.
+fn install_from_the_default_server(base: &Path, into: &Path, log: &Path) -> Output {
+    let bin = tempfile::tempdir().unwrap();
+    let curl = bin.path().join("curl");
+    std::fs::write(
+        &curl,
+        "#!/bin/sh\necho \"$@\" >> \"$CURL_LOG\"\nout=\nurl=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in -o) out=$2; shift ;; http*) url=$1 ;; esac\n  shift\ndone\ncp \"$RELEASE_DIR/$(basename \"$url\")\" \"$out\"\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install.sh");
+    let path = format!("{}:{}", bin.path().display(), std::env::var("PATH").unwrap());
+    Command::new("sh")
+        .arg(script)
+        .env_remove("PRESTO_RELEASE_BASE")
+        .env("PATH", path)
+        .env("CURL_LOG", log)
+        .env("RELEASE_DIR", base.join("latest/download"))
+        .env("PRESTO_INSTALL_DIR", into)
+        .env("PRESTO_TARGET", TARGET)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn the_default_release_server_is_reached_over_https_with_tls_1_2_or_later_only() {
+    // A release fetched over plain http, or a redirect to it, would be anyone's to swap.
+    let base = tempfile::tempdir().unwrap();
+    release(base.path(), "latest/download", "9.9.9", false);
+    let into = tempfile::tempdir().unwrap();
+    let log = base.path().join("curl.log");
+    let out = install_from_the_default_server(base.path(), into.path(), &log);
+    assert!(out.status.success(), "{}", text(&out));
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(calls.lines().count(), 2, "{calls}");
+    for call in calls.lines() {
+        assert!(call.contains("--proto =https") && call.contains("--tlsv1.2"), "{call}");
+        assert!(call.contains("https://github.com/marksmayo/presto/releases/latest/download/"), "{call}");
+    }
+}
