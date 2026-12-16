@@ -132,6 +132,15 @@ fn a_field_that_shows_its_keys_ends_the_check_as_soon_as_before() {
 }
 
 #[test]
+fn a_command_for_the_long_lived_shell_runs_in_a_subshell_without_its_stdin_and_ends_with_the_exit_code() {
+    // The shell stays open and takes one line a command: the program's own stdin is /dev/null (it
+    // must not read the lines that follow), stderr joins stdout, and the exit code comes last.
+    let Some(got) = pace(&["line:id|-un", "line:echo|it's"]) else { return };
+    assert_eq!(got[0], "('id' '-un') </dev/null 2>&1; printf '\\001presto-exit:%d\\n' $?");
+    assert_eq!(got[1], "('echo' 'it'\\''s') </dev/null 2>&1; printf '\\001presto-exit:%d\\n' $?");
+}
+
+#[test]
 fn a_command_for_the_uiautomation_has_no_space_and_each_word_as_hex_escaped_bytes() {
     // executeShellCommand splits on spaces and runs no shell: the one `sh -c` word it is given
     // has the words hex-escaped ($'\xHH', every byte), told apart by $IFS, so nothing in a

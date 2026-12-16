@@ -42,6 +42,7 @@ public final class Instr extends Instrumentation {
             // `cmd`): from API 29 an instrumentation may take that identity.
             if (android.os.Build.VERSION.SDK_INT >= 29) ua.adoptShellPermissionIdentity();
             Exec.viaUiAutomation(ua);
+            Exec.prewarm();
             // An app's call to the clipboard service must name the app.
             Clipboard.PACKAGE = getTargetContext().getPackageName();
             Main.configure(ua);

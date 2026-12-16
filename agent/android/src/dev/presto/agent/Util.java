@@ -38,6 +38,11 @@ final class Util {
         return b.toString();
     }
 
+    /** One line for a long-lived sh: `argv` in a subshell with no stdin, stderr joined, then the exit code. */
+    static String shellLine(String[] argv) {
+        return "(" + shellQuote(argv) + ") </dev/null 2>&1; printf '\\001presto-exit:%d\\n' $?";
+    }
+
     static void sleep(long ms) {
         if (ms <= 0) return;
         try {

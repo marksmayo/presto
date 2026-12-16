@@ -5,6 +5,7 @@ import android.os.ParcelFileDescriptor;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -46,6 +47,8 @@ final class Exec {
             out = readAll(p.getInputStream());
             code = p.waitFor();
         } else {
+            Result viaShell = viaShell(argv);
+            if (viaShell != null) return viaShell;
             // The exit code comes back as the last line: the system hands back the output only.
             // executeShellCommand splits its string on spaces and runs the program, no shell: so
             // the script is one word for `sh -c`, with no space in it (see Util.shellWords).
@@ -64,6 +67,81 @@ final class Exec {
 
     /** What the script prints before the exit code: $'\x01presto-exit:' in the script. */
     private static final String MARK = "\u0001presto-exit:";
+
+    // One sh the system started as the shell and kept open: a command costs a fork there, not a
+    // round trip through the system server that starts a process of its own for each.
+    private static OutputStream shellIn;
+    private static InputStream shellOut;
+    private static boolean noShell;
+
+    /** Opens the long-lived shell ahead of the first command (off the thread that serves requests). */
+    static void prewarm() {
+        Thread t = new Thread(() -> {
+            try {
+                synchronized (Exec.class) {
+                    if (shellIn == null && !noShell) openShell();
+                }
+            } catch (Throwable ignored) {
+            }
+        }, "presto-shell");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static void openShell() throws Exception {
+        try {
+            ParcelFileDescriptor[] p = (ParcelFileDescriptor[]) UiAutomation.class.getMethod("executeShellCommandRw", String.class).invoke(viaUa, "sh");
+            shellOut = new ParcelFileDescriptor.AutoCloseInputStream(p[0]);
+            shellIn = new ParcelFileDescriptor.AutoCloseOutputStream(p[1]);
+        } catch (NoSuchMethodException e) {
+            noShell = true;
+        }
+    }
+
+    private static void closeShell() {
+        try {
+            if (shellIn != null) shellIn.close();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (shellOut != null) shellOut.close();
+        } catch (Exception ignored) {
+        }
+        shellIn = null;
+        shellOut = null;
+    }
+
+    /** The command run by the open shell (null when there is none to be had: the caller starts its own). */
+    private static synchronized Result viaShell(String[] argv) throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                if (shellIn == null && !noShell) openShell();
+                if (shellIn == null) return null;
+                shellIn.write((Util.shellLine(argv) + "\n").getBytes(StandardCharsets.UTF_8));
+                shellIn.flush();
+                ByteArrayOutputStream buf = new ByteArrayOutputStream(1 << 12);
+                byte[] chunk = new byte[1 << 14];
+                while (true) {
+                    int n = shellOut.read(chunk);
+                    if (n < 0) throw new java.io.IOException("the shell closed");
+                    buf.write(chunk, 0, n);
+                    // The exit code is the last thing a command says: MARK, digits, a newline.
+                    String all = new String(buf.toByteArray(), StandardCharsets.ISO_8859_1);
+                    int at = all.lastIndexOf(MARK);
+                    int end = at < 0 ? -1 : all.indexOf('\n', at);
+                    if (end < 0) continue;
+                    Result r = new Result();
+                    r.code = Integer.parseInt(all.substring(at + MARK.length(), end).trim());
+                    r.out = new String(buf.toByteArray(), 0, at, StandardCharsets.UTF_8);
+                    return r;
+                }
+            } catch (java.io.IOException e) {
+                closeShell();
+                if (attempt == 1) throw e;
+            }
+        }
+        return null;
+    }
 
     private static byte[] readAll(InputStream in) throws Exception {
         ByteArrayOutputStream buf = new ByteArrayOutputStream(1 << 16);
