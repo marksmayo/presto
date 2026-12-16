@@ -1195,6 +1195,19 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    fn a_browsers_profile_folder_is_private_to_the_user() {
+        // The folder holds the browser's DevToolsActivePort (the port and path anyone who reads
+        // it can drive the browser by): not readable by other users, whatever the umask.
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        for kind in ["presto-chrome", "presto-firefox"] {
+            let (p, _) = fresh_named(root.path(), kind, 7, &std::sync::atomic::AtomicU32::new(0)).unwrap();
+            assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o700, "{kind}");
+        }
+    }
+
+    #[test]
     fn a_profile_folder_that_cannot_be_made_says_so_after_a_few_names() {
         // Nowhere to make it (the temp folder gone): not looked for for ever, and none of the
         // names tried is left counted as a browser's open profile.
