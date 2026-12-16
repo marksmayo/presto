@@ -38,4 +38,4 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 
 [build-dependencies]
 # The agent jar is recompressed at build time (smaller than R8's deflate).
-zopfli = { version = "0.8", default-features = false, features = ["std"] }
+zopfli = { version = "0.8", default-features = false, features = ["std", "zlib"] }

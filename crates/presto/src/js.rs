@@ -13,10 +13,10 @@ use std::cell::RefCell;
 use std::process::Command;
 use std::rc::Rc;
 
-const PRELUDE: &str = include_str!("prelude.js");
-/// Datafaker's English word lists (Apache 2.0, datafaker/LICENSE), trimmed, for `faker`: a line
-/// per list, `name:word|word|...` (~3.7 KB under the same lists as JSON).
-const FAKER_DATA: &str = include_str!("datafaker/data.txt");
+// PRELUDE, and FAKER_DATA: Datafaker's English word lists (Apache 2.0, datafaker/LICENSE),
+// trimmed, for `faker`: a line per list, `name:word|word|...` (~3.7 KB under the same lists as
+// JSON). Both are packed into the binary (embedded.rs).
+use crate::embedded::{FAKER_DATA, PRELUDE};
 
 /// The engine starts on first use: most flows have no JavaScript, and a QuickJS runtime with
 /// the prelude costs ~150 KB of heap and ~1 ms.
@@ -203,9 +203,9 @@ fn start_engine(platform: &str, sink: Rc<RefCell<Vec<String>>>, module_dirs: Rc<
         };
         g.set("__http", Function::new(ctx.clone(), send).unwrap()).unwrap();
         g.set("__platform", platform).unwrap();
-        g.set("__fakerData", Function::new(ctx.clone(), || FAKER_DATA).unwrap()).unwrap();
+        g.set("__fakerData", Function::new(ctx.clone(), || FAKER_DATA.as_str()).unwrap()).unwrap();
         g.set("__module", Function::new(ctx.clone(), move |path: String, from: String| find_module(&path, &from, &dirs.borrow())).unwrap()).unwrap();
-        ctx.eval::<(), _>(PRELUDE).catch(&ctx).map_err(|e| e.to_string()).expect("prelude");
+        ctx.eval::<(), _>(PRELUDE.as_str()).catch(&ctx).map_err(|e| e.to_string()).expect("prelude");
     });
     Engine { _rt: rt, ctx }
 }

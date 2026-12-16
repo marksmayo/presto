@@ -45,8 +45,22 @@ fn compact_web_scripts() {
         println!("cargo:rerun-if-changed={}", src.display());
         let text = fs::read_to_string(&src).unwrap_or_else(|e| panic!("{}: {e}", src.display()));
         let compact: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("//")).collect();
-        fs::write(out.join(name), compact.join("\n")).unwrap();
+        pack(&out, &format!("{name}.z"), compact.join("\n").as_bytes());
     }
+    // The other texts the binary carries, as the sources hold them (line ends as LF).
+    for (src, packed) in [("prelude.js", "prelude.js.z"), ("datafaker/data.txt", "faker_data.txt.z"), ("skill.md", "skill.md.z")] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(src);
+        println!("cargo:rerun-if-changed={}", path.display());
+        let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).replace("\r\n", "\n");
+        pack(&out, packed, text.as_bytes());
+    }
+}
+
+/// `text` as zlib by zopfli, behind its length as four little-endian bytes (src/embedded.rs).
+fn pack(out: &Path, name: &str, text: &[u8]) {
+    let mut packed = (text.len() as u32).to_le_bytes().to_vec();
+    zopfli::compress(zopfli::Options::default(), zopfli::Format::Zlib, text, &mut packed).unwrap_or_else(|e| panic!("{name}: {e}"));
+    fs::write(out.join(name), packed).unwrap();
 }
 
 fn fnv1a(bytes: &[u8]) -> u64 {
