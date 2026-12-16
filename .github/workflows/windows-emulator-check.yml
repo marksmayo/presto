@@ -22,8 +22,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Build the tests
-        run: cargo test -p presto --test device_agent --test device_flows --no-run
+      - name: Build the branch and main
+        run: |
+          cargo build --release -p presto
+          cargo test --release -p presto --test device_agent --no-run
+          git fetch --depth=1 origin main
+          git worktree add ../main-tree FETCH_HEAD
+          (cd ../main-tree && cargo build --release -p presto && cargo test --release -p presto --test device_agent --no-run)
       - name: Device tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -35,4 +40,4 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: false
-          script: bash bench/ci/instrument-device-tests.sh
+          script: bash bench/ci/instrument-phases.sh
