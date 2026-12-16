@@ -42,6 +42,18 @@ name: WebView Accessibility
       - takeScreenshot: after-tap
       - inputText: AB
       - takeScreenshot: after-literal
+      - tapOn:
+          point: 50%,37%
+      - inputText: C
+      - takeScreenshot: after-second-tap
+      - doubleTapOn:
+          point: 50%,37%
+      - inputText: D
+      - takeScreenshot: after-double-tap
+      - longPressOn:
+          point: 50%,37%
+      - inputText: E
+      - takeScreenshot: after-long-press
       - inputText: ${maestro.copiedText}
       - takeScreenshot: after-typing
       - hideKeyboard
