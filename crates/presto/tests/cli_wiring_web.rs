@@ -143,3 +143,104 @@ fn flow_variables_from_the_command_line_and_the_shard_reach_the_flow() {
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("Flow b") && t.contains("Flow c") && t.contains("2/2 Flows Passed"), "{t}");
 }
+
+#[test]
+fn a_step_is_painted_when_the_terminal_may_be_and_a_maestro_variable_reaches_the_flow() {
+    if !enabled() {
+        return;
+    }
+    let port = page();
+    let d = tempfile::tempdir().unwrap();
+    let f = flow(d.path(), "paint.yaml", port, "- assertVisible: Hello ${MAESTRO_WHO}\n");
+    // Neither CI nor NO_COLOR is set and --no-ansi is not given: the status word is in colour.
+    let o = Command::new(env!("CARGO_BIN_EXE_presto"))
+        .args(["--platform", "web", "test", f.to_str().unwrap()])
+        .env_remove("CI")
+        .env_remove("NO_COLOR")
+        .env("MAESTRO_WHO", "World")
+        .output()
+        .unwrap();
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(0), "{t}");
+    assert!(t.contains("\x1b[32mCOMPLETED\x1b[0m"), "{t:?}");
+    assert!(t.contains("\x1b[32m1/1 Flow Passed"), "{t:?}");
+}
+
+/// `presto <args>` against the session whose file is `state`.
+fn in_session(state: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_presto")).args(args).env("PRESTO_SESSION_FILE", state).output().unwrap()
+}
+
+/// One line sent to the session on `port`, and what it answered (nothing: it closed on us).
+fn raw_request(port: u64, line: &str) -> String {
+    use std::io::BufRead;
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+    writeln!(s, "{line}").unwrap();
+    let mut reply = String::new();
+    std::io::BufReader::new(&s).read_line(&mut reply).unwrap();
+    reply
+}
+
+#[test]
+fn a_session_on_a_phone_sized_browser_looks_does_logs_saves_and_stops() {
+    if !enabled() {
+        return;
+    }
+    let port = page();
+    let url = format!("http://127.0.0.1:{port}/");
+    let d = tempfile::tempdir().unwrap();
+    let state = d.path().join("session.json");
+    let o = in_session(&state, &["--platform", "web", "--emulate", "pixel-7", "session", "start", "--app", &url]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(text(&o).contains("session started for"), "{}", text(&o));
+
+    let o = in_session(&state, &["do", &format!("openLink: {url}"), "assertVisible: Hello World"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(text(&o).contains("✓ openLink") && text(&o).contains("✓ assertVisible: Hello World"), "{}", text(&o));
+
+    // A step that fails is shown with its error, and the status is 1.
+    let o = in_session(&state, &["do", "assertTrue: ${1 == 2}"]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("✗ assertTrue"), "{}", text(&o));
+
+    let o = in_session(&state, &["look"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(text(&o).contains("Hello World"), "{}", text(&o));
+    let all = in_session(&state, &["look", "--all"]);
+    assert_eq!(all.status.code(), Some(0), "{}", text(&all));
+    assert!(text(&all).contains("Hello World"), "{}", text(&all));
+
+    let o = in_session(&state, &["session", "log"]);
+    assert!(text(&o).contains("openLink") && text(&o).contains("assertVisible: Hello World"), "{}", text(&o));
+    let flow_file = d.path().join("saved").join("flow.yaml");
+    let o = in_session(&state, &["session", "save", flow_file.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(std::fs::read_to_string(&flow_file).unwrap().contains("assertVisible: Hello World"));
+
+    // What the session does with requests that are not a user's: a line that is not JSON and a
+    // wrong token get no answer, a request it does not know is answered with 2, a ping with 0.
+    let st: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+    let port = st["port"].as_u64().unwrap();
+    let token = st["token"].as_str().unwrap();
+    assert_eq!(raw_request(port, "not json"), "");
+    assert_eq!(raw_request(port, r#"{"op":"ping","token":"wrong"}"#), "");
+    let unknown: serde_json::Value = serde_json::from_str(&raw_request(port, &format!(r#"{{"op":"bogus","token":"{token}"}}"#))).unwrap();
+    assert_eq!((unknown["code"].as_u64(), unknown["text"].as_str()), (Some(2), Some("unknown session request bogus")));
+    let pong: serde_json::Value = serde_json::from_str(&raw_request(port, &format!(r#"{{"op":"ping","token":"{token}"}}"#))).unwrap();
+    assert_eq!(pong["code"].as_u64(), Some(0));
+
+    let o = in_session(&state, &["session", "clear"]);
+    assert!(text(&o).contains("cleared"), "{}", text(&o));
+    let o = in_session(&state, &["session", "log"]);
+    assert!(!text(&o).contains("openLink"), "{}", text(&o));
+
+    let o = in_session(&state, &["session", "stop"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(text(&o).contains("session stopped"), "{}", text(&o));
+    // The serving process removes its file as it ends: waited for by the file going.
+    let gone = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while state.exists() && std::time::Instant::now() < gone {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(!state.exists(), "the session's file is removed once it stops");
+}
