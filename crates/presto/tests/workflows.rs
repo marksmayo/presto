@@ -380,6 +380,17 @@ fn the_release_smoke_test_cannot_hang() {
 }
 
 #[test]
+fn security_md_warns_that_mcp_and_do_run_host_code() {
+    // The MCP `run` tool and `presto do` take flow YAML, and a flow can run host commands.
+    let security = repo_file("SECURITY.md").replace("\r\n", "\n");
+    for needle in ["MCP", "runShell", "runScript", "presto do", "prompt injection", "sandbox"] {
+        assert!(security.contains(needle), "SECURITY.md says `{needle}` in its MCP section");
+    }
+    let cli = repo_file("docs/cli.md");
+    assert!(cli.contains("SECURITY.md") && cli.contains("runShell"), "docs/cli.md points `presto mcp` at the warning");
+}
+
+#[test]
 fn windows_unit_tests_run_on_every_change() {
     // Code under cfg(windows) (winstd's tests, for one) is compiled by no Linux job.
     let wf = repo_file(".github/workflows/ci.yml");
