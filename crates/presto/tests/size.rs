@@ -156,6 +156,20 @@ mod linux {
     }
 
     #[test]
+    fn quickjs_carries_no_asserts_or_debug_dumps() {
+        // QuickJS is compiled with -DNDEBUG (CFLAGS in build-linux.sh): its assert() expressions,
+        // leak report and bytecode dump text are dead weight in a release. Only the build of
+        // bench/ci/build-linux.sh is checked: a plain `cargo build` keeps them.
+        if std::env::var_os("PRESTO_SIZE_BIN").is_none() {
+            return;
+        }
+        let b = binary();
+        for text in ["Object leaks:", "Memory leak: %zd bytes lost", "JS_MODULE_STATUS_EVALUATING"] {
+            assert!(!contains(&b, text.as_bytes()), "the Linux release still contains {text:?}");
+        }
+    }
+
+    #[test]
     fn panic_messages_carry_no_build_paths() {
         assert!(!contains(&binary(), b"/.cargo/registry/src/"));
     }
