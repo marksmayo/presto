@@ -378,3 +378,121 @@ fn the_release_smoke_test_cannot_hang() {
     let step = &step[..step[1..].find("- name:").map_or(step.len(), |i| i + 1)];
     assert!(step.contains("timeout-minutes:"), "the Smoke test step needs a timeout-minutes");
 }
+
+// ---- The release gate: a release is main's commit, tagged for Cargo.toml's version, with green CI. ----
+
+/// The jobs a job's `needs:` names (`needs: a` or `needs: [a, b]`).
+fn needs_of(job: &str) -> Vec<String> {
+    for l in job.lines() {
+        if let Some(rest) = l.trim().strip_prefix("needs:") {
+            return rest.trim().trim_matches(|c| c == '[' || c == ']').split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        }
+    }
+    Vec::new()
+}
+
+/// The names of a workflow's jobs, in order.
+fn job_names(text: &str) -> Vec<String> {
+    let jobs_at = text.lines().position(|l| l.trim_end() == "jobs:").expect("a jobs: block");
+    text.lines()
+        .skip(jobs_at + 1)
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   ") && l.trim_end().ends_with(':') && !l.trim_start().starts_with('#'))
+        .map(|l| l.trim().trim_end_matches(':').to_string())
+        .collect()
+}
+
+/// Whether `job` waits for `target`, directly or through the jobs it needs.
+fn waits_for(text: &str, job: &str, target: &str) -> bool {
+    let mut seen = vec![job.to_string()];
+    let mut todo = vec![job.to_string()];
+    while let Some(j) = todo.pop() {
+        for n in needs_of(&job_text(text, &j).unwrap_or_default()) {
+            if n == target {
+                return true;
+            }
+            if !seen.contains(&n) {
+                seen.push(n.clone());
+                todo.push(n);
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn the_needs_readers_read_needs() {
+    let wf = "jobs:\n  a:\n    steps: []\n  b:\n    needs: a\n  c:\n    needs: [a, b]\n  d:\n    needs: c\n";
+    assert_eq!(job_names(wf), ["a", "b", "c", "d"]);
+    assert_eq!(needs_of(&job_text(wf, "a").unwrap()), Vec::<String>::new());
+    assert_eq!(needs_of(&job_text(wf, "b").unwrap()), ["a"]);
+    assert_eq!(needs_of(&job_text(wf, "c").unwrap()), ["a", "b"]);
+    assert!(waits_for(wf, "d", "a"));
+    assert!(!waits_for(wf, "a", "d"));
+    assert!(!waits_for(wf, "b", "c"));
+}
+
+#[test]
+fn every_release_job_waits_for_the_gate() {
+    let wf = repo_file(".github/workflows/release.yml");
+    assert!(job_text(&wf, "gate").is_some(), "release.yml has a `gate` job");
+    for job in job_names(&wf) {
+        if job != "gate" {
+            assert!(waits_for(&wf, &job, "gate"), "the `{job}` job must wait for the gate");
+        }
+    }
+    // The jobs that start the work and the one that publishes name it themselves.
+    for job in ["agent", "sbom", "publish"] {
+        assert!(needs_of(&job_text(&wf, job).unwrap()).contains(&"gate".to_string()), "`{job}` needs the gate directly");
+    }
+    assert!(needs_of(&job_text(&wf, "gate").unwrap()).is_empty(), "the gate is first");
+}
+
+#[test]
+fn the_gate_checks_main_the_version_and_ci() {
+    let wf = repo_file(".github/workflows/release.yml");
+    let gate = job_text(&wf, "gate").expect("a gate job");
+    assert!(gate.contains("git merge-base --is-ancestor"), "the commit must be reachable from main");
+    assert!(gate.contains("origin/main"));
+    assert!(gate.contains("fetch-depth: 0"), "the checkout has main's history");
+    assert!(gate.contains("persist-credentials: false"));
+    assert!(gate.contains("Cargo.toml") && gate.contains("TAG"), "the tag's version is Cargo.toml's");
+    assert!(gate.contains("commits/$GITHUB_SHA/check-runs") || gate.contains("commits/${{ github.sha }}/check-runs"), "the check runs of that exact commit");
+    assert!(gate.contains("${{ github.repository }}"));
+    for check in ["clippy", "coverage", "linux", "linux-size"] {
+        assert!(gate.contains(&format!("\"{check}\"")) || gate.contains(&format!(" {check} ")) || gate.contains(&format!(" {check}\n")), "the gate requires the `{check}` check");
+    }
+    // A dry run reports and never fails; a real release fails.
+    assert!(gate.contains("DRY_RUN"), "the gate reads the dry-run flag");
+    assert!(gate.contains("would fail"), "a dry run prints what would fail");
+    assert!(gate.contains("exit 1"), "a real release fails the job");
+    assert!(!gate.contains("continue-on-error"), "the gate is not allowed to be skipped over");
+    assert!(!gate.contains("gh release"), "the gate touches no release");
+}
+
+#[test]
+fn the_gate_alone_reads_checks() {
+    let wf = repo_file(".github/workflows/release.yml");
+    let gate = job_text(&wf, "gate").expect("a gate job");
+    assert!(gate.contains("checks: read"), "the gate reads check runs");
+    assert!(gate.contains("contents: read"));
+    assert!(!gate.contains(": write"), "the gate writes nothing");
+    for job in job_names(&wf) {
+        if job != "gate" {
+            assert!(!job_text(&wf, &job).unwrap().contains("checks:"), "`{job}` has no checks permission");
+        }
+    }
+    // The top-level default stays read-only (the other guard).
+    assert!(!wf.contains("checks: write"));
+}
+
+#[test]
+fn publish_waits_for_a_reviewed_release_environment() {
+    let wf = repo_file(".github/workflows/release.yml");
+    let publish = job_text(&wf, "publish").expect("a publish job");
+    assert!(publish.lines().any(|l| l.trim_end() == "    environment: release"), "publish runs in the `release` environment (required reviewers)");
+    for job in job_names(&wf) {
+        if job != "publish" {
+            assert!(!job_text(&wf, &job).unwrap().contains("environment:"), "only publish uses an environment");
+        }
+    }
+}
