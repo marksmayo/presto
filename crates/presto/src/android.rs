@@ -322,35 +322,14 @@ impl AndroidAgent {
         let prep = animations_off_script();
         let side = if animations_off { crate::adb_wire::AdbWire::local().shell(&adb.serial, &prep).ok() } else { None };
         let animations = if animations_off && side.is_none() { format!("{prep};") } else { String::new() };
-        #[cfg(not(instrument))]
-        let (child, display) = {
-            let script = agent_start_script(&remote, &animations, &token, true);
-            let (child, display) = match launch(adb, &script)? {
-                Launched::Missing => {
-                    // Straight from memory through the adb server; `adb push` of a temp file if not.
-                    if crate::adb_wire::AdbWire::local().push(&adb.serial, AGENT_JAR, &remote, 0o644).is_err() {
-                        let tmp = std::env::temp_dir().join(format!("{AGENT_NAME}-{}.jar", std::process::id()));
-                        std::fs::write(&tmp, AGENT_JAR)?;
-                        let pushed = adb.run(&["push", &tmp.to_string_lossy(), &remote]);
-                        let _ = std::fs::remove_file(&tmp);
-                        pushed?;
-                    }
-                    // The first script stopped any agent already: not again.
-                    match launch(adb, &agent_start_script(&remote, &animations, &token, false))? {
-                        Launched::Running(child, display) => (child, display),
-                        Launched::Missing => bail!("the agent is still missing on the device after pushing it"),
-                    }
-                }
-                Launched::Running(child, display) => (child, display),
-            };
-            (child, display)
-        };
         // As the instrumentation of the agent's app; app_process from the same file where that cannot be.
         #[cfg(instrument)]
         let (child, display, instrumented) = instrument::start(adb, &remote, &animations, &token)?;
         #[cfg(not(instrument))]
-        steps.mark("agent listening (app_process up)");
-        #[cfg(instrument)]
+        let (child, display, instrumented) = {
+            let (child, display) = start_app_process(adb, &remote, &animations, &token)?;
+            (child, display, false)
+        };
         steps.mark(if instrumented { "agent listening (instrumentation up)" } else { "agent listening (app_process up)" });
 
         if let Some(mut side) = side {
@@ -436,6 +415,38 @@ pub fn agent_start_script(remote: &str, animations: &str, token: &str, stop: boo
          (touch {remote}; find /data/local/tmp -maxdepth 1 -name '{AGENT_NAME}-*{KEEP_EXT}' -mtime +7 -delete) & {animations} \
          {stale}CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT} {token}"
     )
+}
+
+/// Runs a start script (`script_for(stop)`): when the agent file is not on the device it is
+/// pushed first (from memory through the adb server, else `adb push` of a temp file) and the
+/// script run again without the stop, which the first one did.
+fn run_start(adb: &Adb, remote: &str, script_for: &dyn Fn(bool) -> String) -> Result<Launched> {
+    match launch(adb, &script_for(true))? {
+        Launched::Missing => {
+            if crate::adb_wire::AdbWire::local().push(&adb.serial, AGENT_JAR, remote, 0o644).is_err() {
+                let ext = if cfg!(instrument) { "apk" } else { "jar" };
+                let tmp = std::env::temp_dir().join(format!("{AGENT_NAME}-{}.{ext}", std::process::id()));
+                std::fs::write(&tmp, AGENT_JAR)?;
+                let pushed = adb.run(&["push", &tmp.to_string_lossy(), remote]);
+                let _ = std::fs::remove_file(&tmp);
+                pushed?;
+            }
+            match launch(adb, &script_for(false))? {
+                Launched::Missing => bail!("the agent is still missing on the device after pushing it"),
+                started => Ok(started),
+            }
+        }
+        started => Ok(started),
+    }
+}
+
+/// Starts the agent as an app_process from the file at `remote`: the shell it runs in, and what it
+/// says of the display.
+fn start_app_process(adb: &Adb, remote: &str, animations: &str, token: &str) -> Result<(AgentShell, Display)> {
+    match run_start(adb, remote, &|stop| agent_start_script(remote, animations, token, stop))? {
+        Launched::Running(child, display) => Ok((child, display)),
+        _ => bail!("the agent did not start"),
+    }
 }
 
 enum Launched {

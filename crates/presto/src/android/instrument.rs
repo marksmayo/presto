@@ -5,7 +5,7 @@
 //! never says listening), the agent is started as an app_process from the same file.
 //! Not compiled in Linux and macOS builds.
 
-use super::{agent_start_script, launch, Adb, AgentShell, Display, Launched, AGENT_HASH, AGENT_JAR, AGENT_NAME, AGENT_PORT, STOP_AGENT};
+use super::{run_start, start_app_process, Adb, AgentShell, Display, Launched, AGENT_HASH, AGENT_NAME, AGENT_PORT, STOP_AGENT};
 use anyhow::{bail, Context, Result};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -79,28 +79,6 @@ pub fn launch_fallback(why: &StartFailure) -> bool {
     !matches!(why, StartFailure::NoAgent)
 }
 
-/// Runs a start script (`script_for(stop)`): when the agent file is not on the device it is
-/// pushed first (from memory through the adb server, else `adb push` of a temp file) and the
-/// script run again without the stop, which the first one did.
-fn run_start(adb: &Adb, remote: &str, script_for: &dyn Fn(bool) -> String) -> Result<Launched> {
-    match launch(adb, &script_for(true))? {
-        Launched::Missing => {
-            if crate::adb_wire::AdbWire::local().push(&adb.serial, AGENT_JAR, remote, 0o644).is_err() {
-                let tmp = std::env::temp_dir().join(format!("{AGENT_NAME}-{}.apk", std::process::id()));
-                std::fs::write(&tmp, AGENT_JAR)?;
-                let pushed = adb.run(&["push", &tmp.to_string_lossy(), remote]);
-                let _ = std::fs::remove_file(&tmp);
-                pushed?;
-            }
-            match launch(adb, &script_for(false))? {
-                Launched::Missing => bail!("the agent is still missing on the device after pushing it"),
-                started => Ok(started),
-            }
-        }
-        started => Ok(started),
-    }
-}
-
 /// Starts the agent as the instrumentation of its app, else as an app_process from the same file:
 /// the shell it runs in, what it says of the display, and whether it is an instrumentation.
 pub(super) fn start(adb: &Adb, remote: &str, animations: &str, token: &str) -> Result<(AgentShell, Display, bool)> {
@@ -114,12 +92,11 @@ pub(super) fn start(adb: &Adb, remote: &str, animations: &str, token: &str) -> R
     };
     match started {
         Ok(started) => Ok(started),
-        Err(why) if launch_fallback(&why) => match run_start(adb, remote, &|stop| agent_start_script(remote, animations, token, stop))
-            .with_context(|| format!("the agent did not start as an instrumentation ({why:?}) or as app_process"))?
-        {
-            Launched::Running(child, display) => Ok((child, display, false)),
-            _ => bail!("the agent did not start as an instrumentation ({why:?}) or as app_process"),
-        },
+        Err(why) if launch_fallback(&why) => {
+            let (child, display) = start_app_process(adb, remote, animations, token)
+                .with_context(|| format!("the agent did not start as an instrumentation ({why:?}) or as app_process"))?;
+            Ok((child, display, false))
+        }
         Err(why) => bail!("the agent did not start: {why:?}"),
     }
 }
@@ -142,4 +119,19 @@ pub(super) fn after_quit(adb: &Adb, instrumented: bool) {
             }
         });
     }
+}
+
+/// `start` for tests, which have no use for the shell it runs in: whether the agent is an
+/// instrumentation, and what it said of the display.
+#[doc(hidden)]
+pub fn start_for_test(adb: &Adb, remote: &str, animations: &str, token: &str) -> Result<(bool, Display)> {
+    let (mut shell, display, instrumented) = start(adb, remote, animations, token)?;
+    shell.kill();
+    Ok((instrumented, display))
+}
+
+/// `after_quit` for tests.
+#[doc(hidden)]
+pub fn after_quit_for_test(adb: &Adb, instrumented: bool) {
+    after_quit(adb, instrumented)
 }
