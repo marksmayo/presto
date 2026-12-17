@@ -50,13 +50,36 @@ fn adb_server() {
                             if script.starts_with("l=$(cmd settings list global)") {
                                 return;
                             }
-                            let said: &[u8] = if serial == "serial-ok" { b"listening {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n" } else { b"boom\n" };
+                            let said: &[u8] = match serial.as_str() {
+                                "serial-ok" => b"listening {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
+                                "serial-missing" if script.starts_with("p=$(pidof") => b"missing\n",
+                                "serial-missing" => b"listening {}\n",
+                                _ => b"boom\n",
+                            };
                             let _ = s.write_all(said);
-                            if serial == "serial-ok" {
+                            if serial == "serial-ok" || (serial == "serial-missing" && !script.starts_with("p=$(pidof")) {
                                 // The agent's shell stays until this end is let go.
                                 let _ = s.read(&mut [0u8; 1]);
                             }
                             return;
+                        } else if body == "sync:" {
+                            let _ = s.write_all(b"OKAY");
+                            // A push: SEND, DATA... and DONE, each with its length; answered OKAY.
+                            loop {
+                                let mut head = [0u8; 8];
+                                if s.read_exact(&mut head).is_err() {
+                                    return;
+                                }
+                                let n = u32::from_le_bytes(head[4..].try_into().unwrap()) as usize;
+                                if &head[..4] == b"DONE" {
+                                    let _ = s.write_all(b"OKAY\0\0\0\0");
+                                    return;
+                                }
+                                let mut body = vec![0u8; n];
+                                if s.read_exact(&mut body).is_err() {
+                                    return;
+                                }
+                            }
                         } else if body.contains(":forward:") {
                             let _ = s.write_all(b"OKAYOKAY");
                         } else {
@@ -236,5 +259,57 @@ mod sdk {
         DEVICES_ASKED.store(0, Ordering::SeqCst);
         let serial = presto::android::start_emulator(Some("Tablet"), std::time::Duration::from_secs(20)).unwrap();
         assert_eq!(serial, "emulator-5554");
+    }
+}
+
+#[test]
+fn an_agent_missing_from_the_device_is_pushed_and_started_and_asked_for_a_display_it_did_not_give() {
+    adb_server();
+    stand_in_agent("serial-missing");
+    let mut agent = AndroidAgent::start(&Adb::new("serial-missing")).unwrap();
+    // The agent's listening line carried no display: it is asked for one (this stand-in's reply
+    // has none either, so the display is the empty one).
+    assert_eq!(agent.display().width, 0);
+    agent.client().ping().unwrap();
+}
+
+#[cfg(unix)]
+mod recording {
+    use super::*;
+    use presto::agent::AgentClient;
+    use presto::android::Display;
+    use presto::android_device::AndroidDevice;
+    use presto::device::Device;
+
+    fn device() -> AndroidDevice {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let _hello = read_frame(&mut s);
+            while let Ok(_req) = read_frame(&mut s) {
+                if write_frame(&mut s, &json!({"ok": true, "code": 0, "out": ""})).is_err() {
+                    return;
+                }
+            }
+        });
+        let client = AgentClient::connect(addr, "t").unwrap();
+        AndroidDevice::stand_in(AndroidAgent::stand_in(client, Display { width: 1080, height: 2400, rotation: 0, sdk: 34 }))
+    }
+
+    #[test]
+    fn a_recording_is_started_stopped_and_pulled_and_only_one_runs_at_a_time() {
+        adb_server();
+        let mut d = device();
+        let e = d.stop_recording().unwrap_err().to_string();
+        assert!(e.contains("no recording is running"), "{e}");
+        let out = std::env::temp_dir().join(format!("presto-rec-{}.mp4", std::process::id()));
+        d.start_recording(&out).unwrap();
+        let e = d.start_recording(&out).unwrap_err().to_string();
+        assert!(e.contains("a recording is already running"), "{e}");
+        d.stop_recording().unwrap();
+        // Stopped: another may start.
+        d.start_recording(&out).unwrap();
+        d.stop_recording().unwrap();
     }
 }
