@@ -90,6 +90,7 @@ running. What a page has no use for (the volume keys, notifications, media) is n
 - [Maestro compatibility](docs/maestro-compatibility.md): what runs, what differs, what does not.
 - [Troubleshooting](docs/troubleshooting.md): the error messages and what to do about them.
 - [Architecture](docs/architecture.md): how the agents, the host and the web drivers fit together.
+- [How the benchmark scores tools](docs/benchmark-methodology.md): the medal rule, which batch is scored, what the tables leave out, and how to rerun it.
 
 ## How it works
 
@@ -169,7 +170,8 @@ Maestro, Appium, Tester Army's e2e and Software Mansion's Argent — resets the 
 every run, and writes a results file; `presto-bench report` turns it into a self-contained
 HTML page with the medal tables. Three sets of flows: `bench/flows` against Android's Settings
 app, speedrun's own benchmark app, and Tester Army's mobile benchmark app (`bench/tam-flows`).
-See [docs/benchmark.md](docs/benchmark.md) for the metrics and how to run it.
+See [docs/benchmark.md](docs/benchmark.md) for the metrics and how to run it, and
+[docs/benchmark-methodology.md](docs/benchmark-methodology.md) for how the scores are computed.
 
 ```sh
 cargo build --release -p presto -p presto-bench
@@ -184,6 +186,8 @@ a medal event of its own in each field, so a tool that wins on one platform and 
 shows it.
 
 ### Latest results
+
+Medals are awarded within 2% of the leader. Presto is scored on its latest batch and the other tools on their best: see [the methodology](docs/benchmark-methodology.md#which-batch-is-scored). Events Presto does not win, and how to recount them, are in [what the tables do not show](docs/benchmark-methodology.md#what-the-tables-do-not-show).
 
 <!-- benchmark:start -->
 Each of the 182 performance events and 53 features is a medal event. A performance metric is an event of its own on each platform and host (Android (Linux runner), Android (Windows runner), iOS (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
@@ -502,12 +506,12 @@ Each of the 123 performance events is a medal event. A performance metric is an 
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 121 | 2 | 0 | 123 |
-| [playwright](https://github.com/microsoft/playwright) | 8 | 20 | 14 | 42 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 7 | 12 | 30 | 49 |
-| [chromedp](https://github.com/chromedp/chromedp) | 6 | 74 | 7 | 87 |
-| [puppeteer](https://github.com/puppeteer/puppeteer) | 6 | 25 | 63 | 94 |
-| [e2e](https://github.com/tester-army/e2e) | 6 | 0 | 3 | 9 |
+| [presto](https://github.com/marksmayo/presto) | 122 | 1 | 0 | 123 |
+| [playwright](https://github.com/microsoft/playwright) | 8 | 13 | 23 | 44 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 7 | 13 | 22 | 42 |
+| [chromedp](https://github.com/chromedp/chromedp) | 6 | 75 | 6 | 87 |
+| [puppeteer](https://github.com/puppeteer/puppeteer) | 6 | 23 | 64 | 93 |
+| [e2e](https://github.com/tester-army/e2e) | 6 | 0 | 2 | 8 |
 | [webdriverio](https://github.com/webdriverio/webdriverio) | 6 | 0 | 0 | 6 |
 | [cypress](https://github.com/cypress-io/cypress) | 0 | 0 | 3 | 3 |
 | [vibium](https://github.com/VibiumDev/vibium) | 0 | 0 | 1 | 1 |
@@ -590,13 +594,13 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub Windows runner.
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 40 | 1 | 0 | 41 |
-| [playwright](https://github.com/microsoft/playwright) | 2 | 19 | 9 | 30 |
-| [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 17 | 12 | 31 |
-| [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 6 | 16 | 24 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 0 | 1 | 3 |
+| [presto](https://github.com/marksmayo/presto) | 41 | 0 | 0 | 41 |
+| [puppeteer](https://github.com/puppeteer/puppeteer) | 2 | 15 | 13 | 30 |
+| [playwright](https://github.com/microsoft/playwright) | 2 | 12 | 18 | 32 |
+| [selenium](https://github.com/SeleniumHQ/selenium) | 2 | 7 | 8 | 17 |
 | [webdriverio](https://github.com/webdriverio/webdriverio) | 2 | 0 | 0 | 2 |
-| [chromedp](https://github.com/chromedp/chromedp) | 1 | 8 | 1 | 10 |
+| [e2e](https://github.com/tester-army/e2e) | 2 | 0 | 0 | 2 |
+| [chromedp](https://github.com/chromedp/chromedp) | 1 | 9 | 0 | 10 |
 | [cypress](https://github.com/cypress-io/cypress) | 0 | 0 | 2 | 2 |
 | [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 0 | 0 | 0 |
 | [vibium](https://github.com/VibiumDev/vibium) | 0 | 0 | 0 | 0 |
@@ -608,46 +612,46 @@ Chrome for Testing 159.0.8154.59, headless, 1280 x 800; GitHub Windows runner.
 | Metric | presto | maestro | playwright | puppeteer | selenium | webdriverio | vibium | cypress | e2e | chromedp |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Install size | **2.6 MB** | 396.3 MB | 14.0 MB | 27.2 MB | 25.7 MB | 54.9 MB | 19.1 MB | 18.3 MB | 78.4 MB | 6.7 MB |
-| CLI start (--version) | 7 ms | 1669 ms | 373 ms | 214 ms | 145 ms | 421 ms | 50 ms | 44 ms | 45 ms | **6 ms** |
-| Peak host memory | **6.6 MB** | 271.9 MB | 97.0 MB | 58.7 MB | 51.3 MB | 107.7 MB | 39.6 MB | 36.4 MB | 38.2 MB | 9.0 MB |
-| Host CPU time, whole suite | **53.69 s** | 869.95 s | 116.55 s | 92.16 s | 107.67 s | 175.88 s | 141.36 s | 807.50 s | 247.33 s | 55.67 s |
-| Runs passed | **100%** | 59% | **100%** | **100%** | **100%** | **100%** | 97% | 97% | **100%** | 39% |
-| aria_hidden_flow | **0.55 s** | 13.59 s | 1.53 s | 1.83 s | 1.63 s | 2.34 s | 2.31 s | 7.77 s | 2.92 s | 1.67 s |
-| async_states | **2.89 s** | — | 3.95 s | 3.86 s | 4.54 s | 5.35 s | 5.18 s | 12.62 s | 5.72 s | 4.22 s |
-| cart_totals | **0.76 s** | 17.19 s | 1.94 s | 1.97 s | 2.00 s | 2.85 s | 2.68 s | 9.89 s | 3.61 s | 1.59 s |
-| checkout_review | **0.61 s** | 12.73 s | 1.66 s | 1.73 s | 1.70 s | 2.37 s | 2.32 s | 8.72 s | 3.03 s | — |
-| context_menu_trap | **0.75 s** | 24.78 s | 1.94 s | 1.94 s | 1.99 s | 2.91 s | 2.70 s | 9.63 s | 3.43 s | — |
-| control_inventory | **1.45 s** | — | 2.74 s | 2.37 s | 3.39 s | 4.44 s | 4.15 s | 12.19 s | 4.78 s | 2.50 s |
-| date_picker | **0.61 s** | 26.06 s | 1.95 s | 1.72 s | 1.89 s | 2.87 s | 3.09 s | 7.98 s | 3.13 s | 1.37 s |
-| debounced_search | **1.95 s** | 17.28 s | 2.88 s | 3.51 s | 3.70 s | 4.37 s | 4.26 s | 11.74 s | 4.95 s | — |
-| deferred_dialog | **1.62 s** | — | 3.03 s | 2.37 s | 2.95 s | 3.70 s | 3.54 s | — | 4.43 s | — |
-| div_soup | **0.68 s** | 27.06 s | 1.82 s | 1.84 s | 1.94 s | 2.62 s | 2.78 s | 8.92 s | 3.36 s | — |
-| filter_deep_link | **0.69 s** | 12.62 s | 1.82 s | 1.79 s | 1.79 s | 2.50 s | 2.38 s | 9.32 s | 3.13 s | — |
-| gift_card_purchase | **0.78 s** | — | 1.99 s | 1.95 s | 1.98 s | 2.82 s | 2.63 s | 10.19 s | 3.69 s | — |
-| iframe_form | **0.61 s** | — | 1.82 s | 1.80 s | 1.82 s | 2.53 s | 2.39 s | 8.39 s | 3.17 s | — |
-| infinite_scroll | **2.89 s** | — | 3.90 s | 4.11 s | 4.74 s | 5.93 s | 5.36 s | 13.57 s | 6.62 s | 4.49 s |
-| kanban_board | **1.09 s** | 17.03 s | 2.03 s | 1.99 s | 2.90 s | 3.67 s | 3.06 s | 10.62 s | 3.84 s | — |
-| login_form | **0.69 s** | 24.08 s | 1.71 s | 1.67 s | 1.83 s | 2.51 s | 2.38 s | 8.76 s | 3.09 s | — |
-| lying_labels | **0.71 s** | 19.35 s | 1.89 s | 1.81 s | 1.90 s | 2.62 s | 2.53 s | 9.37 s | 3.31 s | — |
-| native_dialogs | **0.72 s** | — | 1.87 s | 1.86 s | 1.77 s | 2.62 s | 2.56 s | 10.05 s | 3.59 s | 1.57 s |
-| new_tab_flow | **0.67 s** | — | 1.80 s | 2.14 s | 2.08 s | 2.46 s | 3.41 s | 8.62 s | 3.12 s | — |
-| newsletter_signup | **0.85 s** | 20.31 s | 2.24 s | 2.37 s | 2.36 s | 3.18 s | 3.00 s | 10.52 s | 3.73 s | — |
-| onboarding_wizard | **1.36 s** | — | 2.99 s | 2.48 s | 4.46 s | 5.77 s | 5.82 s | 14.23 s | 6.36 s | — |
-| order_history | **0.65 s** | 18.55 s | 1.75 s | 1.72 s | 1.67 s | 2.39 s | 2.42 s | 8.70 s | 3.07 s | — |
-| otp_auto_advance | **0.98 s** | — | 2.37 s | 1.88 s | 2.18 s | 2.97 s | 2.72 s | 9.44 s | 3.55 s | — |
-| overlay_trap | **1.17 s** | 17.00 s | 2.38 s | 2.02 s | 2.33 s | 3.16 s | 3.08 s | 10.31 s | 4.00 s | — |
-| playbook_cleanup | **0.65 s** | 22.98 s | 1.72 s | 1.84 s | 1.78 s | 2.54 s | 2.42 s | 7.97 s | 3.00 s | — |
-| price_sorting | **0.72 s** | 12.24 s | 2.13 s | 2.25 s | 2.16 s | 3.10 s | 2.88 s | 10.16 s | 3.52 s | — |
-| product_reviews | **0.72 s** | 12.37 s | 1.99 s | 1.94 s | 1.90 s | 2.73 s | 2.52 s | 10.00 s | 3.40 s | 1.53 s |
-| promo_storefront | **1.81 s** | 22.70 s | 2.90 s | 2.40 s | 2.90 s | 3.51 s | 3.54 s | 9.77 s | 4.16 s | — |
-| saved_addresses | **0.67 s** | 15.49 s | 1.84 s | 1.87 s | 1.83 s | 2.57 s | 2.53 s | 9.27 s | 3.30 s | — |
-| shadow_dom_form | **0.74 s** | — | 1.97 s | 1.87 s | 1.89 s | 2.81 s | — | 10.02 s | 3.60 s | 1.63 s |
-| stale_dom | **0.56 s** | — | 1.56 s | 1.66 s | 1.62 s | 2.38 s | 2.36 s | 7.69 s | 2.94 s | — |
-| sticky_chrome | **0.80 s** | — | 2.18 s | 2.35 s | 2.30 s | 3.16 s | 3.08 s | 10.43 s | 3.77 s | — |
-| virtualized_table | **3.80 s** | — | 8.37 s | 14.94 s | 16.51 s | 26.55 s | 16.20 s | 77.42 s | 25.31 s | — |
-| wishlist | **0.62 s** | 21.14 s | 1.72 s | 1.68 s | 1.89 s | 2.63 s | 2.53 s | 8.97 s | 3.15 s | — |
-| Whole app suite (sum) | **36.81 s** | — | 80.39 s | 85.50 s | 94.33 s | 130.91 s | — | — | 149.78 s | — |
-| App flows passed | **100%** | 59% | **100%** | **100%** | **100%** | **100%** | 97% | 97% | **100%** | 39% |
+| CLI start (--version) | **5 ms** | 1336 ms | 288 ms | 157 ms | 118 ms | 340 ms | 45 ms | 40 ms | 42 ms | 6 ms |
+| Peak host memory | **6.7 MB** | 265.8 MB | 95.6 MB | 58.2 MB | 51.0 MB | 107.3 MB | 39.5 MB | 36.2 MB | 37.9 MB | 9.0 MB |
+| Host CPU time, whole suite | **51.02 s** | 850.86 s | 110.83 s | 86.02 s | 97.83 s | 156.14 s | 132.56 s | 717.34 s | 227.81 s | **51.02 s** |
+| Runs passed | **100%** | 59% | **100%** | **100%** | **100%** | **100%** | 97% | 97% | **100%** | 41% |
+| aria_hidden_flow | **0.77 s** | 15.40 s | 2.51 s | 2.41 s | 2.41 s | 3.48 s | 3.17 s | 9.78 s | 3.34 s | — |
+| async_states | **2.81 s** | — | 3.95 s | 3.70 s | 4.26 s | 5.01 s | 4.98 s | 12.50 s | 5.63 s | — |
+| cart_totals | **0.59 s** | 13.19 s | 1.61 s | 1.80 s | 1.72 s | 2.15 s | 2.25 s | 6.23 s | 2.30 s | — |
+| checkout_review | **0.74 s** | 14.32 s | 2.09 s | 2.06 s | 2.20 s | 2.93 s | 2.76 s | 10.34 s | 3.72 s | — |
+| context_menu_trap | **0.86 s** | 25.41 s | 2.02 s | 2.15 s | 2.13 s | 3.09 s | 2.88 s | 11.13 s | 3.98 s | — |
+| control_inventory | **1.48 s** | — | 3.06 s | 2.69 s | 3.60 s | 4.68 s | 4.52 s | 12.12 s | 4.74 s | — |
+| date_picker | **0.77 s** | 26.77 s | 2.48 s | 3.42 s | 2.29 s | 3.18 s | 3.51 s | 10.47 s | 3.50 s | — |
+| debounced_search | **2.00 s** | 16.76 s | 2.81 s | 2.71 s | 3.34 s | 4.11 s | 4.03 s | 11.44 s | 4.82 s | 3.01 s |
+| deferred_dialog | **1.42 s** | — | 2.29 s | 1.97 s | 2.71 s | 3.15 s | 3.12 s | — | 3.29 s | 2.45 s |
+| div_soup | **0.80 s** | 28.49 s | 2.09 s | 2.04 s | 2.34 s | 3.24 s | 3.15 s | 10.54 s | 4.04 s | — |
+| filter_deep_link | **0.81 s** | 13.55 s | 2.02 s | 2.04 s | 1.93 s | 2.74 s | 2.61 s | 10.45 s | 3.75 s | — |
+| gift_card_purchase | **0.81 s** | — | 2.23 s | 2.16 s | 2.39 s | 3.12 s | 3.01 s | 10.47 s | 3.70 s | — |
+| iframe_form | **0.80 s** | — | 2.22 s | 1.94 s | 2.25 s | 3.46 s | 2.79 s | 9.22 s | 3.49 s | 1.78 s |
+| infinite_scroll | **2.80 s** | — | 3.83 s | 3.95 s | 4.41 s | 5.45 s | 5.05 s | 12.86 s | 6.36 s | — |
+| kanban_board | **0.89 s** | 13.06 s | 1.74 s | 1.85 s | 2.57 s | 3.00 s | 2.59 s | 6.68 s | 2.50 s | — |
+| login_form | **0.82 s** | 25.77 s | 2.10 s | 2.21 s | 2.21 s | 3.07 s | 2.84 s | 10.40 s | 3.85 s | — |
+| lying_labels | **0.82 s** | 20.05 s | 1.94 s | 1.99 s | 2.02 s | 2.86 s | 2.75 s | 10.39 s | 3.84 s | 1.68 s |
+| native_dialogs | **0.79 s** | — | 2.20 s | 2.15 s | 2.10 s | 2.92 s | 2.90 s | 10.48 s | 3.62 s | — |
+| new_tab_flow | **0.74 s** | — | 2.24 s | 2.06 s | 2.37 s | 3.03 s | 3.24 s | 8.76 s | 3.39 s | — |
+| newsletter_signup | **0.76 s** | 19.98 s | 1.96 s | 2.11 s | 2.02 s | 2.85 s | 2.60 s | 10.25 s | 3.52 s | — |
+| onboarding_wizard | **1.16 s** | — | 2.12 s | 1.87 s | 2.81 s | 3.72 s | 4.53 s | 9.59 s | 4.15 s | — |
+| order_history | **0.81 s** | 19.24 s | 2.05 s | 1.99 s | 2.06 s | 3.01 s | 2.83 s | 10.25 s | 3.85 s | — |
+| otp_auto_advance | **1.06 s** | — | 2.19 s | 2.15 s | 2.44 s | 3.10 s | 3.08 s | 10.47 s | 4.08 s | — |
+| overlay_trap | **1.30 s** | 19.34 s | 2.50 s | 2.44 s | 2.61 s | 3.48 s | 3.49 s | 11.21 s | 4.15 s | — |
+| playbook_cleanup | **0.78 s** | 23.90 s | 2.55 s | 2.50 s | 2.07 s | 3.07 s | 3.33 s | 9.29 s | 3.61 s | — |
+| price_sorting | **0.70 s** | 12.25 s | 1.94 s | 2.04 s | 1.82 s | 2.78 s | 2.59 s | 10.00 s | 3.38 s | — |
+| product_reviews | **0.54 s** | 9.04 s | 1.63 s | 1.73 s | 1.62 s | 2.14 s | 2.16 s | 6.07 s | 2.17 s | 1.59 s |
+| promo_storefront | **1.94 s** | 24.00 s | 2.98 s | 2.60 s | 3.28 s | 4.00 s | 3.91 s | 11.39 s | 4.82 s | — |
+| saved_addresses | **0.78 s** | 16.64 s | 2.03 s | 2.02 s | 1.96 s | 2.92 s | 2.73 s | 10.18 s | 3.80 s | 1.69 s |
+| shadow_dom_form | **0.81 s** | — | 2.09 s | 2.28 s | 2.27 s | 3.19 s | — | 10.66 s | 3.72 s | — |
+| stale_dom | **0.74 s** | — | 2.04 s | 1.93 s | 2.25 s | 3.05 s | 3.18 s | 8.62 s | 3.19 s | — |
+| sticky_chrome | **0.74 s** | — | 1.98 s | 2.00 s | 1.92 s | 2.77 s | 2.69 s | 10.01 s | 3.51 s | 1.71 s |
+| virtualized_table | **3.58 s** | — | 7.70 s | 14.56 s | 15.18 s | 22.32 s | 15.87 s | 47.43 s | 19.80 s | — |
+| wishlist | **0.78 s** | 22.43 s | 2.06 s | 2.07 s | 2.13 s | 3.09 s | 2.94 s | 10.30 s | 3.91 s | 1.79 s |
+| Whole app suite (sum) | **38.01 s** | — | 83.24 s | 89.61 s | 95.69 s | 130.16 s | — | — | 145.51 s | — |
+| App flows passed | **100%** | 59% | **100%** | **100%** | **100%** | **100%** | 97% | 97% | **100%** | 41% |
 
 </details>
 
@@ -1495,7 +1499,7 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 Safari runs on the macOS runner only, on the desktop, and only two tools can drive it: presto and Selenium, both through safaridriver, which allows one session at a time. Playwright's WebKit build is not Safari, and Puppeteer, Cypress and e2e have no Safari mode.
 
-Between runs the harness idles for 12 seconds, outside any run's timer, for every tool. A Safari session started within about 10 seconds of the last one ending waits for Safari to finish closing it, whichever tool starts it (9.1 s with no idle, 0.9 s after 10 s: `bench/ci/safari-startup-probe.py`); without the idle, both tools paid that on every flow and a flow's own time (0.5 to 2.3 s for presto) was hidden under it.
+Between runs the harness idles for 12 seconds, outside any run's timer, for every tool. A Safari session started within about 10 seconds of the last one ending waits for Safari to finish closing it, whichever tool starts it (9.1 s with no idle, 0.9 s after 10 s, from a probe that is not kept in the repository); without the idle, both tools paid that on every flow and a flow's own time (0.5 to 2.3 s for presto) was hidden under it.
 
 <!-- benchmark-safari:start -->
 Each of the 41 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.

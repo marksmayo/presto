@@ -1,0 +1,4 @@
+# Windows: the C runtime is linked into presto.exe, not loaded from vcruntime140.dll and the
+# api-ms-win-crt-* DLLs: each of those is a DLL load at every `presto --version` (and every run).
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

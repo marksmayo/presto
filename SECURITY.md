@@ -66,7 +66,9 @@ GitHub and check it against the SHA-256 checksum published beside it in the same
 replace or install the binary. `install.sh` reaches the release server over HTTPS with TLS 1.2
 or later only. That detects a corrupted or truncated download. It does not
 protect against a compromised release, because the archive and its checksum come from the same
-place and the release files are not signed.
+place, and neither tool checks a signature. The release files are not signed with a platform
+certificate. They do carry GitHub build-provenance attestations and a CycloneDX SBOM; to check
+them yourself see "Verifying a release" in `docs/release.md` (`gh attestation verify`).
 
 ## What we do not do
 

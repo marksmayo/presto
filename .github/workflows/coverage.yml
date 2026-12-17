@@ -67,7 +67,7 @@ jobs:
       - name: Web tests
         env:
           PRESTO_WEB: "1"
-        run: cargo llvm-cov --locked --no-report --release -p presto --test device_web -- --test-threads=1
+        run: cargo llvm-cov --locked --no-report --release -p presto --test device_web --test cli_wiring_web -- --test-threads=1
       # The web tests on Firefox count too: its WebDriver BiDi path is only run there.
       - id: firefox
         uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1
