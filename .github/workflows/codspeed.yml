@@ -11,25 +11,27 @@ on:
 
 permissions:
   contents: read
-  id-token: write # OpenID Connect authentication with CodSpeed
 
 jobs:
   benchmarks:
     name: Run benchmarks
+    permissions:
+      contents: read
+      id-token: write # OpenID Connect authentication with CodSpeed
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Rust toolchain, cache and cargo-codspeed
-        uses: moonrepo/setup-rust@v1
+        uses: moonrepo/setup-rust@abb2d32350334249b178c401e5ec5836e0cd88d3 # v1
         with:
-          channel: stable
+          channel: 1.100.1
           cache-target: release
           bins: cargo-codspeed
       - name: Build the benchmarks
         run: cargo codspeed build -m simulation -p presto-benches
       - name: Run the benchmarks
-        uses: CodSpeedHQ/action@v5
+        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5
         with:
           mode: simulation
           run: cargo codspeed run -p presto-benches

@@ -16,21 +16,25 @@ concurrency:
   group: coverage-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: 1.100.1
           components: llvm-tools-preview
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
         with:
           tool: cargo-llvm-cov@0.9.1
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # A web recording is Chrome's screencast made a video by ffmpeg.
       # Twice it hung for the whole step: apt waiting on dpkg's lock while the runner's own
       # updates held it. The lock is waited for a while, and the package lists are fresh.
@@ -55,7 +59,7 @@ jobs:
         # `cargo test --release -p presto --test size`). Nor a test of how fast a decode is:
         # instrumented code is slower (the plain test jobs time it).
         run: |
-          cargo llvm-cov --no-report --release --workspace -- --exact \
+          cargo llvm-cov --locked --no-report --release --workspace -- --exact \
             --skip release::the_binary_fits_its_budget --skip release::no_name_resolver_is_linked \
             --skip linux::unwind_tables_are_stripped --skip linux::no_notes_comments_or_build_id \
             --skip linux::panic_messages_carry_no_build_paths --skip linux::the_release_is_static \
@@ -63,10 +67,10 @@ jobs:
       - name: Web tests
         env:
           PRESTO_WEB: "1"
-        run: cargo llvm-cov --no-report --release -p presto --test device_web -- --test-threads=1
+        run: cargo llvm-cov --locked --no-report --release -p presto --test device_web -- --test-threads=1
       # The web tests on Firefox count too: its WebDriver BiDi path is only run there.
       - id: firefox
-        uses: browser-actions/setup-firefox@v1
+        uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1
         with:
           firefox-version: "162.0"
       - name: Web tests on Firefox
@@ -74,7 +78,7 @@ jobs:
           PRESTO_WEB: "1"
           PRESTO_WEB_BROWSER: firefox
           PRESTO_FIREFOX: ${{ steps.firefox.outputs.firefox-path }}
-        run: cargo llvm-cov --no-report --release -p presto --test device_web --test device_firefox --test firefox_android_stand_in -- --test-threads=1
+        run: cargo llvm-cov --locked --no-report --release -p presto --test device_web --test device_firefox --test firefox_android_stand_in -- --test-threads=1
       - name: Report
         run: |
           cargo llvm-cov report --release --summary-only
@@ -84,7 +88,7 @@ jobs:
           cargo llvm-cov report --release --show-missing-lines
       # Kept, so a file's uncovered lines can be read after the run (not only its totals).
       - name: The coverage data
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-${{ github.run_id }}
           path: |

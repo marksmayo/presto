@@ -990,6 +990,13 @@ impl<'a> Runner<'a> {
                     bail!("{} did not show before what the next step waits for", describe_selector(sel));
                 }
             }
+            // iOS's tree can split a page's text into an element a word or number: the text is
+            // there, joined, with no screenshot to read (and no wait to the end of the lookup).
+            if recognize && self.dev.platform() == "ios" {
+                if let Some(line) = crate::recognize::joined(&screen, sel) {
+                    return Ok((crate::recognize::lines_tree(&[line], screen.width, screen.height), 1));
+                }
+            }
             if recognize && !merged_looked && !crate::recognize::merged_frames(&screen, sel).is_empty() {
                 match &merged_since {
                     Some((held, since)) if same_elements(held, &screen.elements) => {
@@ -1244,7 +1251,11 @@ impl<'a> Runner<'a> {
                     let after: std::collections::HashSet<&String> = screen.elements.iter().map(|e| &e.text).collect();
                     before.elements.iter().all(|e| after.contains(&e.text))
                 };
-                if (moved || busy && !settled.changed) && same && unreacted() {
+                // A native alert (a page's confirm) over the screen is the app's answer: a tap
+                // now would land on its button.
+                let has_alert = |t: &ScreenTree| t.elements.iter().any(|e| &*e.class == "Alert");
+                let alerted = has_alert(&screen) && !has_alert(before);
+                if (moved || busy && !settled.changed) && same && unreacted() && !alerted {
                     self.act(Act::Tap(bx, by))?;
                 }
             }

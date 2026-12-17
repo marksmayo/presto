@@ -89,9 +89,112 @@ pub fn find(lines: &[Line], screen: &ScreenTree, sel: &Selector) -> Result<Optio
         let (x, y) = all.elements[i].bounds.center();
         merged.iter().any(|m| m.contains(x, y))
     };
-    let Some(&i) = found.iter().find(inside).or(found.first()) else { return Ok(None) };
+    let Some(&i) = found.iter().find(inside).or(found.first()) else {
+        return Ok(find_loosely(lines, sel).map(|l| lines_tree(&[l], screen.width, screen.height)));
+    };
     let l = &all.elements[i];
     Ok(Some(lines_tree(&[Line { text: l.text.clone(), bounds: l.bounds }], screen.width, screen.height)))
+}
+
+/// `s` without whitespace and its ASCII letters lowercase, appended to `out`: all a text that is
+/// ASCII can be matched against (KELVIN SIGN is the one other letter that lowercases to ASCII, a
+/// `k`; any other non-ASCII one stays itself and matches nothing).
+fn squeeze(s: &str, out: &mut String) {
+    for c in s.chars().filter(|c| !c.is_whitespace()) {
+        out.push(if c == '\u{212a}' { 'k' } else { c.to_ascii_lowercase() });
+    }
+}
+
+/// A text with its spacing, and its breaks between lines, left out of the match: a page's
+/// "Progress: 1 / 3" read back as "Progress: 1/ 3", or its "September 17, 2026" wrapped after the
+/// comma. Only for a selector of one plain text (no regex, no index): the line, or the lines that
+/// follow each other (each starting within a line's height of the last's end) whose texts make
+/// it, as one line with the first's frame.
+fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
+    if sel.index.is_some() {
+        return None;
+    }
+    let mut want = String::new();
+    squeeze(&crate::select::plain_text(sel.text.as_deref()?)?, &mut want);
+    let mut have = String::new();
+    for start in 0..lines.len() {
+        have.clear();
+        for end in start..lines.len() {
+            if end > start {
+                let (prev, next) = (&lines[end - 1].bounds, &lines[end].bounds);
+                if next.top - prev.bottom > prev.bottom - prev.top {
+                    break;
+                }
+            }
+            squeeze(&lines[end].text, &mut have);
+            if have == want {
+                let mut text = String::new();
+                for (k, l) in lines[start..=end].iter().enumerate() {
+                    if k > 0 {
+                        text.push(' ');
+                    }
+                    text.push_str(l.text.trim());
+                }
+                return Some(Line { text, bounds: lines[start].bounds });
+            }
+            if have.len() >= want.len() {
+                break;
+            }
+        }
+    }
+    None
+}
+
+/// The texts of a screen's elements that follow each other on one line, in reading order: where
+/// iOS's tree has a page's text split into an element a word or number ("Progress:", "1", "/",
+/// "3"; "$", "54.00"). One run of them ends where the next starts on another line, or further
+/// along than a gap of a line's height (16 points at least).
+fn runs(screen: &ScreenTree) -> Vec<(&str, Rect, bool)> {
+    let mut out: Vec<(&str, Rect, bool)> = vec![];
+    for i in (0..screen.elements.len()).filter(|&i| screen.matchable(i)) {
+        let e = &screen.elements[i];
+        if e.text.trim().is_empty() {
+            continue;
+        }
+        let next = e.bounds;
+        let follows = out.last().is_some_and(|&(_, prev, _)| {
+            let (h_prev, h_next) = (prev.bottom - prev.top, next.bottom - next.top);
+            let overlap = prev.bottom.min(next.bottom) - prev.top.max(next.top);
+            let gap = next.left - prev.right;
+            overlap * 2 >= h_prev.min(h_next) && next.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
+        });
+        out.push((e.text.trim(), next, !follows));
+    }
+    out
+}
+
+/// A text the tree splits over elements that follow each other on one line, found as the one line
+/// they make, with the frame of all of them: tree only, no screenshot. The elements' texts are
+/// joined with a space, or with none ("$" and "54.00"); the selector's pattern matches the whole.
+/// Only for a selector of a text alone, and only where two or more elements make it: one is for
+/// the tree's own match.
+pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
+    if !applies(sel) || sel.index.is_some() {
+        return None;
+    }
+    let p = Pattern::cached(sel.text.as_deref()?);
+    let items = runs(screen);
+    for start in 0..items.len() {
+        let (mut spaced, mut tight, mut bounds) = (items[start].0.to_string(), items[start].0.to_string(), items[start].1);
+        for &(text, b, new_run) in items.iter().skip(start + 1).take(7) {
+            if new_run {
+                break;
+            }
+            spaced.push(' ');
+            spaced.push_str(text);
+            tight.push_str(text);
+            bounds = Rect { left: bounds.left.min(b.left), top: bounds.top.min(b.top), right: bounds.right.max(b.right), bottom: bounds.bottom.max(b.bottom) };
+            if p.matches(&spaced) || p.matches(&tight) {
+                return Some(Line { text: spaced, bounds });
+            }
+        }
+    }
+    None
 }
 
 /// The recognised texts, for a failed lookup's error: each quoted, in order, the first 40.
