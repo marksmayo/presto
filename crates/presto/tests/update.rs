@@ -243,7 +243,11 @@ fn a_release_target_is_named_for_each_platform_that_has_one() {
     assert_eq!(target_for("linux", "x86_64"), Some("x86_64-unknown-linux-musl"));
     assert_eq!(target_for("macos", "aarch64"), Some("aarch64-apple-darwin"));
     assert_eq!(target_for("windows", "x86_64"), Some("x86_64-pc-windows-msvc"));
-    assert_eq!(target_for("linux", "aarch64"), None);
+    assert_eq!(target_for("linux", "aarch64"), Some("aarch64-unknown-linux-musl"));
+    assert_eq!(target_for("macos", "x86_64"), Some("x86_64-apple-darwin"));
+    assert_eq!(target_for("windows", "aarch64"), Some("aarch64-pc-windows-msvc"));
+    assert_eq!(target_for("linux", "riscv64"), None);
+    assert_eq!(target_for("windows", "x86"), None);
     assert_eq!(target_for("freebsd", "x86_64"), None);
 }
 

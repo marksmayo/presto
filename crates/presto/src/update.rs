@@ -92,14 +92,17 @@ pub fn target() -> Option<&'static str> {
     target_for(std::env::consts::OS, std::env::consts::ARCH)
 }
 
+/// Each release target with the operating system and architecture (Rust's names for them, as in
+/// `std::env::consts`) that runs it. The release workflow's matrix builds exactly these.
+pub const TARGETS: &[(&str, &str, &str)] = &[
+    ("linux", "x86_64", "x86_64-unknown-linux-musl"),
+    ("macos", "aarch64", "aarch64-apple-darwin"),
+    ("windows", "x86_64", "x86_64-pc-windows-msvc"),
+];
+
 /// The release target of an operating system and architecture (Rust's names for them).
 pub fn target_for(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("linux", "x86_64") => Some("x86_64-unknown-linux-musl"),
-        ("macos", "aarch64") => Some("aarch64-apple-darwin"),
-        ("windows", "x86_64") => Some("x86_64-pc-windows-msvc"),
-        _ => None,
-    }
+    TARGETS.iter().find(|(o, a, _)| *o == os && *a == arch).map(|(_, _, t)| *t)
 }
 
 fn fetch(url: &str, to: Option<&Path>) -> Result<Vec<u8>> {
