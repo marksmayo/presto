@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+# The release's .zip holds presto.exe alone: winget unpacks it and links it as a portable app.
+PackageIdentifier: marksmayo.presto
+PackageVersion: "@VERSION@"
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: presto.exe
+    PortableCommandAlias: presto
+ReleaseDate: "@RELEASE_DATE@"
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/marksmayo/presto/releases/download/v@VERSION@/presto-x86_64-pc-windows-msvc.zip
+    InstallerSha256: "@SHA256_X86_64_PC_WINDOWS_MSVC@"
+  - Architecture: arm64
+    InstallerUrl: https://github.com/marksmayo/presto/releases/download/v@VERSION@/presto-aarch64-pc-windows-msvc.zip
+    InstallerSha256: "@SHA256_AARCH64_PC_WINDOWS_MSVC@"
+ManifestType: installer
+ManifestVersion: 1.6.0

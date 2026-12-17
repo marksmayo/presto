@@ -157,9 +157,10 @@ fn a_status_note_in_the_results_is_shown_under_the_title() {
 }
 
 #[test]
-fn the_method_explains_the_competition_is_scored_on_its_best_runs() {
+fn the_method_explains_every_tool_is_scored_on_its_best_runs() {
     let h = render(&results(), &features());
-    assert!(h.contains("Best of every run for the competition"), "scoring rule missing from the method");
+    assert!(h.contains("Best of every run, for every tool"), "scoring rule missing from the method");
+    assert!(!h.contains("presto is scored on its latest batch"), "the asymmetry is gone");
 }
 
 #[test]

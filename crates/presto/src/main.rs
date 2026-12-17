@@ -111,7 +111,8 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
     // it must not inherit our stdout and stderr (whoever reads them would wait for it to end).
     let log = file.with_extension("log");
     serve.args(["session", "serve", "--app", app]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::fs::File::create(&log)?);
-    keep_std_handles_to_ourselves();
+    #[cfg(windows)]
+    presto::winstd::private_std_handles().keep();
     let mut child = serve.spawn()?;
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while !file.exists() {
@@ -128,22 +129,6 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
     }
     println!("session started for {app}: `presto look`, `presto do <command>...`, `presto session save <file>`");
     Ok(0)
-}
-
-/// Windows hands every inheritable handle to a child process, our own stdout and stderr
-/// included; a child that outlives us would then hold the pipes of whoever runs us.
-fn keep_std_handles_to_ourselves() {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
-        use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
-        for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-            // SAFETY: plain Win32 calls on this process's own standard handles.
-            unsafe {
-                SetHandleInformation(GetStdHandle(which), HANDLE_FLAG_INHERIT, 0);
-            }
-        }
-    }
 }
 
 fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
@@ -270,7 +255,9 @@ fn skills(dir: Option<PathBuf>, print: bool) -> Result<u8> {
 /// Each check prints ✓ or ✗ with what it found; a missing adb fails the doctor.
 fn doctor(platform: &str) -> Result<u8> {
     let run = |cmd: &Path, args: &[&str]| -> Option<String> {
-        let out = std::process::Command::new(cmd).args(args).output().ok()?;
+        let mut c = std::process::Command::new(cmd);
+        c.args(args);
+        let out = presto::android::output_bounded(c, presto::android::ADB_TIMEOUT).ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).to_string())
     };
     let mut ok = true;

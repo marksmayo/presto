@@ -244,3 +244,47 @@ fn a_session_on_a_phone_sized_browser_looks_does_logs_saves_and_stops() {
     }
     assert!(!state.exists(), "the session's file is removed once it stops");
 }
+
+/// `presto --platform web <args>`, waited for at most a minute: what it printed and whether it
+/// ended in time (a hang is a failure here, not a stuck test run).
+fn presto_bounded(args: &[&str]) -> (Option<i32>, String) {
+    use std::io::Read as _;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_presto"))
+        .args(["--platform", "web"])
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let readers = [thread::spawn(move || { let mut s = String::new(); let _ = out.read_to_string(&mut s); s }), thread::spawn(move || { let mut s = String::new(); let _ = err.read_to_string(&mut s); s })];
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let status = loop {
+        if let Some(st) = child.try_wait().unwrap() {
+            break Some(st);
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let text: String = readers.into_iter().map(|h| h.join().unwrap()).collect();
+    (status.map(|s| s.code().unwrap_or(-1)), text)
+}
+
+#[test]
+fn screenshot_and_hierarchy_with_no_page_open_fail_saying_to_launch_the_app_first() {
+    if !enabled() {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let png = d.path().join("shot.png");
+    for args in [vec!["screenshot", png.to_str().unwrap()], vec!["hierarchy"]] {
+        let (code, t) = presto_bounded(&args);
+        assert_eq!(code, Some(2), "{args:?} (None: it did not end within a minute): {t}");
+        assert!(t.contains("no page is open: launchApp first"), "{args:?}: {t}");
+    }
+    assert!(!png.exists(), "no screenshot is written without a page");
+}

@@ -112,10 +112,16 @@ mod linux {
     /// What the Linux release must not exceed: the file the benchmark measures as the install
     /// size. Set 2026-12-17 for the build that rebuilds std (nightly, -Zbuild-std; no backtrace
     /// code, no panic messages), packs the embedded text and has no unwinder: 2_016_624 in CI
-    /// (2_578_288 before). Gold on install size is within 2% of uiautomator's 1_980_258: 2_019_863.
-    /// Raised 2026-12-17 from 2_019_000 to 2_019_700 for the iOS text matching (#295) on top of
-    /// the supply-chain guard's code: 2_019_536 in CI; never above 2_019_800, to keep the gold.
-    const LINUX_BUDGET: usize = 2_019_700;
+    /// (2_578_288 before). Raised from 2_019_000 to 2_019_700 for the iOS text matching (#295) on
+    /// top of the supply-chain guard's code: 2_019_536 in CI. QuickJS has been compiled with
+    /// -DNDEBUG since (no asserts, leak report or bytecode dump text): 2_019_248 -> 1_973_648, a
+    /// saving of 45_600. Gold on install size is within 2% of uiautomator's 1_980_258, that is
+    /// |a - b| / max(a, b) <= 0.02 (crates/presto-bench/src/medals.rs `ties`), so up to
+    /// 1_980_258 / 0.98 = 2_020_671; presto is now below uiautomator itself. Budget: measured
+    /// plus about 1_050 of room for the other changes that add a few hundred bytes each.
+    /// Raised from 1_974_700 to 1_976_200 for the bounded adb calls (android::output_bounded,
+    /// +1_504 B, 1_975_152 in CI): `presto doctor` hung on a Windows runner without them.
+    const LINUX_BUDGET: usize = 1_976_200;
 
     #[test]
     fn the_linux_release_fits_its_budget() {
@@ -159,6 +165,20 @@ mod linux {
             .max()
             .unwrap();
         assert_eq!(b.len(), loaded, "bytes after the last loaded segment");
+    }
+
+    #[test]
+    fn quickjs_carries_no_asserts_or_debug_dumps() {
+        // QuickJS is compiled with -DNDEBUG (CFLAGS in build-linux.sh): its assert() expressions,
+        // leak report and bytecode dump text are dead weight in a release. Only the build of
+        // bench/ci/build-linux.sh is checked: a plain `cargo build` keeps them.
+        if std::env::var_os("PRESTO_SIZE_BIN").is_none() {
+            return;
+        }
+        let b = binary();
+        for text in ["Object leaks:", "Memory leak: %zd bytes lost", "JS_MODULE_STATUS_EVALUATING"] {
+            assert!(!contains(&b, text.as_bytes()), "the Linux release still contains {text:?}");
+        }
     }
 
     #[test]

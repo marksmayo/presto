@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: marksmayo.presto
+PackageVersion: "@VERSION@"
+PackageLocale: en-US
+Publisher: Mark Mayo
+PublisherUrl: https://github.com/marksmayo
+PackageName: presto
+PackageUrl: https://github.com/marksmayo/presto
+License: MIT
+LicenseUrl: https://github.com/marksmayo/presto/blob/main/LICENSE
+ShortDescription: A fast Maestro-compatible end-to-end test runner for mobile apps
+Moniker: presto
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
