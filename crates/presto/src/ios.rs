@@ -625,14 +625,6 @@ pub fn front_app(s: &ScreenTree) -> Option<&str> {
     s.elements.iter().find(|e| e.depth == 0 && &*e.class == "Application" && &*e.package != "com.apple.springboard").map(|e| &*e.package)
 }
 
-fn new_token() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
-    h.write_u32(std::process::id());
-    format!("{:016x}", h.finish())
-}
-
 /// The build an agent's state file names (`saved`), while it is still a simulator build in
 /// `products` (this binary's sources, this Xcode): no listing of the folder needed to find it.
 pub fn saved_xctestrun(products: &Path, saved: &str) -> Option<PathBuf> {
@@ -798,7 +790,7 @@ impl IosAgent {
     fn launch(udid: &str, build: &str, state: &Path) -> Result<IosAgent> {
         // A free port on the Mac is a free port on the simulator: they share the network.
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-        let token = new_token();
+        let token = crate::secure::token();
         let log = std::env::temp_dir().join(format!("presto-ios-agent-{udid}-{}.log", &token[..8]));
         let out = std::fs::File::create(&log).with_context(|| format!("creating {}", log.display()))?;
         // Not waited for: it runs the agent after this run ends.
@@ -819,7 +811,7 @@ impl IosAgent {
                 // Its `info` proves it up as a ping would, and connect asks for it next.
                 if let Ok(info) = client.call(json!({"op": "info"})) {
                     let saved = json!({"port": port, "token": token, "build": build});
-                    std::fs::write(state, saved.to_string()).with_context(|| format!("writing {}", state.display()))?;
+                    crate::secure::write_private(state, saved.to_string().as_bytes()).with_context(|| format!("writing {}", state.display()))?;
                     return Ok(IosAgent { client, info: Some(info) });
                 }
             }
@@ -1721,7 +1713,7 @@ impl Device for IosDevice {
     /// pipe for minutes). The simulator reads the file itself, and a folder macOS protects
     /// (Downloads, Documents) makes it ask for access first: each file goes through a temp copy.
     fn add_media(&mut self, files: &[&Path]) -> Result<()> {
-        let tmp = std::env::temp_dir().join(format!("presto-media-{}-{}", std::process::id(), new_token()));
+        let tmp = std::env::temp_dir().join(format!("presto-media-{}-{}", std::process::id(), crate::secure::token()));
         std::fs::create_dir_all(&tmp)?;
         let result = add_media_files(&self.udid, files, &tmp);
         let _ = std::fs::remove_dir_all(&tmp);

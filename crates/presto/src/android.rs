@@ -2,8 +2,6 @@
 
 use crate::agent::AgentClient;
 use anyhow::{anyhow, bail, Context, Result};
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -215,17 +213,6 @@ pub struct AndroidAgent {
     stopped: bool,
 }
 
-fn new_token() -> String {
-    let mut s = String::new();
-    for _ in 0..2 {
-        let mut h = RandomState::new().build_hasher();
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
-        h.write_u32(std::process::id());
-        s.push_str(&format!("{:016x}", h.finish()));
-    }
-    s
-}
-
 /// Windows sleeps in 15.6 ms ticks by default: a 10 ms poll would wait 15.6 ms. This asks for
 /// 1 ms ticks until the process exits. winmm is loaded by name, not imported, so commands that
 /// need no device do not pay its ~250 KB.
@@ -310,7 +297,7 @@ impl AndroidAgent {
         }
         fine_timer();
         let remote = format!("/data/local/tmp/{AGENT_NAME}-{AGENT_HASH}.jar");
-        let token = new_token();
+        let token = crate::secure::token();
         let port = local_port_for(&adb.serial);
         let forward = {
             let adb = adb.clone();

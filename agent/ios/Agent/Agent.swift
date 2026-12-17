@@ -24,6 +24,16 @@ final class PrestoAgent: XCTestCase {
         print("presto agent issue: \(issue.compactDescription)")
     }
 
+    /// Equal, looking at every byte whatever the first difference is; never equal when empty.
+    static func same(_ a: String, _ b: String) -> Bool {
+        let (x, y) = (Array(a.utf8), Array(b.utf8))
+        var diff = x.count ^ y.count
+        for i in 0..<max(x.count, y.count) {
+            diff |= Int((i < x.count ? x[i] : 0) ^ (i < y.count ? y[i] : 0))
+        }
+        return diff == 0 && !x.isEmpty
+    }
+
     func testServe() throws {
         let env = ProcessInfo.processInfo.environment
         let port = UInt16(env["PRESTO_PORT"] ?? "") ?? 22087
@@ -34,7 +44,7 @@ final class PrestoAgent: XCTestCase {
         serving: while true {
             let conn = try listener.accept()
             defer { conn.close() }
-            guard let hello = try? conn.readJSON(), hello["token"] as? String == token else { continue }
+            guard !token.isEmpty, let hello = try? conn.readJSON(), Self.same(hello["token"] as? String ?? "", token) else { continue }
             while let req = try? conn.readJSON() {
                 if req["op"] as? String == "quit" { break serving }
                 // This test never returns, so XCTest's own pool around it never drains: what a
