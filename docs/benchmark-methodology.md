@@ -111,7 +111,8 @@ workflow prints it with its A/B reading. The A/B reading itself (`presto-bench a
 every run of the PR's Presto against the base's and does not depend on the batch rule.
 More batches can only help a tool's numbers, and the same number of batches for every tool is
 what keeps that even. Until this rule, Presto was scored on its latest batch only (a "known
-asymmetry"); results published before the change were scored that way.
+asymmetry"); results published before the change were scored that way. Pooling
+(`merge --pool`, below) is the other way to score every tool alike.
 
 `presto-bench merge --pool` (`pool_results`) removes it for the runs it is given: every run of
 every tool goes in one batch, so each tool and scenario is scored on all its runs together, the
