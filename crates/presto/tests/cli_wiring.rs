@@ -606,5 +606,5 @@ fn doctor_does_not_wait_for_an_adb_daemon_that_keeps_the_pipes_open() {
     let t = std::time::Instant::now();
     let o = with_sdk(&sdk, &["doctor"]);
     assert!(t.elapsed() < std::time::Duration::from_secs(15), "doctor took {:?}", t.elapsed());
-    assert!(text(&o).contains("âœ“ devices: emu-1"), "{}", text(&o));
+    assert!(text(&o).contains("✓ devices: emu-1"), "{}", text(&o));
 }
