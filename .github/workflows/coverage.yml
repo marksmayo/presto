@@ -95,6 +95,9 @@ jobs:
             lcov.info
             summary.json
           retention-days: 14
+      - name: Uncovered lines (temporary)
+        run: |
+          awk -F'[:,]' '/^SF:/{f=substr($0,4)} /^DA:/{if($3==0)m[f]=m[f]" "$2} END{for(k in m)print k":"m[k]}' lcov.info | sort
       - name: The repo's coverage is not below its floor
         run: |
           total=$(jq '.data[0].totals.lines.percent' summary.json)
