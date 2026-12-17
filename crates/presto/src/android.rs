@@ -106,7 +106,7 @@ pub const ADB_TIMEOUT: Duration = Duration::from_secs(30);
 /// waiting for the end of a pipe. A command still running after `limit` is killed (TimedOut).
 pub fn output_bounded(mut cmd: Command, limit: Duration) -> std::io::Result<std::process::Output> {
     #[cfg(windows)]
-    let _private = private_std_handles();
+    let _private = crate::winstd::private_std_handles();
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let base = std::env::temp_dir().join(format!("presto-out-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let (so, se) = (base.with_extension("out"), base.with_extension("err"));
@@ -131,37 +131,6 @@ pub fn output_bounded(mut cmd: Command, limit: Duration) -> std::io::Result<std:
     let _ = std::fs::remove_file(&so);
     let _ = std::fs::remove_file(&se);
     out
-}
-
-/// Windows: a child gets every inheritable handle of this process, not only the three it was
-/// given, so adb's server daemon would hold this process's own stdout pipe (the one a caller
-/// reads to the end) even with the child's output redirected. Until the guard drops, this
-/// process's std handles are not inheritable.
-#[cfg(windows)]
-fn private_std_handles() -> impl Drop {
-    use windows_sys::Win32::Foundation::{GetHandleInformation, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT};
-    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
-    struct Restore(Vec<HANDLE>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            for h in &self.0 {
-                // SAFETY: a std handle this process owns, made inheritable again as it was.
-                unsafe { SetHandleInformation(*h, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
-            }
-        }
-    }
-    let mut was_inheritable = Vec::new();
-    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-        // SAFETY: plain queries and a flag change on this process's own std handles.
-        unsafe {
-            let h = GetStdHandle(which);
-            let mut flags = 0;
-            if !h.is_null() && GetHandleInformation(h, &mut flags) != 0 && flags & HANDLE_FLAG_INHERIT != 0 && SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0) != 0 {
-                was_inheritable.push(h);
-            }
-        }
-    }
-    Restore(was_inheritable)
 }
 
 /// Serials of the devices adb can use now (state `device`).
