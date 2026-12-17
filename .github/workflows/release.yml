@@ -46,7 +46,8 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: 17
+          # Temurin has no 17 for Windows on arm64; the agent is built with javac --release 11 either way.
+          java-version: ${{ matrix.target == 'aarch64-pc-windows-msvc' && 21 || 17 }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The Linux release is the static build the benchmark measures (no loader or shared libraries).
       - name: Build (Linux x86_64)
