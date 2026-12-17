@@ -17,7 +17,7 @@ anyhow = { version = "1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
-rquickjs = { version = "0.9", default-features = false, features = ["classes", "properties"] }
+rquickjs = { version = "0.15", default-features = false, features = ["classes", "properties"] }
 # Selectors need lookarounds, backreferences, case folding, word classes and word boundaries:
 # the rest of the regex engine's Unicode tables and prefilters (~600 KB) are left out.
 # unicode-word-boundary must stay: without it fancy-regex panics on a word-boundary pattern.
