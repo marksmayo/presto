@@ -208,8 +208,12 @@ impl<D: Driver> Classic<D> {
             "Target.attachToTarget" => Ok(json!({"sessionId": params["targetId"]})),
             "Target.getTargets" => {
                 let handles = self.driver.command("GET", "/window/handles", None).map_err(wd)?;
-                let current = self.driver.command("GET", "/window", None).map_err(wd)?;
-                self.current = current.as_str().map(String::from);
+                // One window is the current one: no round trip to ask.
+                self.current = match handles.as_array().map(Vec::as_slice) {
+                    Some([only]) => only.as_str().map(String::from),
+                    Some([]) => None,
+                    _ => self.driver.command("GET", "/window", None).map_err(wd)?.as_str().map(String::from),
+                };
                 let url = match self.driver.command("GET", "/url", None).map_err(wd)? {
                     Value::String(u) if !u.is_empty() => u,
                     _ => "about:blank".to_string(),
