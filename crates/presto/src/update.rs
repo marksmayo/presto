@@ -87,19 +87,45 @@ pub fn sha256_hex(data: &[u8]) -> String {
     h.iter().map(|x| format!("{x:08x}")).collect()
 }
 
-/// The release target of this build, or none when releases are not made for it.
+/// The release target of this build, or none when releases are not made for it. Chosen by cfg
+/// (the same pairs as `TARGETS`, which a test checks), so a binary holds only its own name.
 pub fn target() -> Option<&'static str> {
-    target_for(std::env::consts::OS, std::env::consts::ARCH)
+    THIS_TARGET
 }
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-unknown-linux-musl");
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-unknown-linux-musl");
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-apple-darwin");
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-apple-darwin");
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-pc-windows-msvc");
+#[cfg(all(target_os = "windows", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-pc-windows-msvc");
+#[cfg(not(any(
+    all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
+    all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")),
+    all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64"))
+)))]
+const THIS_TARGET: Option<&str> = None;
+
+/// Each release target with the operating system and architecture (Rust's names for them, as in
+/// `std::env::consts`) that runs it. The release workflow's matrix builds exactly these.
+pub const TARGETS: &[(&str, &str, &str)] = &[
+    ("linux", "x86_64", "x86_64-unknown-linux-musl"),
+    ("linux", "aarch64", "aarch64-unknown-linux-musl"),
+    ("macos", "aarch64", "aarch64-apple-darwin"),
+    ("macos", "x86_64", "x86_64-apple-darwin"),
+    ("windows", "x86_64", "x86_64-pc-windows-msvc"),
+    ("windows", "aarch64", "aarch64-pc-windows-msvc"),
+];
 
 /// The release target of an operating system and architecture (Rust's names for them).
 pub fn target_for(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("linux", "x86_64") => Some("x86_64-unknown-linux-musl"),
-        ("macos", "aarch64") => Some("aarch64-apple-darwin"),
-        ("windows", "x86_64") => Some("x86_64-pc-windows-msvc"),
-        _ => None,
-    }
+    TARGETS.iter().find(|(o, a, _)| *o == os && *a == arch).map(|(_, _, t)| *t)
 }
 
 fn fetch(url: &str, to: Option<&Path>) -> Result<Vec<u8>> {

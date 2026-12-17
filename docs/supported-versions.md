@@ -19,6 +19,15 @@ when the two disagree or when a version here is not what the code or CI says.
 | Linux | none stated | ubuntu-latest | x86_64 static musl build: no glibc floor |
 | macOS | none stated | macos-latest | arm64 only; no deployment target is set, so rustc's default applies (not verified) |
 | Windows | none stated | windows-latest | x86_64; the minimum Windows version is not stated (not verified) |
+| Linux (arm64) | none stated | ubuntu-24.04-arm | aarch64 static musl build, a plain release build (not the size-tuned x86_64 one); smoke test only |
+| macOS (Intel) | none stated | macos-15-intel | x86_64; no deployment target is set (not verified); smoke test only |
+| Windows (arm64) | none stated | windows-11-arm | aarch64, a native build; smoke test only |
 
 Not tested: Android 31 to 35, iOS 17 to 25, Chrome and Firefox between and below the two, older macOS and Windows,
-Linux on arm64, macOS on Intel. They may work.
+and any device or browser flow run from the arm64 and Intel release builds.
+
+"Smoke test only" means the release workflow builds the binary on that runner and runs
+`presto --version`, `presto --help` and `presto doctor` (no device needed), and nothing else
+runs on it: none of the flow, web or device tests do. The x86_64 Linux, macOS arm64 and
+Windows x86_64 builds are the ones the rest of CI runs. Older versions and other platforms may
+work.

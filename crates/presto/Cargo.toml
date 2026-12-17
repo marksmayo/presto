@@ -24,6 +24,11 @@ rquickjs = { version = "0.9", default-features = false, features = ["classes", "
 fancy-regex = { version = "0.19", default-features = false, features = ["std"] }
 regex-automata = { version = "0.4", default-features = false, features = ["unicode-case", "unicode-perl", "unicode-word-boundary"] }
 
+# rquickjs-sys ships no prebuilt bindings for Windows on arm64: generate them there (needs libclang,
+# which the windows-11-arm runner has). No other target builds bindgen.
+[target.'cfg(all(windows, target_arch = "aarch64"))'.dependencies]
+rquickjs = { version = "0.9", default-features = false, features = ["bindgen"] }
+
 [dev-dependencies]
 tempfile = "3"
 # The decoder image_util replaced (~110 KB of the binary): the tests check it against it.
