@@ -877,7 +877,7 @@ pub fn sweep_after_exit() {
     let Ok(exe) = std::env::current_exe() else { return };
     // The run's output is not the sweeper's to hold open: a pipe a caller reads to its end
     // (CI's step) would wait for the sweeper too.
-    no_inherited_std_handles();
+    crate::winstd::private_std_handles().keep();
     let spawn = |flags: u32| {
         Command::new(&exe).args([SWEEPER_ARG, &std::process::id().to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(flags).spawn()
     };
@@ -885,17 +885,6 @@ pub fn sweep_after_exit() {
     // Out of a job the run is in (one that ends its processes with it), where the job lets it.
     if spawn(flags | CREATE_BREAKAWAY_FROM_JOB).is_err() {
         let _ = spawn(flags);
-    }
-}
-
-/// This process's standard handles kept from the processes it starts from now on.
-#[cfg(windows)]
-fn no_inherited_std_handles() {
-    use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
-    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
-    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-        // SAFETY: a handle of this process's, its inherit flag cleared (an invalid one fails).
-        unsafe { SetHandleInformation(GetStdHandle(which), HANDLE_FLAG_INHERIT, 0) };
     }
 }
 

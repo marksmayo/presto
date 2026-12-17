@@ -31,6 +31,8 @@ pub mod testing;
 pub mod update;
 pub mod web;
 pub mod websocket;
+#[cfg(windows)]
+pub mod winstd;
 pub mod workspace;
 pub mod crash;
 pub mod device;
