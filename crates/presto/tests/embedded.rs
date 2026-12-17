@@ -1,6 +1,7 @@
 //! The text the binary carries (the JS prelude, the faker word lists, the skill text, the scripts
 //! the web device runs in a page) is packed at build time and inflated once on first use: what
-//! comes out is what the source files hold.
+//! comes out is what the source files hold (the scripts and the prelude without comment lines and
+//! indentation).
 
 use std::fs;
 
@@ -8,20 +9,20 @@ fn source(name: &str) -> String {
     fs::read_to_string(format!("{}/src/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n")
 }
 
-/// What build.rs keeps of a web script: no comment lines, trimmed lines.
+/// What build.rs keeps of a web script or the prelude: no comment lines, trimmed lines.
 fn compact(text: &str) -> String {
     text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("//")).collect::<Vec<_>>().join("\n")
 }
 
 #[test]
 fn the_packed_texts_are_their_sources() {
-    assert_eq!(*presto::embedded::PRELUDE, source("prelude.js"));
     assert_eq!(*presto::embedded::FAKER_DATA, source("datafaker/data.txt"));
     assert_eq!(*presto::embedded::SKILL, source("skill.md"));
 }
 
 #[test]
-fn the_packed_web_scripts_are_their_sources_without_comments() {
+fn the_packed_web_scripts_and_prelude_are_their_sources_without_comments() {
+    assert_eq!(*presto::embedded::PRELUDE, compact(&source("prelude.js")));
     assert_eq!(*presto::embedded::WEB_SCREEN, compact(&source("web_screen.js")));
     assert_eq!(*presto::embedded::WEB_TRACKER, compact(&source("web_tracker.js")));
 }

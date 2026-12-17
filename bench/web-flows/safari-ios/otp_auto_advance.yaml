@@ -1,0 +1,12 @@
+# OTP Auto-Advance in the simulator's Safari: the flow of bench/web-flows/otp_auto_advance.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/otp-auto-advance
+# Each digit moves the focus to the next box.
+- tapOn: Enter code
+- inputText: '4'
+- inputText: '9302'
+- inputText: '7'
+- assertVisible: Code verified

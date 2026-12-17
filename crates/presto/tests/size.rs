@@ -107,7 +107,9 @@ mod linux {
     /// size. Set 2026-12-17 for the build that rebuilds std (nightly, -Zbuild-std; no backtrace
     /// code, no panic messages), packs the embedded text and has no unwinder: 2_016_624 in CI
     /// (2_578_288 before). Gold on install size is within 2% of uiautomator's 1_980_258: 2_019_863.
-    const LINUX_BUDGET: usize = 2_019_000;
+    /// Raised 2026-12-17 from 2_019_000 to 2_019_700 for the iOS text matching (#295) on top of
+    /// the supply-chain guard's code: 2_019_536 in CI; never above 2_019_800, to keep the gold.
+    const LINUX_BUDGET: usize = 2_019_700;
 
     #[test]
     fn the_linux_release_fits_its_budget() {

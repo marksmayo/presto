@@ -2447,6 +2447,75 @@ fn a_mutating_command_that_completes_restarts_the_window() {
     assert!(took >= std::time::Duration::from_millis(250), "only {took:?}");
 }
 
+/// "Place order", and a native confirm that came up over it: the page behind is as it was.
+fn confirm_over(el_class: &'static str) -> FakeDevice {
+    let mut d = FakeDevice::new();
+    d.platform = "ios";
+    d.add_screen("page", FakeScreen::new(vec![node("Intro", [0, 0, 1080, 90]), node("Place order", [0, 100, 300, 200]).goes_to("asking")]));
+    let mut alert = node("Place this order?", [100, 300, 980, 500]);
+    alert.el.class = el_class.into();
+    d.add_screen("asking", FakeScreen::new(vec![node("Intro", [0, 0, 1080, 90]), node("Place order", [0, 600, 300, 700]), alert]));
+    d.show("page");
+    d
+}
+
+#[test]
+fn on_ios_a_tap_is_not_made_again_when_a_native_alert_has_come_up() {
+    // The tap went in: its alert is on screen, and the element is where it was not before.
+    // Another tap would land on the alert's own button (a confirm cancelled before the flow saw it).
+    let mut d = confirm_over("Alert");
+    passes(&mut d, "- tapOn: Place order\n");
+    assert_eq!(d.log, vec!["tap 150,150"]);
+}
+
+#[test]
+fn on_ios_a_tap_is_made_again_when_what_came_up_is_not_an_alert() {
+    let mut d = confirm_over("Other");
+    passes(&mut d, "- tapOn: Place order\n");
+    assert_eq!(d.log, vec!["tap 150,150", "tap 150,650"]);
+}
+
+/// iOS Safari's tree gives a page's text a word or number to an element: "Progress:", "1", "/",
+/// "3" on one line, and a button "Pay" beside its amount.
+fn split_text_page(platform: &'static str) -> FakeDevice {
+    let mut d = FakeDevice::new();
+    d.platform = platform;
+    d.add_screen(
+        "page",
+        FakeScreen::new(vec![
+            node("Progress:", [10, 100, 80, 120]),
+            node("1", [84, 100, 92, 120]),
+            node("/", [96, 100, 104, 120]),
+            node("3", [108, 100, 116, 120]).goes_to("next"),
+        ]),
+    );
+    d.add_screen("next", FakeScreen::new(vec![node("Done", [10, 100, 80, 120])]));
+    d.show("page");
+    d
+}
+
+#[test]
+fn on_ios_a_text_the_tree_splits_over_one_line_is_found_without_waiting_out_the_lookup() {
+    let mut d = split_text_page("ios");
+    let started = std::time::Instant::now();
+    passes(&mut d, "- assertVisible: 'Progress: 1 / 3'\n");
+    assert!(started.elapsed() < Duration::from_millis(250), "found on the first look, not at the end of the wait: {:?}", started.elapsed());
+}
+
+#[test]
+fn on_ios_a_split_text_is_tapped_in_the_middle_of_all_its_parts() {
+    let mut d = split_text_page("ios");
+    passes(&mut d, "- tapOn: 'Progress: 1 / 3'\n");
+    assert_eq!(d.log, vec!["tap 63,110"]);
+}
+
+#[test]
+fn on_android_a_split_text_is_still_not_found() {
+    let mut d = split_text_page("android");
+    let error = fails(&mut d, "- assertVisible: 'Progress: 1 / 3'\n");
+    assert!(error.contains("Element not found"), "{error}");
+}
+
 fn with_conditions(timeout_ms: u64, still_ms: u64) -> RunOptions {
     RunOptions { condition_timeout: Duration::from_millis(timeout_ms), condition_still: Duration::from_millis(still_ms), ..opts() }
 }

@@ -14,17 +14,61 @@ import os
 import re
 import sys
 
-# The flows at least one tool passes in Safari on the iOS simulator (run 49248396273: 15 flows tried, both tools
-# failed context_menu_trap, date_picker, native_dialogs, new_tab_flow, playbook_cleanup and stale_dom, whose
-# steps need a button with no text of its own, text Safari's tree splits, a system alert or a second tab).
-FLOWS = [
-    "aria_hidden_flow", "deferred_dialog", "div_soup", "filter_deep_link", "iframe_form",
-    "overlay_trap", "price_sorting", "product_reviews", "shadow_dom_form",
-]
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SOURCE = os.path.join(ROOT, "bench", "web-flows")
 OUT = os.path.join(SOURCE, "safari-ios")
+
+# Every web flow: none is left out for what Safari's accessibility tree cannot name (that is for
+# presto and the other tools to handle, or to fail on, in the table).
+FLOWS = sorted(f[: -len(".yaml")] for f in os.listdir(SOURCE) if f.endswith(".yaml"))
+
+# What Safari's tree calls a thing, where it is not what the page draws: a button whose visible
+# text is a glyph is named by its aria-label, and Safari has its own Back button in the toolbar
+# (Maestro's `back` is Android's key). Each is (the step as the flow has it, as Safari names it).
+REWRITES = {
+    "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
+    "playbook_cleanup": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
+    "new_tab_flow": [("- back\n", "- tapOn: Back\n")],
+    "control_inventory": [("- back\n", "- tapOn: Back\n")],
+    # The page's ids are not in Safari's tree: its text and controls are, so an id is the text the
+    # tree shows for it. A "$" is a text of its own there, so an amount is its number; a button
+    # that is one of several of the same text is the nth of them, in page order.
+    "debounced_search": [("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n")],
+    "cart_totals": [
+        ("- assertVisible:\n    id: summary-total\n    text: \\$54.00\n", "- assertVisible: '54.00'\n"),
+        ("- tapOn:\n    id: increase-tee\n", "- tapOn:\n    text: '+'\n    index: 0\n"),
+        ("- assertVisible:\n    id: quantity-tee\n    text: '3'\n", "- assertVisible: '3'\n"),
+        ("- assertVisible:\n    id: line-total-tee\n    text: \\$60.00\n", "- assertVisible: '60.00'\n"),
+        ("- assertVisible:\n    id: summary-subtotal\n    text: \\$49.00\n", "- assertVisible: '49.00'\n"),
+    ],
+    # The chat button is a glyph with an aria-label, and the banner and panel are known by what
+    # they say. Safari puts its Save Password sheet up once the email is in: "Not Now" dismisses
+    # it, when it is there (an optional tap waits only a moment when it is not).
+    "promo_storefront": [
+        ("- tapOn: \U0001f4ac\n", "- tapOn: Open support chat\n"),
+        ("- assertNotVisible:\n    id: cookie-banner\n", "- assertNotVisible: Accept\n"),
+        ("- assertNotVisible:\n    id: chat-panel\n", "- assertNotVisible: Hi! How can we help?\n"),
+    ],
+    "otp_auto_advance": [
+        ("- tapOn:\n    id: otp-input-0\n", "- tapOn: Enter code\n"),
+        ("- assertVisible:\n    id: otp-input-1\n    focused: true\n", ""),
+        ("- assertVisible:\n    id: otp-input-5\n    focused: true\n", ""),
+    ],
+    "login_form": [("- tapOn: Password\n", "- tapOn:\n    text: Not Now\n    optional: true\n- tapOn: Password\n")],
+    "order_history": [("- assertVisible:\n    id: settings-panel\n", "- assertVisible: 'Email: alex@example.com'\n")],
+    "saved_addresses": [
+        ("- tapOn:\n    id: delete-home\n", "- tapOn:\n    text: Delete\n    index: 0\n"),
+        ("- assertVisible:\n    id: address-home\n", "- assertVisible: Home\n"),
+    ],
+    "wishlist": [
+        ("- tapOn:\n    id: save-planner\n", "- tapOn:\n    text: \u2661 Save\n    index: 0\n"),
+        ("- tapOn:\n    id: save-notebook\n", "- tapOn:\n    text: \u2661 Save\n    index: 1\n"),
+        ("- assertVisible:\n    id: save-planner\n    text: \u2665 Saved\n", "- assertVisible: \u2665 Saved\n"),
+        ("- assertVisible:\n    id: save-pen\n    text: \u2661 Save\n", "- assertVisible: \u2661 Save\n"),
+    ],
+}
+
 
 
 def translate(name):
@@ -33,6 +77,9 @@ def translate(name):
     url = re.search(r"^url: (.+)$", header, re.M).group(1).strip()
     title = re.search(r"^name: (.+)$", header, re.M)
     steps = re.sub(r"^- launchApp:\n(    .*\n)*", "", body, flags=re.M)
+    for old, new in REWRITES.get(name, []):
+        assert old in steps, f"{name}: {old!r} is not in its steps"
+        steps = steps.replace(old, new)
     head = f"# {title.group(1).strip()} in the simulator's Safari: the flow of bench/web-flows/{name}.yaml, translated by bench/ci/safari-ios-flows.py.\n" if title else ""
     return f"{head}appId: com.apple.mobilesafari\n---\n- launchApp:\n    stopApp: false\n- openLink: {url}\n{steps}"
 
@@ -59,4 +106,5 @@ def main():
     print(f"wrote {len(wanted)} flows to {OUT}")
 
 
-main()
+if __name__ == "__main__":
+    main()
