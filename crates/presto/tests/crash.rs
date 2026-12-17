@@ -62,6 +62,27 @@ mod process {
     }
 
     #[test]
+    fn the_handler_writes_the_line_and_restores_the_default_action() {
+        // SIGUSR1 blocked on this thread: the handler's own raise stays pending, so the test
+        // goes on (a pending signal is dropped with the thread).
+        // SAFETY: signal masks and a handler called by hand with a signal that has no other use here.
+        unsafe {
+            let mut set: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut set);
+            libc::sigaddset(&mut set, libc::SIGUSR1);
+            libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            presto::crash::handler(libc::SIGUSR1, &mut info, std::ptr::null_mut());
+            let mut now: libc::sigaction = std::mem::zeroed();
+            libc::sigaction(libc::SIGUSR1, std::ptr::null(), &mut now);
+            assert_eq!(now.sa_sigaction, libc::SIG_DFL);
+            let mut pending: libc::sigset_t = std::mem::zeroed();
+            libc::sigpending(&mut pending);
+            assert_eq!(libc::sigismember(&pending, libc::SIGUSR1), 1, "it raised the signal again");
+        }
+    }
+
+    #[test]
     fn a_signal_ignored_at_start_stays_ignored() {
         use std::os::unix::process::CommandExt;
         let mut command = Command::new(env!("CARGO_BIN_EXE_presto"));

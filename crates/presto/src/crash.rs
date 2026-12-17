@@ -51,10 +51,7 @@ pub fn install() {
             act.sa_flags = libc::SA_SIGINFO | libc::SA_NODEFER | libc::SA_ONSTACK;
             libc::sigemptyset(&mut act.sa_mask);
             let mut old: libc::sigaction = std::mem::zeroed();
-            if libc::sigaction(sig, &act, &mut old) != 0 {
-                continue;
-            }
-            if old.sa_sigaction == libc::SIG_IGN {
+            if libc::sigaction(sig, &act, &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
                 // Ignored by whoever started presto: stays ignored.
                 libc::sigaction(sig, &old, std::ptr::null_mut());
             } else if old.sa_flags & libc::SA_SIGINFO != 0 && old.sa_sigaction != libc::SIG_DFL {
@@ -89,7 +86,7 @@ pub fn report(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_vo
 }
 
 #[cfg(unix)]
-extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
+pub extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
     report(sig, info, ctx, 2);
     // SAFETY: signal and raise are async-signal-safe.
     unsafe {
