@@ -72,7 +72,9 @@ fn the_embedded_agent_fits_its_budget() {
     // lost agent goes on from what the field shows): the jar is 16_346 with both.
     // Raised again, 2026-11-28, for the deep-link settle (M035: a link's settle ends 100 ms after
     // the app's last event): the jar is 16_450 with it.
-    const AGENT_BUDGET: usize = 16_500;
+    // Raised again, 2026-12-18, for the token the agent makes and says on its ready line (not in its
+    // command line): the jar is 16_529 with it. #322 grows the jar too: the second to land may need more.
+    const AGENT_BUDGET: usize = 16_580;
     let n = presto::android::AGENT_JAR.len();
     assert!(n > 0 && n <= AGENT_BUDGET, "the agent jar is {n} bytes, over the budget of {AGENT_BUDGET}");
 }
