@@ -22,6 +22,7 @@ pub mod recognize;
 pub mod screen;
 pub mod report;
 pub mod runner;
+pub mod secure;
 pub mod safari;
 pub mod select;
 pub mod sort;
@@ -32,6 +33,7 @@ pub mod web;
 pub mod websocket;
 pub mod workspace;
 pub mod device;
+pub mod embedded;
 pub mod envfile;
 #[cfg(test)]
 mod scripted;

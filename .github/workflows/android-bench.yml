@@ -27,6 +27,9 @@ env:
   # speedrun's benchmark app for speedrun v0.2.11 (bench/app/bench.sh hash in that checkout).
   SPEEDRUN_APP: speedrun-bench-c2bd948be9b6.apk
 
+permissions:
+  contents: read
+
 jobs:
   # Which jobs: the Settings scenarios together, then each benchmark app flow on its own.
   plan:
@@ -34,9 +37,9 @@ jobs:
     outputs:
       groups: ${{ steps.groups.outputs.groups }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Its flows folder alone: all a job reads of speedrun's repository (PRESTO_BENCH_APP_FLOWS).
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: hubastard/speedrun
           ref: v0.2.11
@@ -65,18 +68,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: apps
           key: android-apps-${{ env.TAM_COMMIT }}-${{ env.SPEEDRUN_APP }}
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: tester-army/e2e
           ref: ${{ env.TAM_COMMIT }}
           path: e2e
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
@@ -89,7 +92,7 @@ jobs:
           corepack enable
           echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ steps.pnpm.outputs.store }}
@@ -113,7 +116,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download bench-app -R hubastard/speedrun -p "$SPEEDRUN_APP" -O apps/speedrun-bench.apk
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-apps
           path: apps
@@ -123,11 +126,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: 1.100.1
           targets: x86_64-unknown-linux-musl
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The harness only starts and times processes: the harness profile (no LTO), minutes
       # sooner for every bench job. presto, which is measured, is the static Linux release
       # (bench/ci/build-linux.sh: no loader or shared libraries to start).
@@ -135,7 +139,7 @@ jobs:
           sudo apt-get install -y -q musl-tools lld
           mkdir -p bin
           sh bench/ci/build-linux.sh bin/presto
-          cargo build --profile harness -p presto-bench
+          cargo build --locked --profile harness -p presto-bench
           cp target/harness/presto-bench bin/
       # A/B: the base ref's presto too, built the same way in a worktree of its own.
       - name: Build the A/B base
@@ -146,7 +150,7 @@ jobs:
           out="$PWD/bin/presto-base"
           (cd ../base && sh bench/ci/build-linux.sh "$out")
           echo "A/B base ${{ inputs.ab_base }}: $(git -C ../base rev-parse HEAD); PR: $(git rev-parse HEAD)"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: binaries
           path: bin
@@ -166,28 +170,28 @@ jobs:
       # The tools to set up (setup-linux.sh): those of the tools input; all when empty.
       BENCH_TOOLS: ${{ inputs.tools }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: hubastard/speedrun
           ref: v0.2.11
           path: speedrun
           sparse-checkout: bench/app/flows
           sparse-checkout-cone-mode: true
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: binaries
           path: target/release
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: android-apps
           path: ${{ runner.temp }}/apps
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
       # npm's cache holds only the packages' tarballs: the trees installed are the same.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -197,7 +201,7 @@ jobs:
             bench/argent/package.json
       # Maestro, maestro-runner and speedrun from their releases, once: GitHub's release
       # downloads time out on and off.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             bench/tools/maestro-2.12.1
@@ -227,12 +231,12 @@ jobs:
           if [ -n "$rev" ]; then echo "key=android-image-linux-android-36-google_apis-x86_64-r$rev" >> "$GITHUB_OUTPUT"; else echo "::warning::sdkmanager --list named no revision of the system image: not cached"; fi
           echo "system image revision: $rev"
       - if: steps.sdk.outputs.key != ''
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ steps.sdk.outputs.dir }}
           key: ${{ steps.sdk.outputs.key }}
       - name: Run
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           PRESTO_BENCH_APP_FLOWS: ${{ github.workspace }}/speedrun/bench/app/flows
           PRESTO_BENCH_HOST: "GitHub ubuntu-latest runner (4 vCPU, 16 GB), Android emulator on KVM"
@@ -256,14 +260,14 @@ jobs:
           name=$(echo "${{ matrix.group }}" | tr '/,' '__' | cut -c1-60)
           echo "RESULT_NAME=$name" >> "$GITHUB_ENV"
           [ -f results.json ] && mv results.json "results-$name.json" || true
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: results-${{ env.RESULT_NAME }}
           path: results-*.json
           if-no-files-found: ignore
       # Each run's whole output, for why one failed (the results keep only its last lines).
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: outputs-${{ env.RESULT_NAME }}
@@ -275,7 +279,7 @@ jobs:
         if: always()
         continue-on-error: true
         run: if [ -d ~/.presto/tests ]; then rsync -a --exclude '*.mp4' ~/.presto/tests/ presto-debug/; fi
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: debug-${{ env.RESULT_NAME }}
@@ -288,12 +292,12 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: binaries
           path: target/release
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: results-*
           path: results
@@ -308,7 +312,7 @@ jobs:
             target/release/presto-bench ab android.json --pr presto | tee report/ab-android.txt
             { echo "### A/B Android, Linux runner (base ${{ inputs.ab_base }})"; echo '```'; cat report/ab-android.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-report
           path: |

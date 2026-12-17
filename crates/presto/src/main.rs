@@ -152,7 +152,7 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     let listener = std::net::TcpListener::bind(std::net::SocketAddr::from(([127, 0, 0, 1], 0)))?;
     let token = format!("{:x}{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos());
     let file = session_file();
-    std::fs::write(&file, object([("port", listener.local_addr()?.port().into()), ("token", token.as_str().into())]).to_string())?;
+    presto::secure::write_private(&file, object([("port", listener.local_addr()?.port().into()), ("token", token.as_str().into())]).to_string().as_bytes())?;
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let mut line = String::new();
@@ -244,11 +244,11 @@ fn session_save(path: &Path) -> Result<u8> {
     Ok(0)
 }
 
-const SKILL: &str = include_str!("skill.md");
+use presto::embedded::SKILL;
 
 fn skills(dir: Option<PathBuf>, print: bool) -> Result<u8> {
     if print {
-        print!("{SKILL}");
+        print!("{}", *SKILL);
         return Ok(0);
     }
     let dir = match dir {
@@ -260,7 +260,7 @@ fn skills(dir: Option<PathBuf>, print: bool) -> Result<u8> {
     };
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("SKILL.md");
-    std::fs::write(&path, SKILL)?;
+    std::fs::write(&path, SKILL.as_bytes())?;
     println!("installed {}", path.display());
     Ok(0)
 }
@@ -342,7 +342,8 @@ fn list_devices(platform: &str) -> Result<u8> {
         println!("chrome ({})", presto::chrome::find_chrome()?.display());
         return Ok(0);
     }
-    for d in devices()? {
+    let found = if platform == "ios" { ios::devices()? } else { devices()? };
+    for d in found {
         println!("{d}");
     }
     Ok(0)

@@ -13,6 +13,9 @@ on:
       - .github/workflows/firefox-android.yml
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   emulator:
     runs-on: ubuntu-latest
@@ -23,14 +26,16 @@ jobs:
       # Mozilla Release Engineering's signing certificate (apksigner --print-certs).
       MOZILLA_CERT_SHA256: a78b62a5165b4494b2fead9e76a280d22d937fee6251aece599446b2ea319b04
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: firefox-android
       - name: Build the tests
-        run: cargo test -p presto --test device_firefox_android --no-run
-      - uses: actions/cache@v6
+        run: cargo test --locked -p presto --test device_firefox_android --no-run
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/fenix
           key: fenix-${{ env.FIREFOX_ANDROID }}-x86_64
@@ -51,7 +56,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Tests on the emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
           PRESTO_ANDROID_BROWSER: org.mozilla.firefox
@@ -64,4 +69,4 @@ jobs:
           disable-animations: false
           script: |
             adb install -r "$FENIX_APK"
-            PRESTO_DEVICE=emulator-5554 cargo test -p presto --test device_firefox_android -- --test-threads=1
+            PRESTO_DEVICE=emulator-5554 cargo test --locked -p presto --test device_firefox_android -- --test-threads=1
