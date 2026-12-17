@@ -11,6 +11,9 @@ be. Everything here is read from the files named; if one changes, update this pa
 3. Or start the workflow by hand (`workflow_dispatch`) with the tag. By default that creates a
    draft release, so nothing is public until it is published. Untick `draft` to publish at once.
 
+A pushed tag is not a draft: `publish` makes the release public straight away. Only a manual run
+can make a draft, so use one when you want to look at the archives first.
+
 The `build` job builds natively on three runners and archives each binary:
 
 | Runner           | Target                      | Archive  |
@@ -44,7 +47,10 @@ The test only runs when `PRESTO_SIZE_BIN` points at a build made by `bench/ci/bu
 PRESTO_SIZE_BIN=<path to the built binary> cargo test --release -p presto --test size
 ```
 
-Never raise the budget to make a change fit; make the change smaller.
+Make a change smaller before raising the budget. If no safe trim is left, the budget may rise a
+little, but never past the gold limit above (2,019,863 bytes): over that the install-size gold is
+lost. Merge `main` into a pull request before its final size check, because a size measured
+before another change landed does not include that change.
 
 ## Tests and coverage
 
