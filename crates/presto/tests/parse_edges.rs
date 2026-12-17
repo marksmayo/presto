@@ -12,12 +12,12 @@ fn why(text: &str) -> String {
 }
 
 #[test]
-fn a_flow_with_only_a_header_has_no_commands_and_a_file_with_nothing_in_it_is_refused() {
+fn a_flow_with_only_a_header_has_no_commands_and_a_file_with_nothing_in_it_has_no_header() {
     let flow = parse_flow("appId: com.example\n", None).unwrap();
     assert_eq!(flow.config.app_id.as_deref(), Some("com.example"));
     assert!(flow.commands.is_empty());
     assert!(parse_flow("appId: a\n---\n", None).unwrap().commands.is_empty());
-    assert!(why("").contains("the flow file is empty"), "{}", why(""));
+    assert!(why("").contains("the flow header must be a map"), "{}", why(""));
 }
 
 #[test]
