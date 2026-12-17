@@ -8,7 +8,8 @@
 # - static musl: no dynamic loader, shared libc or start-up relocations, and none of glibc's
 #   static NSS and stdio weight (-1.1 MB); non-PIE (relocation-model=static). --version took
 #   ~0.3 ms in WSL against ~0.7-0.9 ms for the dynamic glibc PIE;
-# - QuickJS compiled without unwind tables, and identical functions folded by lld;
+# - QuickJS compiled without unwind tables, without its asserts and debug dumps (-DNDEBUG), and
+#   identical functions folded by lld;
 # - no build id, and build paths taken out of panic messages;
 # - std rebuilt on a pinned nightly without its backtrace code, panics that abort at once (see
 #   the build step below);
@@ -21,7 +22,7 @@ target=x86_64-unknown-linux-musl
 repo=$(pwd)
 registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
 export CC_x86_64_unknown_linux_musl=musl-gcc
-export CFLAGS_x86_64_unknown_linux_musl='-fno-asynchronous-unwind-tables -fno-unwind-tables -fcf-protection=none'
+export CFLAGS_x86_64_unknown_linux_musl='-fno-asynchronous-unwind-tables -fno-unwind-tables -fcf-protection=none -DNDEBUG'
 # std is rebuilt on a pinned nightly (-Zbuild-std), at the size optimisation the release profile
 # asks for, without its backtrace code (-Zbuild-std-features= leaves out std's defaults), and
 # with panics that abort at once (-Cpanic=immediate-abort: no message, no backtrace, still a
