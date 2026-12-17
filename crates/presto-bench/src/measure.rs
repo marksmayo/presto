@@ -35,6 +35,107 @@ pub fn parse_time_line(output: &str) -> Option<(f64, f64, f64, i32)> {
     Some((num(0)? * 1000.0, num(1)?, (num(2)? + num(3)?) * 1000.0, num(4)? as i32))
 }
 
+/// One process of a run's, as `ps` lists it: its parent, its memory (KB) and the CPU time it has
+/// used (ms).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PsProc {
+    pub pid: u32,
+    pub ppid: u32,
+    pub rss_kb: f64,
+    pub cpu_ms: f64,
+}
+
+/// A `ps` CPU time ("0:01.50", "1:02:03.04" or "2-03:04:05") in milliseconds.
+pub fn parse_cputime(s: &str) -> Option<f64> {
+    let (days, rest) = match s.split_once('-') {
+        Some((d, r)) => (d.parse::<f64>().ok()?, r),
+        None => (0.0, s),
+    };
+    let mut secs = 0.0;
+    for part in rest.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    Some((days * 86400.0 + secs) * 1000.0)
+}
+
+/// The processes in `ps -Eww -ax -o pid=,ppid=,rss=,cputime=,command=` output that carry the run's
+/// tag (`PRESTO_BENCH_RUN=<tag>`, in the environment `-E` shows after the arguments), the
+/// tool's own process (`run`) left out. The tag must end at a word boundary: run 500-3 is not
+/// run 500-30, and `OTHER_PRESTO_BENCH_RUN=` is not the tag's variable.
+pub fn parse_ps(output: &str, tag: &str, run: u32) -> Vec<PsProc> {
+    let entry = format!("PRESTO_BENCH_RUN={tag}");
+    output
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            let pid = f.next()?.parse::<u32>().ok()?;
+            let ppid = f.next()?.parse::<u32>().ok()?;
+            let rss_kb = f.next()?.parse::<f64>().ok()?;
+            let cpu_ms = parse_cputime(f.next()?)?;
+            let ours = f.any(|w| w == entry);
+            (ours && pid != run).then_some(PsProc { pid, ppid, rss_kb, cpu_ms })
+        })
+        .collect()
+}
+
+/// What samples of a run's processes, taken while it ran, add up to (macOS has no subreaper, and
+/// the browser a tool starts may be gone before the tool is). Memory: the largest resident size
+/// any of them reached. CPU: that of the orphans, which no wait4 counts: the processes seen with
+/// launchd as their parent (pid 1), and the ones they started. One whose parent is not an orphan
+/// is a descendant of the tool, waited for by its parent (or killed), already in the tool's own
+/// numbers.
+#[derive(Debug, Default)]
+pub struct Seen {
+    procs: std::collections::HashMap<u32, (bool, f64)>,
+    peak_kb: f64,
+}
+
+impl Seen {
+    /// One sample: each process's latest CPU time, whether it has been seen orphaned, the memory.
+    pub fn observe(&mut self, procs: &[PsProc]) {
+        for p in procs {
+            let e = self.procs.entry(p.pid).or_insert((false, 0.0));
+            e.1 = e.1.max(p.cpu_ms);
+            self.peak_kb = self.peak_kb.max(p.rss_kb);
+        }
+        // Orphaned: launchd is the parent, or the parent is an orphan (the processes a browser
+        // started, which the tool never waits for once the browser is left behind). Repeated
+        // until no more are found: a helper can be listed before its browser.
+        loop {
+            let mut changed = false;
+            for p in procs {
+                let parent_orphaned = p.ppid == 1 || self.procs.get(&p.ppid).is_some_and(|(orphan, _)| *orphan);
+                if parent_orphaned && !self.procs[&p.pid].0 {
+                    self.procs.get_mut(&p.pid).unwrap().0 = true;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
+
+    /// The CPU time (ms) of every process seen, orphaned or not: what it had used the last time it was
+    /// sampled, so a lower bound on the whole tree's.
+    pub fn all_cpu_ms(&self) -> f64 {
+        self.procs.values().map(|(_, cpu)| cpu).sum()
+    }
+
+    /// The CPU time (ms) of the orphans seen and the largest resident size (KB) of any.
+    pub fn totals(&self) -> (f64, f64) {
+        (self.procs.values().filter(|(orphan, _)| *orphan).map(|(_, cpu)| cpu).sum(), self.peak_kb)
+    }
+}
+
+/// A run's CPU time (ms): the tool's own (its waited-for descendants too) with its orphans' added,
+/// but never less than `seen_ms`, the CPU of every process of the run that was sampled while it ran.
+/// A browser the tool starts and leaves alive has a live parent when sampled and no one waits for
+/// it, so the tool's own number misses it; the sampled one is a lower bound that does not.
+pub fn total_cpu(own_ms: f64, orphans_ms: f64, seen_ms: f64) -> f64 {
+    (own_ms + orphans_ms).max(seen_ms)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Runner {
     /// A Windows program, measured through its process handle.
@@ -127,6 +228,9 @@ fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Durat
     // what identifies the processes it starts once they are orphaned (see `linux`).
     #[cfg(target_os = "linux")]
     let tag = linux::prepare(&mut cmd);
+    // On macOS a tag in its environment alone (there is no subreaper there): see `macos`.
+    #[cfg(target_os = "macos")]
+    let tag = macos::prepare(&mut cmd);
     let start = Instant::now();
     let mut child = cmd.spawn().with_context(|| format!("starting {}", argv[0]))?;
     // Both pipes drain on their own threads: a tool that fills one would otherwise block.
@@ -155,6 +259,9 @@ fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Durat
     #[cfg(not(any(windows, unix)))]
     let stop = || {};
     let watchdog = Watchdog::start(limit, stop);
+    // macOS: the run's processes sampled while it goes on.
+    #[cfg(target_os = "macos")]
+    let sampler = macos::Sampler::start(child.id(), &tag);
     #[cfg(all(unix, not(target_os = "linux")))]
     let waited = unix::wait(&child);
     // Linux: the tool's exit, its process left unreaped (so its process ID, and with it its
@@ -171,6 +278,11 @@ fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Durat
         let orphans = linux::collect(child.id() as libc::pid_t, &tag, if timed_out { Duration::ZERO } else { linux::ORPHAN_GRACE });
         let (exit, peak, cpu) = unix::wait(&child)?;
         Ok((exit, peak.map(|p| p.max(orphans.peak_kb)), cpu.map(|c| c + orphans.cpu_ms)))
+    });
+    #[cfg(target_os = "macos")]
+    let waited = waited.map(|(exit, peak, cpu)| {
+        let orphans = macos::collect(child.id(), &tag, if timed_out { Duration::ZERO } else { macos::ORPHAN_GRACE }, sampler.finish());
+        (exit, peak.map(|p| p.max(orphans.peak_kb)), cpu.map(|c| total_cpu(c, orphans.cpu_ms, orphans.seen_ms)))
     });
     let (exit, peak, cpu) = waited?;
     #[cfg(windows)]
@@ -424,6 +536,105 @@ mod linux {
         // SAFETY: rusage is plain data; pid is our child and the run's, which nothing else waits on.
         let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
         (unsafe { libc::wait4(pid, &mut status, libc::WNOHANG, &mut usage) } > 0).then(|| (super::unix::cpu_ms(&usage), usage.ru_maxrss as f64))
+    }
+}
+
+/// macOS: the processes a tool orphans count for its run.
+///
+/// wait4 counts a process and the descendants it waited for; one whose parent exits (Vibium's
+/// daemon leaves Chrome so) goes to launchd, and without a child subreaper nothing else sees it.
+/// So each run's environment carries a tag, which its descendants inherit; once the tool has
+/// exited, `ps -E` lists the processes still carrying it. Their CPU time and the largest of
+/// their resident sizes (read while they run) are added to the run's, as on Linux, and any
+/// still running ORPHAN_GRACE after the tool exited is killed. The run's processes are also
+/// sampled while it goes on (`Sampler`): a browser a tool starts and ends before it exits is gone
+/// by the time it returns, and only those samples (see `Seen`) know of it.
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::{parse_ps, Seen};
+    use std::process::Command;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    pub const ORPHAN_GRACE: Duration = Duration::from_secs(5);
+    const KILL_WAIT: Duration = Duration::from_secs(10);
+    const POLL: Duration = Duration::from_millis(100);
+    /// How often the run's processes are sampled while it goes on.
+    const SAMPLE: Duration = Duration::from_millis(100);
+
+    /// What the processes a tool left behind used: CPU time (ms), the largest resident size (KB); and
+    /// the CPU (ms) of every process of the run that was sampled, orphaned or not.
+    pub struct Orphans {
+        pub cpu_ms: f64,
+        pub peak_kb: f64,
+        pub seen_ms: f64,
+    }
+
+    /// Gives the run a tag in its environment; returns the tag.
+    pub fn prepare(cmd: &mut Command) -> String {
+        static RUNS: AtomicU64 = AtomicU64::new(0);
+        let tag = format!("{}-{}", std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed));
+        cmd.env("PRESTO_BENCH_RUN", &tag);
+        tag
+    }
+
+    fn listing() -> String {
+        Command::new("ps").args(["-Eww", "-ax", "-o", "pid=,ppid=,rss=,cputime=,command="]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+    }
+
+    /// Samples the run's processes every SAMPLE while the tool runs: a browser it starts and
+    /// ends before it exits is seen here or nowhere.
+    pub struct Sampler {
+        stop: Arc<AtomicBool>,
+        seen: Arc<Mutex<Seen>>,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl Sampler {
+        pub fn start(run: u32, tag: &str) -> Sampler {
+            let (stop, seen) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Seen::default())));
+            let (flag, into, tag) = (stop.clone(), seen.clone(), tag.to_string());
+            let handle = std::thread::spawn(move || {
+                while !flag.load(Ordering::Relaxed) {
+                    into.lock().unwrap().observe(&parse_ps(&listing(), &tag, run));
+                    std::thread::sleep(SAMPLE);
+                }
+            });
+            Sampler { stop, seen, handle: Some(handle) }
+        }
+
+        /// Stops sampling: what it saw.
+        pub fn finish(mut self) -> Seen {
+            self.stop.store(true, Ordering::Relaxed);
+            if let Some(h) = self.handle.take() {
+                let _ = h.join();
+            }
+            std::mem::take(&mut *self.seen.lock().unwrap())
+        }
+    }
+
+    /// What the processes the tool `run` left used, with what `seen` (the samples taken while it
+    /// ran) already knows: read while they run, those still running after `grace` stopped.
+    pub fn collect(run: u32, tag: &str, grace: Duration, mut seen: Seen) -> Orphans {
+        let kill_at = Instant::now() + grace;
+        let give_up = kill_at + KILL_WAIT;
+        loop {
+            let found = parse_ps(&listing(), tag, run);
+            seen.observe(&found);
+            if found.is_empty() || Instant::now() >= give_up {
+                break;
+            }
+            if Instant::now() >= kill_at {
+                for p in &found {
+                    // SAFETY: a signal to one of the run's own processes.
+                    unsafe { libc::kill(p.pid as libc::pid_t, libc::SIGKILL) };
+                }
+            }
+            std::thread::sleep(POLL);
+        }
+        let (cpu_ms, peak_kb) = seen.totals();
+        Orphans { cpu_ms, peak_kb, seen_ms: seen.all_cpu_ms() }
     }
 }
 

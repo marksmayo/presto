@@ -1,7 +1,7 @@
 //! Measuring tool runs.
 
 use std::time::{Duration, Instant};
-use presto_bench::measure::{parse_time_line, run, run_for, Runner};
+use presto_bench::measure::{parse_cputime, parse_ps, parse_time_line, run, run_for, total_cpu, PsProc, Runner, Seen};
 
 #[test]
 fn gnu_time_output_is_read_from_among_other_lines() {
@@ -60,6 +60,106 @@ fn a_native_unix_run_reports_peak_memory_and_the_cpu_of_what_it_starts() {
     assert_eq!(m.exit, 0, "{}", m.output);
     assert!(m.cpu_ms.unwrap() > 100.0, "cpu {:?} ms, wall {} ms", m.cpu_ms, m.wall_ms);
     assert!(m.peak_rss_kb.unwrap() > 100.0, "peak {:?} KB", m.peak_rss_kb);
+}
+
+#[test]
+fn ps_cpu_times_are_read_in_milliseconds() {
+    assert_eq!(parse_cputime("0:01.50"), Some(1500.0));
+    assert_eq!(parse_cputime("12:34.56"), Some(754_560.0));
+    assert_eq!(parse_cputime("1:02:03.04"), Some(3_723_040.0));
+    assert_eq!(parse_cputime("2-03:04:05"), Some(183_845_000.0));
+    assert_eq!(parse_cputime("not a time"), None);
+}
+
+#[test]
+fn a_ps_listing_gives_the_processes_carrying_a_runs_tag() {
+    // `ps -Eww -axo pid=,ppid=,rss=,cputime=,command=`: the environment follows the arguments.
+    let out = "\
+  101     1   2048   0:00.10 /usr/bin/vibium serve HOME=/Users/x PRESTO_BENCH_RUN=500-3 PATH=/bin
+  102   101 180000  12:34.56 /Applications/Chrome --headless PRESTO_BENCH_RUN=500-3
+  103     1  90000   0:05.00 /Applications/Chrome helper PRESTO_BENCH_RUN=500-30 A=b
+  104     1  70000   0:07.00 /Applications/Chrome helper OTHER_PRESTO_BENCH_RUN=500-3
+  105     1  50000   0:01.00 /bin/sleep 60 HOME=/Users/x
+  garbage line
+  106    99   6000   0:02.00 /bin/tool PRESTO_BENCH_RUN=500-3
+";
+    let found = parse_ps(out, "500-3", 106);
+    let pids: Vec<u32> = found.iter().map(|p| p.pid).collect();
+    assert_eq!(pids, vec![101, 102], "the run's own tag only (not 500-30, not a longer name), and not the tool itself");
+    assert_eq!(found[0].ppid, 1);
+    assert_eq!(found[1].ppid, 101);
+    assert_eq!(found[1].rss_kb, 180_000.0);
+    assert_eq!(found[1].cpu_ms, 754_560.0);
+}
+
+fn proc(pid: u32, ppid: u32, rss_kb: f64, cpu_ms: f64) -> PsProc {
+    PsProc { pid, ppid, rss_kb, cpu_ms }
+}
+
+#[test]
+fn a_process_seen_orphaned_while_it_ran_counts_its_cpu_and_memory() {
+    // Vibium's daemon leaves Chrome to launchd (parent 1) and Chrome is gone before the tool
+    // exits: only the samples taken during the run know it.
+    let mut seen = Seen::default();
+    seen.observe(&[proc(102, 1, 150_000.0, 200.0)]);
+    seen.observe(&[proc(102, 1, 190_000.0, 900.0)]);
+    seen.observe(&[]);
+    assert_eq!(seen.totals(), (900.0, 190_000.0));
+}
+
+#[test]
+fn a_process_whose_parent_lives_adds_its_memory_but_not_its_cpu() {
+    // The parent waits for it, and wait4 already counts the CPU of a descendant it waited for.
+    let mut seen = Seen::default();
+    seen.observe(&[proc(201, 100, 80_000.0, 400.0)]);
+    seen.observe(&[proc(201, 100, 120_000.0, 700.0)]);
+    assert_eq!(seen.totals(), (0.0, 120_000.0));
+}
+
+#[test]
+fn a_process_orphaned_part_way_counts_all_its_cpu() {
+    let mut seen = Seen::default();
+    seen.observe(&[proc(301, 100, 50_000.0, 300.0)]);
+    seen.observe(&[proc(301, 1, 60_000.0, 800.0)]);
+    assert_eq!(seen.totals(), (800.0, 60_000.0));
+}
+
+#[test]
+fn what_an_orphan_started_counts_its_cpu_too() {
+    // Chrome left to launchd, and its GPU and renderer processes (children of that Chrome, which
+    // nobody waits for): all of them are the run's, the helpers seen in a sample before the
+    // browser itself or after it.
+    let mut seen = Seen::default();
+    seen.observe(&[proc(402, 401, 90_000.0, 500.0), proc(401, 1, 150_000.0, 300.0)]);
+    seen.observe(&[proc(403, 402, 60_000.0, 200.0), proc(402, 401, 95_000.0, 700.0)]);
+    seen.observe(&[proc(403, 402, 70_000.0, 400.0)]);
+    assert_eq!(seen.totals(), (300.0 + 700.0 + 400.0, 150_000.0));
+}
+
+#[test]
+fn orphans_are_summed_and_the_memory_is_the_largest_single_process() {
+    let mut seen = Seen::default();
+    seen.observe(&[proc(1, 1, 10_000.0, 100.0), proc(2, 1, 30_000.0, 250.0), proc(3, 7, 99_000.0, 5.0)]);
+    assert_eq!(seen.totals(), (350.0, 99_000.0));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_macos_run_counts_the_cpu_and_memory_of_a_process_it_orphans() {
+    // As on Linux: the tool exits at once leaving a busy process (as Vibium's daemon leaves
+    // Chrome); launchd adopts it and wait4 never counts it.
+    let m = run(&Runner::Native, &["sh".into(), "-c".into(), "(awk 'BEGIN{for(i=0;i<30000000;i++)s+=i}' &); sleep 1; exit 0".into()], &[], ".").unwrap();
+    assert_eq!(m.exit, 0, "{}", m.output);
+    assert!(m.cpu_ms.unwrap() > 100.0, "cpu {:?} ms, wall {} ms", m.cpu_ms, m.wall_ms);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_macos_run_counts_an_orphan_that_ended_before_the_tool_did() {
+    // Chrome under Vibium: busy, orphaned at once, and gone while the tool still runs.
+    let m = run(&Runner::Native, &["sh".into(), "-c".into(), "(awk 'BEGIN{for(i=0;i<30000000;i++)s+=i}' &); sleep 3; exit 0".into()], &[], ".").unwrap();
+    assert_eq!(m.exit, 0, "{}", m.output);
+    assert!(m.cpu_ms.unwrap() > 100.0, "cpu {:?} ms, wall {} ms", m.cpu_ms, m.wall_ms);
 }
 
 #[cfg(target_os = "linux")]
@@ -150,4 +250,30 @@ fn a_wsl_run_that_hangs_is_stopped_at_its_limit() {
     assert!(start.elapsed() < Duration::from_secs(20), "stopped after {:?}", start.elapsed());
     assert_ne!(m.exit, 0);
     assert!(m.output.contains("timed out after 2 s"), "{}", m.output);
+}
+
+#[test]
+fn every_process_seen_counts_in_the_lower_bound_whoever_its_parent() {
+    // A browser's helpers: live parents when sampled, so none is an orphan, and their CPU grows.
+    let mut seen = Seen::default();
+    seen.observe(&[proc(10, 9, 40_000.0, 30.0), proc(11, 10, 50_000.0, 40.0)]);
+    seen.observe(&[proc(10, 9, 41_000.0, 500.0), proc(11, 10, 52_000.0, 700.0), proc(12, 10, 9_000.0, 100.0)]);
+    assert_eq!(seen.all_cpu_ms(), 500.0 + 700.0 + 100.0);
+    // None was orphaned: the orphans' own total stays zero.
+    assert_eq!(seen.totals().0, 0.0);
+}
+
+#[test]
+fn a_run_counts_what_was_sampled_when_the_tools_own_number_misses_it() {
+    // The tool's own 260 ms (a launcher nobody waited the browser of), nothing orphaned, while the
+    // sampled processes used 1.4 s: the run used at least that.
+    assert_eq!(total_cpu(260.0, 0.0, 1_400.0), 1_400.0);
+}
+
+#[test]
+fn a_run_counts_the_tools_own_number_when_it_is_the_larger() {
+    // Waited-for descendants are in the tool's own number, which the samples can only undercount.
+    assert_eq!(total_cpu(1_300.0, 0.0, 1_200.0), 1_300.0);
+    // Orphans are added to it.
+    assert_eq!(total_cpu(1_300.0, 200.0, 1_200.0), 1_500.0);
 }
