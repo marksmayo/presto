@@ -818,10 +818,13 @@ const LAST_SWEEP: &str = "last-sweep.txt";
 pub const SWEEPER_ARG: &str = "__sweep-profiles";
 
 /// The presto a sweeper is to sweep after, from its arguments (the program first).
-pub fn sweeper_for(args: &[String]) -> Option<u32> {
-    match args {
-        [_, a, pid] if a == SWEEPER_ARG => pid.parse().ok(),
-        _ => None,
+pub fn sweeper_for(mut args: impl Iterator<Item = String>) -> Option<u32> {
+    args.next()?;
+    let (a, pid) = (args.next()?, args.next()?);
+    if a == SWEEPER_ARG && args.next().is_none() {
+        pid.parse().ok()
+    } else {
+        None
     }
 }
 
@@ -1339,12 +1342,16 @@ mod tests {
 
     #[test]
     fn a_sweeper_is_a_presto_told_which_presto_it_sweeps_after() {
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(sweeper_for(&args(&["presto", SWEEPER_ARG, "1234"])), Some(1234));
-        assert_eq!(sweeper_for(&args(&["presto", SWEEPER_ARG])), None);
-        assert_eq!(sweeper_for(&args(&["presto", SWEEPER_ARG, "x"])), None);
-        assert_eq!(sweeper_for(&args(&["presto", "test", "1234"])), None);
-        assert_eq!(sweeper_for(&args(&["presto", SWEEPER_ARG, "1234", "more"])), None);
+        // Taken from the arguments as they come: no list of them is built for the check.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>().into_iter();
+        assert_eq!(sweeper_for(args(&["presto", SWEEPER_ARG, "1234"])), Some(1234));
+        assert_eq!(sweeper_for(args(&["presto", SWEEPER_ARG])), None);
+        assert_eq!(sweeper_for(args(&["presto", SWEEPER_ARG, "x"])), None);
+        assert_eq!(sweeper_for(args(&["presto", "test", "1234"])), None);
+        assert_eq!(sweeper_for(args(&["presto", SWEEPER_ARG, "1234", "more"])), None);
+        assert_eq!(sweeper_for(args(&["presto", "--version"])), None);
+        assert_eq!(sweeper_for(args(&["presto"])), None);
+        assert_eq!(sweeper_for(args(&[])), None);
     }
 
     #[test]
