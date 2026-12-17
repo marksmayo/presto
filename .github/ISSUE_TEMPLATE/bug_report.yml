@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work, or works differently from Maestro
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: presto version
+      description: The output of `presto --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform under test
+      options: [Android, iOS, Web (Chrome), Web (Firefox), Web (Safari)]
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Your machine
+      description: Operating system and version, and CPU architecture.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, emulator or simulator
+      description: Model and OS or API level, or the browser and its version. Say whether it is real or virtual.
+  - type: textarea
+    id: flow
+    attributes:
+      label: The flow
+      description: The smallest flow that shows the problem (YAML). Remove anything private.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output with PRESTO_DEBUG=1
+      description: Run the flow again with `PRESTO_DEBUG=1` set and paste the output. Remove anything private.
+      render: text

@@ -7,5 +7,5 @@ appId: com.apple.mobilesafari
 # Typed a key at a time, the results come after the debounce; a decoy is one character off.
 - tapOn: Search snacks
 - inputText: trail mix
-- tapOn: Trail Mix 500 g
+- tapOn: Trail Mix 500 g, Trail Mix 500 g
 - assertVisible: Added Trail Mix 500 g to the cart

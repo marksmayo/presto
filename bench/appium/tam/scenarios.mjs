@@ -186,6 +186,16 @@ export const SCENARIOS = {
   },
   async webview_accessibility(s) {
     await open(s, 'WebView Accessibility');
+    if (IOS) {
+      // iOS's tree gives a web view's page texts and controls with no ids: found by those.
+      const code = await s.call('GET', `/element/${await s.find(textMatches('TA-BENCH-[0-9]+'))}/attribute/label`);
+      await type(s, text('Coupon code'), code || 'TA-BENCH-50');
+      await hideKeyboard(s);
+      await s.tap(text('I accept the terms'));
+      await s.tap(text('Apply coupon'));
+      await s.find(text('Coupon applied'));
+      return;
+    }
     // The page renders after the native screen; its coupon code is read from it.
     const code = await s.call('GET', `/element/${await s.find(id('coupon'))}/attribute/content-desc`);
     await type(s, id('coupon-input'), code || 'TA-BENCH-50');

@@ -5,19 +5,47 @@ name: WebView Accessibility
     file: _shared/open.yaml
     env:
       NAME: WebView Accessibility
-# The page renders after the native screen.
-- extendedWaitUntil:
-    visible:
-      id: coupon
-    timeout: 20000
-- copyTextFrom:
-    id: coupon
-- tapOn:
-    id: coupon-input
-- inputText: ${maestro.copiedText}
-- hideKeyboard
-- tapOn:
-    id: terms
-- tapOn:
-    id: apply
+# Android's tree gives the page's elements their ids; iOS's gives a web view's page only its
+# texts and controls (its coupon, "TA-BENCH-50", on its own; the field "Coupon code"; the box
+# "I accept the terms"; the button "Apply coupon"), so there they are found by those.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # The page renders after the native screen.
+      - extendedWaitUntil:
+          visible:
+            id: coupon
+          timeout: 20000
+      - copyTextFrom:
+          id: coupon
+      - tapOn:
+          id: coupon-input
+      - inputText: ${maestro.copiedText}
+      - hideKeyboard
+      - tapOn:
+          id: terms
+      - tapOn:
+          id: apply
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "TA-BENCH-[0-9]+"
+          timeout: 20000
+      - copyTextFrom: "TA-BENCH-[0-9]+"
+      # "Coupon code" names three elements in iOS's tree (the label twice, then the field), and
+      # a tap on the label does not focus the field: the field is tapped where it is. The first
+      # touch on the page often does not focus it (no keyboard, and what is typed is lost; the
+      # next always does), so it is tapped twice: the second only moves the caret when the first
+      # took.
+      - tapOn:
+          point: 50%,37%
+      - tapOn:
+          point: 50%,37%
+      - inputText: ${maestro.copiedText}
+      - hideKeyboard
+      - tapOn: I accept the terms
+      - tapOn: Apply coupon
 - assertVisible: Coupon applied
