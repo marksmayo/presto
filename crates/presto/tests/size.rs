@@ -136,6 +136,10 @@ mod linux {
         // The kernel loads a static binary from its program headers: the section table and its
         // name strings (~1 KB) only feed tools like objdump. build-linux.sh cuts them off after
         // it has removed .eh_frame (~225 KB: panic=abort unwinds nothing), notes and comments.
+        // Only the build of bench/ci/build-linux.sh is cut: a plain `cargo build` keeps its table.
+        if std::env::var_os("PRESTO_SIZE_BIN").is_none() {
+            return;
+        }
         let b = binary();
         assert_eq!(section_table(&b), (0, 0, 0, 0));
         let u16_at = |o: usize| u16::from_le_bytes(b[o..o + 2].try_into().unwrap()) as usize;
