@@ -42,7 +42,7 @@ fn a_hung_tool_is_stopped_and_a_working_one_passes_through() {
 
     // Hung: each is stopped at the limit, not waited for.
     std::env::set_var("FAKE_MODE", "hang");
-    let e = quickly(|| presto::ios::devices()).unwrap_err();
+    let e = quickly(presto::ios::devices).unwrap_err();
     assert!(format!("{e:#}").contains("did not finish in time"), "{e:#}");
     let e = quickly(|| presto::ios::run_simctl(&["list"])).unwrap_err();
     assert!(format!("{e:#}").contains("did not finish in time"), "{e:#}");
