@@ -1,0 +1,16 @@
+# Native Dialogs in the simulator's Safari: the flow of bench/web-flows/native_dialogs.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/native-dialogs
+# The browser's own dialogs, one after another: a confirm, a prompt, an alert.
+- tapOn: Place order
+- assertVisible: Place this order?
+- tapOn: OK
+- assertVisible: Enter your gift code
+- inputText: GIFT-7
+- tapOn: OK
+- assertVisible: Order placed. Thank you!
+- tapOn: OK
+- assertVisible: Order placed with code GIFT-7

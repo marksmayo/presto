@@ -152,9 +152,9 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     let mut dev = connect(&cli.platform, &serial, true)?;
     let mut session = presto::session::Session::new(app, RunOptions::default());
     let listener = std::net::TcpListener::bind(std::net::SocketAddr::from(([127, 0, 0, 1], 0)))?;
-    let token = format!("{:x}{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos());
+    let token = presto::secure::token();
     let file = session_file();
-    std::fs::write(&file, object([("port", listener.local_addr()?.port().into()), ("token", token.as_str().into())]).to_string())?;
+    presto::secure::write_private(&file, object([("port", listener.local_addr()?.port().into()), ("token", token.as_str().into())]).to_string().as_bytes())?;
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let mut line = String::new();
@@ -162,7 +162,7 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
             continue;
         }
         let Ok(req) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
-        if req["token"] != token.as_str() {
+        if !presto::secure::same(req["token"].as_str().unwrap_or(""), &token) {
             continue;
         }
         let (code, text, stop) = match req["op"].as_str().unwrap_or("") {
@@ -344,7 +344,8 @@ fn list_devices(platform: &str) -> Result<u8> {
         println!("chrome ({})", presto::chrome::find_chrome()?.display());
         return Ok(0);
     }
-    for d in devices()? {
+    let found = if platform == "ios" { ios::devices()? } else { devices()? };
+    for d in found {
         println!("{d}");
     }
     Ok(0)

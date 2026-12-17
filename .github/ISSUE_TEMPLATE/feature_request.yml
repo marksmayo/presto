@@ -1,0 +1,22 @@
+name: Feature request
+description: A command, a platform or a behaviour presto does not have
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem first, then the change you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: An example flow or command
+      description: What you would write, and what you would want to happen.
+      render: yaml
+  - type: textarea
+    id: maestro
+    attributes:
+      label: Maestro
+      description: If Maestro does this, how (a link to its documentation helps).

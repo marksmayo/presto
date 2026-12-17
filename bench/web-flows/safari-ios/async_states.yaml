@@ -1,0 +1,23 @@
+# Async States in the simulator's Safari: the flow of bench/web-flows/async_states.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/async-states
+# The code comes in a toast that goes; the button enables only with a code typed.
+- extendedWaitUntil:
+    notVisible:
+      id: initial-loading
+    timeout: 20000
+- assertVisible:
+    text: Verify
+    enabled: false
+- tapOn: Send code
+- copyTextFrom: 'Your code is \d{4}'
+- tapOn: Verification code
+- inputText: ${maestro.copiedText.match(/\d{4}/)[0]}
+- assertVisible:
+    text: Verify
+    enabled: true
+- tapOn: Verify
+- assertVisible: Code verified successfully
