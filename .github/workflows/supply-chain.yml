@@ -46,5 +46,5 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.100.1
-      - run: cargo install --locked cargo-about@0.9.3
+      - run: cargo install --locked --features cli cargo-about@0.9.3
       - run: sh bench/ci/third-party-notices.sh "$RUNNER_TEMP/THIRD-PARTY-NOTICES"

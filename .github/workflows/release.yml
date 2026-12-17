@@ -73,7 +73,7 @@ jobs:
           toolchain: 1.100.1
       - name: THIRD-PARTY-NOTICES
         run: |
-          cargo install --locked cargo-about@0.9.3
+          cargo install --locked --features cli cargo-about@0.9.3
           mkdir -p notices
           sh bench/ci/third-party-notices.sh notices/THIRD-PARTY-NOTICES
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
