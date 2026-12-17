@@ -4,6 +4,8 @@
 #
 # minimum: what the code allows ("none" when no file states a floor).
 # tested:  the versions CI runs, in the workflow's own words.
+# smoke_only: the release workflow builds it and runs `presto --version` and `presto doctor` on
+#          that runner, and nothing else tests it.
 
 [android]
 name = "Android"
@@ -57,4 +59,25 @@ tested_source = [".github/workflows/release.yml"]
 name = "Windows"
 minimum = "none"
 tested = ["windows-latest"]
+tested_source = [".github/workflows/release.yml"]
+
+[linux_arm64]
+name = "Linux (arm64)"
+minimum = "none"                                # static musl build: no glibc floor
+tested = ["ubuntu-24.04-arm"]
+smoke_only = true
+tested_source = [".github/workflows/release.yml"]
+
+[macos_intel]
+name = "macOS (Intel)"
+minimum = "none"                                # no deployment target is set: rustc's default
+tested = ["macos-15-intel"]
+smoke_only = true
+tested_source = [".github/workflows/release.yml"]
+
+[windows_arm64]
+name = "Windows (arm64)"
+minimum = "none"
+tested = ["windows-11-arm"]
+smoke_only = true
 tested_source = [".github/workflows/release.yml"]

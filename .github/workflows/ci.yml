@@ -44,6 +44,21 @@ jobs:
         run: stat -c "the Linux release is %s bytes" "$PWD/out-presto"
       - name: It starts (no section table, still loads)
         run: $PWD/out-presto --version
+      # No flow can run JavaScript without a device, so the JS tests (`${...}`, runScript,
+      # evalScript: tests/js.rs) run here as a static musl binary built with the release's C
+      # compiler and flags, to show QuickJS still evaluates correctly with its asserts compiled
+      # out (-DNDEBUG), and that the test binary really has them out.
+      - name: JavaScript tests on QuickJS built the way the release builds it
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CFLAGS_x86_64_unknown_linux_musl: -fno-asynchronous-unwind-tables -fno-unwind-tables -fcf-protection=none -DNDEBUG
+        run: |
+          flags="--release -p presto --test js --target x86_64-unknown-linux-musl"
+          cargo test --locked $flags
+          bin=$(cargo test --locked $flags --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test == true and .target.name == "js") | .executable')
+          echo "checked: $bin"
+          test -f "$bin"
+          if grep -q 'Object leaks:' "$bin"; then echo "QuickJS still has its asserts and dumps"; exit 1; fi
       - name: Size and packaging
         run: PRESTO_SIZE_BIN="$PWD/out-presto" cargo test --locked --release -p presto --test size
 
