@@ -20,6 +20,8 @@ change behaviour).
 
 - The Windows build no longer needs the Visual C++ runtime: the C runtime is linked into
   `presto.exe`, so it starts on a Windows machine without the redistributable (#344).
+- `presto doctor` no longer hangs on Windows: adb's server daemon can no longer hold the
+  caller's pipe open (#362).
 
 ### Changed
 
