@@ -9,10 +9,10 @@
 
 [android]
 name = "Android"
-minimum = "35"                                  # API level: the oldest the device tests passed on (30 and 31 to 34 fail, see docs/supported-versions.md)
-minimum_source = ["agent/android/src/dev/presto/agent/Main.java", ".github/workflows/supported-versions.yml"]  # Main.java branches on SDK_INT < 30; the weekly run proves 35
+minimum = "none"                                # no level has passed every device test yet (see docs/supported-versions.md); Main.java branches on SDK_INT < 30
+minimum_source = ["agent/android/src/dev/presto/agent/Main.java"]
 tested = ["35", "36"]
-oldest = "35"                                   # the minimum, on an emulator: supported-versions.yml
+oldest = "35"                                   # the oldest level probed that is close to passing, on an emulator: supported-versions.yml
 tested_source = [".github/workflows/android-bench.yml", ".github/workflows/web-android-bench.yml", ".github/workflows/firefox-android.yml"]
 
 [ios]
