@@ -51,14 +51,22 @@ fn the_tie_tolerance_is_the_one_medals_rs_applies() {
 #[test]
 fn the_page_states_which_batch_each_tool_is_scored_on() {
     let src = read("crates/presto-bench/src/metrics.rs");
-    assert!(src.contains("pub fn keeps_best(tool: &str) -> bool {\n    !tool.starts_with(\"presto\")\n}"), "keeps_best changed");
-    says("`keeps_best`");
-    says("latest batch");
+    // One rule for every tool: no per-tool case, the pass-rate guard, then the best time.
+    assert!(!src.contains("keeps_best"), "a tool is scored differently again");
+    assert!(!src.contains("starts_with(\"presto\")"), "presto is a special case again");
+    assert!(src.contains("let batches: Vec<Vec<&RunRecord>> = all.into_iter().filter(|b| pass_rate(b) >= top).collect();"), "the pass-rate guard changed");
+    assert!(src.contains("batches.iter().min_by(|a, b| batch_time(a).total_cmp(&batch_time(b)))"), "the best batch is no longer the fastest of the eligible");
+    says("`scored_runs`");
+    says("every tool is scored by one rule, presto included");
     says("best batch");
-    says("known asymmetry");
-    // The reason the code gives for scoring presto on its latest batch.
-    assert!(read("docs/benchmark.md").contains("so a Presto regression shows straight away"));
-    says("a presto regression shows straight away");
+    says("pass rate is not lower than any other batch's");
+    says("`max_kept_batches` (20)");
+    assert!(read("crates/presto-bench/src/orchestrate.rs").contains("pub const MAX_KEPT_BATCHES: usize = 20;"), "the bound changed");
+    // What replaces scoring presto on its latest batch: its newest batch is shown beside it.
+    says("`presto-bench latest");
+    assert!(read("crates/presto-bench/src/main.rs").contains("Some(\"latest\")"), "the latest command is gone");
+    assert!(read(".github/workflows/web-bench.yml").contains("presto-bench latest"), "the web workflow no longer prints it");
+    assert!(read("docs/benchmark.md").contains("`presto-bench latest`"));
     // Pooling puts every run in one batch.
     let orch = read("crates/presto-bench/src/orchestrate.rs");
     assert!(orch.contains("pub fn pool_results("), "pool_results is gone");

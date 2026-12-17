@@ -258,6 +258,11 @@ jobs:
           out=web-${PREFIX}${{ matrix.field }}-${{ matrix.system }}
           target/harness/presto-bench merge $out.json results/*.json
           target/harness/presto-bench report $out.json --no-readme --out report/$out.html
+          # presto is scored on its best batch like every tool, so show its newest batch beside it:
+          # a regression in the newest must not hide behind an older, faster batch. Informational:
+          # the limit is runner noise's, not a gate (`presto-bench latest` fails past --max-percent).
+          target/harness/presto-bench latest $out.json --max-percent 100 > report/latest-$out.txt 2>&1 || true
+          { echo "### presto newest batch against the batch scored, ${{ matrix.field }} ${{ matrix.system }}"; echo '```'; cat report/latest-$out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ -n "${{ inputs.ab_base }}" ]; then
             # The A/B reading: the PR build against the base, per flow and for the suite.
             target/harness/presto-bench ab $out.json | tee report/ab-$out.txt
@@ -270,4 +275,5 @@ jobs:
             web-${{ env.PREFIX }}${{ matrix.field }}-${{ matrix.system }}.json
             report/web-${{ env.PREFIX }}${{ matrix.field }}-${{ matrix.system }}.html
             report/ab-web-${{ env.PREFIX }}${{ matrix.field }}-${{ matrix.system }}.txt
+            report/latest-web-${{ env.PREFIX }}${{ matrix.field }}-${{ matrix.system }}.txt
           if-no-files-found: ignore
