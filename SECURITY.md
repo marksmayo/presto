@@ -43,8 +43,9 @@ through an `adb forward` port on your machine's loopback. The agent requires a t
 first frame it receives (within 60 seconds of a connection) and compares it in constant time. The token is
 128 bits from the operating system's random source (`/dev/urandom` on Unix, `BCryptGenRandom`
 on Windows), new for each start, and only if that source fails is it mixed from the standard
-library's per-process hash seed, the clock and the process id. The iOS agent and the session
-server get their tokens the same way. The token stops a program that merely finds the port; it is
+library's per-process hash seed, the clock and the process id. The Android agent makes its own (from `SecureRandom`) and tells `presto` on its ready line, so the
+token is never in a command line that `ps` could show. The iOS agent and the session
+server get their tokens the same way as `presto` makes them. The token stops a program that merely finds the port; it is
 not a defence against a hostile program running as you on the same machine or on the device. Anyone who can use your `adb` can already do more than this agent
 allows.
 

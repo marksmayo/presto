@@ -365,7 +365,6 @@ impl AndroidAgent {
         }
         fine_timer();
         let remote = format!("/data/local/tmp/{AGENT_NAME}-{AGENT_HASH}.jar");
-        let token = crate::secure::token();
         let port = local_port_for(&adb.serial);
         let forward = {
             let adb = adb.clone();
@@ -378,8 +377,8 @@ impl AndroidAgent {
         let prep = animations_off_script();
         let side = if animations_off { crate::adb_wire::AdbWire::local().shell(&adb.serial, &prep).ok() } else { None };
         let animations = if animations_off && side.is_none() { format!("{prep};") } else { String::new() };
-        let script = agent_start_script(&remote, &animations, &token, true);
-        let (child, display) = match launch(adb, &script)? {
+        let script = agent_start_script(&remote, &animations, true);
+        let (child, display, token) = match launch(adb, &script)? {
             Launched::Missing => {
                 // Straight from memory through the adb server; `adb push` of a temp file if not.
                 if crate::adb_wire::AdbWire::local().push(&adb.serial, AGENT_JAR, &remote, 0o644).is_err() {
@@ -390,12 +389,12 @@ impl AndroidAgent {
                     pushed?;
                 }
                 // The first script stopped any agent already: not again.
-                match launch(adb, &agent_start_script(&remote, &animations, &token, false))? {
-                    Launched::Running(child, display) => (child, display),
+                match launch(adb, &agent_start_script(&remote, &animations, false))? {
+                    Launched::Running(child, display, token) => (child, display, token),
                     Launched::Missing => bail!("the agent is still missing on the device after pushing it"),
                 }
             }
-            Launched::Running(child, display) => (child, display),
+            Launched::Running(child, display, token) => (child, display, token),
         };
         steps.mark("agent listening (app_process up)");
 
@@ -462,8 +461,9 @@ impl AndroidAgent {
 
 /// The script that starts the agent from the jar at `remote`: stops one already running (with
 /// `stop`), runs `animations`, and says `missing` (doing nothing more) when the jar is not on
-/// the device.
-pub fn agent_start_script(remote: &str, animations: &str, token: &str, stop: bool) -> String {
+/// the device. The agent makes its own token and says it on its ready line (see
+/// `listening_token`): in the arguments it would show in `ps` on the device.
+pub fn agent_start_script(remote: &str, animations: &str, stop: bool) -> String {
     let stop = if stop { STOP_AGENT } else { "" };
     format!(
         // Other builds' agents stay (two builds sharing a device would push over each other's
@@ -471,14 +471,21 @@ pub fn agent_start_script(remote: &str, animations: &str, token: &str, stop: boo
         // housekeeping runs alongside the start, not before it: this start does not need it.
         "{stop} [ -f {remote} ] || {{ echo missing; exit 0; }}; \
          (touch {remote}; find /data/local/tmp -maxdepth 1 -name '{AGENT_NAME}-*.jar' -mtime +7 -delete) & {animations} \
-         CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT} {token}"
+         CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT}"
     )
 }
 
 enum Launched {
     /// The jar is not on the device yet.
     Missing,
-    Running(AgentShell, Display),
+    Running(AgentShell, Display, String),
+}
+
+/// The token in an agent's ready line (`listening on 127.0.0.1:P token=T {display}`).
+pub fn listening_token(line: &str) -> Option<&str> {
+    let rest = &line[line.find(" token=")? + " token=".len()..];
+    let token = rest.split_whitespace().next()?;
+    (token.len() >= 16).then_some(token)
 }
 
 /// Runs the start script and waits for the agent's ready line.
@@ -516,7 +523,11 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
             }
             Ok(line) if line.starts_with("listening") => {
                 let display = line.find('{').and_then(|i| serde_json::from_str::<serde_json::Value>(&line[i..]).ok()).map(|v| display_from(&v)).unwrap_or_default();
-                return Ok(Launched::Running(child, display));
+                let Some(token) = listening_token(&line) else {
+                    child.kill();
+                    bail!("the agent did not say a token on its ready line");
+                };
+                return Ok(Launched::Running(child, display, token.to_string()));
             }
             Ok(line) => said.push(line),
             Err(_) => {
@@ -525,6 +536,15 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
             }
         }
     }
+}
+
+/// `launch` for tests: the display and token of the agent `script` starts, or what went wrong.
+#[doc(hidden)]
+pub fn launch_ready(adb: &Adb, script: &str) -> Result<Option<(Display, String)>> {
+    Ok(match launch(adb, script)? {
+        Launched::Missing => None,
+        Launched::Running(_, display, token) => Some((display, token)),
+    })
 }
 
 fn display_from(v: &serde_json::Value) -> Display {

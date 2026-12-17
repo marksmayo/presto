@@ -9,7 +9,11 @@ import android.view.accessibility.AccessibilityEvent;
 /**
  * Started by the host as the shell user:
  *
- *   CLASSPATH=/data/local/tmp/presto-agent-<hash>.jar app_process / dev.presto.agent.Main <port> <token>
+ *   CLASSPATH=/data/local/tmp/presto-agent-<hash>.jar app_process / dev.presto.agent.Main <port>
+ *
+ * The agent makes its own token and says it on its ready line, which only the host's adb stream
+ * reads: a token in the arguments would show in `ps` and /proc/<pid>/cmdline. A token given as a
+ * second argument is still used.
  *
  * The shell user may inject input straight into the input manager and read every window's
  * accessibility tree through a UiAutomation built the way `uiautomator dump` builds one. Only
@@ -33,12 +37,12 @@ public final class Main implements Runnable {
             | AccessibilityEvent.TYPE_VIEW_SCROLLED;
 
     public static void main(String[] args) {
-        if (args.length < 2 || args[1].length() < 16) {
-            System.out.println("usage: Main <port> <token>");
+        if (args.length < 1 || (args.length > 1 && args[1].length() < 16)) {
+            System.out.println("usage: Main <port> [<token>]");
             System.exit(2);
         }
         int port = Integer.parseInt(args[0]);
-        String token = args[1];
+        String token = args.length > 1 ? args[1] : newToken();
 
         // The input manager and the display are looked up while the UiAutomation connects (which
         // mostly waits on system_server), not after it.
@@ -66,6 +70,17 @@ public final class Main implements Runnable {
         }
         new Thread(new Main(ua, port, token, warm), "presto-server").start();
         Looper.loop();
+    }
+
+    /** 128 bits from the system's secure random, in hex. */
+    static String newToken() {
+        byte[] b = new byte[16];
+        new java.security.SecureRandom().nextBytes(b);
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) {
+            s.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
+        }
+        return s.toString();
     }
 
     private final UiAutomation ua;
