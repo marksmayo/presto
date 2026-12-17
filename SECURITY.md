@@ -44,7 +44,7 @@ same runner as a flow file. That includes `runShell` (a shell command on your ma
 paths, and `http`. There is no allow-list and no confirmation. Whoever can send a request to
 the MCP server, or run `presto do` against your session, can run commands as you.
 
-The threat model is a prompt-injected agent: an AI agent connected to `presto mcp` reads text
+The threat model is prompt injection, a prompt-injected agent: an AI agent connected to `presto mcp` reads text
 from a screen it drives (a web page, an app, a message), that text contains instructions, and
 the agent passes a `runShell` or `http` command to `run`. presto cannot tell that command from
 one you meant. The MCP server speaks over stdin and stdout only and opens no network port, so
