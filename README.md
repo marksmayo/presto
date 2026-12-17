@@ -90,6 +90,7 @@ running. What a page has no use for (the volume keys, notifications, media) is n
 - [Maestro compatibility](docs/maestro-compatibility.md): what runs, what differs, what does not.
 - [Troubleshooting](docs/troubleshooting.md): the error messages and what to do about them.
 - [Architecture](docs/architecture.md): how the agents, the host and the web drivers fit together.
+- [How the benchmark scores tools](docs/benchmark-methodology.md): the medal rule, which batch is scored, what the tables leave out, and how to rerun it.
 
 ## How it works
 
@@ -169,7 +170,8 @@ Maestro, Appium, Tester Army's e2e and Software Mansion's Argent — resets the 
 every run, and writes a results file; `presto-bench report` turns it into a self-contained
 HTML page with the medal tables. Three sets of flows: `bench/flows` against Android's Settings
 app, speedrun's own benchmark app, and Tester Army's mobile benchmark app (`bench/tam-flows`).
-See [docs/benchmark.md](docs/benchmark.md) for the metrics and how to run it.
+See [docs/benchmark.md](docs/benchmark.md) for the metrics and how to run it, and
+[docs/benchmark-methodology.md](docs/benchmark-methodology.md) for how the scores are computed.
 
 ```sh
 cargo build --release -p presto -p presto-bench
@@ -184,6 +186,8 @@ a medal event of its own in each field, so a tool that wins on one platform and 
 shows it.
 
 ### Latest results
+
+Medals are awarded within 2% of the leader. Presto is scored on its latest batch and the other tools on their best: see [the methodology](docs/benchmark-methodology.md#which-batch-is-scored). Events Presto does not win, and how to recount them, are in [what the tables do not show](docs/benchmark-methodology.md#what-the-tables-do-not-show).
 
 <!-- benchmark:start -->
 Each of the 182 performance events and 53 features is a medal event. A performance metric is an event of its own on each platform and host (Android (Linux runner), Android (Windows runner), iOS (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
@@ -1495,7 +1499,7 @@ Not measured: maestro: its web mode drives Chrome only (chromedriver and the Chr
 
 Safari runs on the macOS runner only, on the desktop, and only two tools can drive it: presto and Selenium, both through safaridriver, which allows one session at a time. Playwright's WebKit build is not Safari, and Puppeteer, Cypress and e2e have no Safari mode.
 
-Between runs the harness idles for 12 seconds, outside any run's timer, for every tool. A Safari session started within about 10 seconds of the last one ending waits for Safari to finish closing it, whichever tool starts it (9.1 s with no idle, 0.9 s after 10 s: `bench/ci/safari-startup-probe.py`); without the idle, both tools paid that on every flow and a flow's own time (0.5 to 2.3 s for presto) was hidden under it.
+Between runs the harness idles for 12 seconds, outside any run's timer, for every tool. A Safari session started within about 10 seconds of the last one ending waits for Safari to finish closing it, whichever tool starts it (9.1 s with no idle, 0.9 s after 10 s, from a probe that is not kept in the repository); without the idle, both tools paid that on every flow and a flow's own time (0.5 to 2.3 s for presto) was hidden under it.
 
 <!-- benchmark-safari:start -->
 Each of the 41 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
