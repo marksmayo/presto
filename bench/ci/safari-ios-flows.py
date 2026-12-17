@@ -34,7 +34,21 @@ REWRITES = {
     # The page's ids are not in Safari's tree: its text and controls are, so an id is the text the
     # tree shows for it. A "$" is a text of its own there, so an amount is its number; a button
     # that is one of several of the same text is the nth of them, in page order.
-    "debounced_search": [("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n")],
+    # The results are buttons Safari names with their text twice; the bare name is also the bold
+    # span of the instruction paragraph above them, and it is that a tap on it would land on.
+    "debounced_search": [
+        ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),
+        ("- tapOn: Trail Mix 500 g\n", "- tapOn: Trail Mix 500 g, Trail Mix 500 g\n"),
+    ],
+    # The page's tree carries untranslated keys here ("btn_purchase_label", "Total: $NaN"), so the
+    # steps read the text drawn on the screen: the amounts, the recipient, the button's label.
+    "gift_card_purchase": [
+        ("# An amount, a recipient, the purchase.\n", "# An amount, a recipient, the purchase. The page's tree carries untranslated keys here\n# (\"btn_purchase_label\", \"Total: $NaN\"), so the steps read the text drawn on the screen.\n"),
+        ("- assertVisible:\n    id: total-amount\n    text: \\$0.00\n", "- assertVisible: '\\$0\\.00'\n"),
+        ("- tapOn:\n    id: amount-25\n", "- tapOn: '\\$25'\n"),
+        ("- assertVisible:\n    id: total-amount\n    text: \\$25.00\n", "- assertVisible: '\\$25\\.00'\n"),
+        ("- tapOn:\n    id: buy-button\n", "- tapOn: Buy gift card\n"),
+    ],
     "cart_totals": [
         ("- assertVisible:\n    id: summary-total\n    text: \\$54.00\n", "- assertVisible: '54.00'\n"),
         ("- tapOn:\n    id: increase-tee\n", "- tapOn:\n    text: '+'\n    index: 0\n"),

@@ -501,3 +501,19 @@ fn a_name_match_looks_at_text_and_id_wherever_the_element_is() {
     assert!(!names_match(&n(0, "Row 40", [0, 0, 10, 10]), &id("row_40")), "no id, no id match");
     assert!(!names_match(&row, &Selector::default()), "a selector with neither names nothing");
 }
+
+#[test]
+fn safari_on_ios_doubled_button_label_is_found_and_the_instruction_span_and_decoys_are_not() {
+    // Safari on iOS names a result button with its text twice; the page's instruction paragraph
+    // is split into spans, one of them the bare product name.
+    let s = screen(vec![
+        n(0, "Search for trail mix and pick exactly", [0, 0, 300, 40]),
+        n(0, "Trail Mix 500 g", [0, 40, 150, 80]),
+        n(0, "Trail Mix 500 g, Trail Mix 500 g", [0, 100, 300, 160]),
+        n(0, "Trail Mix 500 mg, Trail Mix 500 mg", [0, 170, 300, 230]),
+        n(0, "Trail Mix 50 g, Trail Mix 50 g", [0, 240, 300, 300]),
+    ]);
+    assert_eq!(texts(&s, &text("Trail Mix 500 g, Trail Mix 500 g")), vec!["Trail Mix 500 g, Trail Mix 500 g"]);
+    // The bare name matches the instruction span, which is why the flow could not use it.
+    assert_eq!(texts(&s, &text("Trail Mix 500 g")), vec!["Trail Mix 500 g"]);
+}

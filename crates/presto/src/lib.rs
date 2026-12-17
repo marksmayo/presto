@@ -32,6 +32,7 @@ pub mod update;
 pub mod web;
 pub mod websocket;
 pub mod workspace;
+pub mod crash;
 pub mod device;
 pub mod embedded;
 pub mod envfile;
