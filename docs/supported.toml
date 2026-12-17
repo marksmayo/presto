@@ -10,7 +10,7 @@ name = "Android"
 minimum = "30"                                  # API level
 minimum_source = ["agent/android/src/dev/presto/agent/Main.java"]  # SDK_INT < 30 takes the pre-Android-11 UiAutomation path
 tested = ["30", "36"]
-oldest = "35"                                   # the minimum, on an emulator: supported-versions.yml
+oldest = "31"                                   # the minimum, on an emulator: supported-versions.yml
 tested_source = [".github/workflows/android-bench.yml", ".github/workflows/web-android-bench.yml", ".github/workflows/firefox-android.yml"]
 
 [ios]
@@ -32,7 +32,7 @@ tested_source = [".github/workflows/web.yml"]
 name = "Firefox"
 minimum = "none"                                # WebDriver BiDi only; no floor is stated
 tested = ["128.0", "162.0"]
-oldest = "158.0"                                # the ESR before the pinned release: supported-versions.yml
+oldest = "155.0"                                # the ESR before the pinned release: supported-versions.yml
 tested_source = [".github/workflows/web.yml"]
 
 [safari]
