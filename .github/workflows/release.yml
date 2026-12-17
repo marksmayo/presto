@@ -3,7 +3,8 @@
 #
 # Push a tag `v<version>` (the workspace version in Cargo.toml) to release it. Run by hand with
 # a tag to make the release a draft first (the default): nothing is public until it is published.
-# A rehearsal uses the tag `v<version>-rehearsal.<n>`: it is always a draft, whatever else is set.
+# A dry run (`dry_run`) builds, attests and checks everything but never makes a release: the
+# version is checked against Cargo.toml, and the publish job is skipped.
 #
 # build -> archives and per-archive checksums; sbom -> a CycloneDX SBOM and its checksum;
 # attest -> SHA256SUMS over all of them and a build-provenance attestation for each line;
@@ -22,12 +23,17 @@ on:
         description: "Create it as a draft"
         type: boolean
         default: true
+      dry_run:
+        description: "Dry run: build and attest, never create a release"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
 
 jobs:
   build:
@@ -67,8 +73,10 @@ jobs:
       - name: Check the version
         shell: bash
         run: |
-          want="presto ${TAG#v}"
-          want="${want%%-rehearsal*}" # a rehearsal tag (v0.1.0-rehearsal.1) names the version before it
+          ver="${TAG#v}"
+          # A dry run has no real tag: the version is the one in Cargo.toml.
+          if [ "$DRY_RUN" = true ]; then ver=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f 2); fi
+          want="presto $ver"
           have=$(dist/presto --version)
           case "$have" in "$want" | "$want "*) ;; *) echo "dist/presto says '$have', the tag wants '$want'"; exit 1 ;; esac
       - name: Archive
@@ -107,7 +115,9 @@ jobs:
           cargo install --locked cargo-cyclonedx@0.5.10
           cargo cyclonedx --manifest-path crates/presto/Cargo.toml --format json --spec-version 1.5 --override-filename sbom
           mkdir -p dist
-          name="presto-${TAG#v}.cdx.json"
+          ver="${TAG#v}"
+          if [ "$DRY_RUN" = true ]; then ver=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f 2); fi
+          name="presto-$ver.cdx.json"
           mv crates/presto/sbom.json "dist/$name"
           cd dist
           echo "$(sha256sum "$name" | cut -d ' ' -f 1)  $name" > "$name.sha256"
@@ -149,6 +159,7 @@ jobs:
 
   publish:
     needs: [build, sbom, attest]
+    if: ${{ !inputs.dry_run }} # a dry run never makes a release
     runs-on: ubuntu-latest
     permissions:
       contents: write # gh release create
@@ -167,8 +178,6 @@ jobs:
         run: |
           draft=""
           if [ "${{ github.event_name }}" = workflow_dispatch ] && [ "${{ inputs.draft }}" = true ]; then draft="--draft"; fi
-          # A rehearsal is never public, whatever else was asked for.
-          case "$TAG" in *-rehearsal*) draft="--draft" ;; esac
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "presto ${TAG#v}" --generate-notes --target "$GITHUB_SHA" $draft
       # What was published is downloaded again and checked: checksums, attestations, and an
       # install with install.sh that runs the binary.

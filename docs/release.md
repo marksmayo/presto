@@ -46,27 +46,25 @@ A release therefore holds: three archives (each with a `.sha256`), `presto-<vers
 (with a `.sha256`), and `SHA256SUMS`, which lists the archives and the SBOM in one file. The
 archives and their `.sha256` files are what `install.sh` and `presto update` fetch.
 
-## Rehearsing a release
+## Rehearsing a release (dry run)
 
 Rehearse before the first real release, and after any change to the release workflow. Start the
-workflow by hand (Actions, release, Run workflow) on the branch to test, with the tag
-`v<version>-rehearsal.<n>` (the version is the one in `Cargo.toml`; the rehearsal suffix is
-stripped before the binary's version is compared). A tag with `-rehearsal` in it always makes a
-draft, whatever the `draft` input says, and no tag is pushed: a draft release does not create
-its tag until it is published.
+workflow by hand (Actions, release, Run workflow) on the branch to test, with `dry_run` ticked
+(the `tag` input is required but not used: give `v<version>`). A dry run builds every archive,
+the SBOM and `SHA256SUMS`, and attests them, but the `publish` job is skipped: no release, draft or
+otherwise, and no tag. The version check compares `presto --version` with `Cargo.toml`.
 
-When it finishes, check the draft like a user would:
+When it finishes, check the artifacts like a user would check a release:
 
 ```sh
-mkdir rehearsal && gh release download v0.1.0-rehearsal.1 --repo marksmayo/presto --dir rehearsal
+mkdir rehearsal && gh run download <run id> --repo marksmayo/presto --dir rehearsal --pattern 'release-*' --merge-multiple
 GH_TOKEN=$(gh auth token) sh bench/ci/verify-release.sh rehearsal
 ```
 
 On Windows also unzip `presto-x86_64-pc-windows-msvc.zip` and run `presto.exe --version`
 (the script checks checksums and attestations there, and skips the `install.sh` leg).
-Then delete the draft: `gh release delete v0.1.0-rehearsal.1 --repo marksmayo/presto --yes`
-(look at `gh release view` first: it must say draft). Attestations made by a rehearsal stay in
-GitHub's attestation store and in the public Sigstore log; they name only the rehearsal's files.
+Attestations made by a dry run stay in GitHub's attestation store and in the public Sigstore
+log; they name only the rehearsal's files.
 
 ## Verifying a release
 

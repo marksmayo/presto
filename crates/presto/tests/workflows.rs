@@ -295,14 +295,19 @@ fn one_sha256sums_file_lists_every_release_file() {
 }
 
 #[test]
-fn a_rehearsal_tag_can_only_ever_make_a_draft() {
+fn a_dry_run_releases_nothing() {
     let wf = repo_file(".github/workflows/release.yml");
-    assert!(wf.contains("-rehearsal"), "release.yml knows rehearsal tags (v<version>-rehearsal.<n>)");
+    assert!(wf.contains("dry_run:") && wf.contains("default: false"), "a `dry_run` input, off by default");
     let publish = job_text(&wf, "publish").unwrap_or_default();
-    assert!(publish.contains("*-rehearsal*") && publish.contains("--draft"), "a rehearsal tag forces --draft");
-    // The version check accepts the rehearsal suffix, and nothing else after the version.
+    assert!(publish.contains("if: ${{ !inputs.dry_run }}"), "publish is skipped on a dry run");
+    // Nothing that creates a release lives outside the publish job.
+    for job in ["build", "sbom", "attest"] {
+        let text = job_text(&wf, job).unwrap_or_default();
+        assert!(!text.contains("gh release"), "{job} must not touch releases");
+    }
+    // With no real tag the version is Cargo.toml's.
     let build = job_text(&wf, "build").unwrap_or_default();
-    assert!(build.contains("-rehearsal"), "the version check strips the rehearsal suffix");
+    assert!(build.contains("DRY_RUN") && build.contains("Cargo.toml"), "the version check reads Cargo.toml on a dry run");
 }
 
 #[test]
@@ -324,7 +329,7 @@ fn the_release_page_documents_the_new_process() {
         "gh attestation verify",
         "SHA256SUMS",
         "SBOM",
-        "-rehearsal",
+        "dry_run",
         "## Verifying a release",
         "## Pulling a bad release",
         "## Platform signing: not done, needs a certificate",
