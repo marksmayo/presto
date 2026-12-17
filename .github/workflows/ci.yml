@@ -42,6 +42,8 @@ jobs:
         run: sh bench/ci/build-linux.sh "$PWD/out-presto"
       - name: Its size
         run: stat -c "the Linux release is %s bytes" "$PWD/out-presto"
+      - name: It starts (no section table, still loads)
+        run: $PWD/out-presto --version
       - name: Size and packaging
         run: PRESTO_SIZE_BIN="$PWD/out-presto" cargo test --locked --release -p presto --test size
 
