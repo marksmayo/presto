@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 fn main() -> ExitCode {
+    // A crash says what to report (the Linux release aborts on a panic without a message).
+    presto::crash::install();
     // The run's `phases:` line counts presto's own start from here.
     presto::phases::mark_process_start();
     // A sweeper another presto started as it ended (Windows): see chrome::sweep_after_exit.
