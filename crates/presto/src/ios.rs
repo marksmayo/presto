@@ -963,7 +963,7 @@ fn action_request(act: Act) -> Result<Value> {
 /// settle ends once a field has the keyboard (the keyboard sliding in is not waited out).
 /// `until`: what the next step waits for, its text or an element's id: the settle ends once the
 /// screen shows it (the step's own lookup still decides), not after the screen held still too.
-fn settle_request(no_change: Duration, timeout: Duration, held: Option<u64>, focus: bool, until: Until<'_>) -> Value {
+pub fn settle_request(no_change: Duration, timeout: Duration, held: Option<u64>, focus: bool, until: Until<'_>) -> Value {
     let mut req = json!({"op": "settle", "nochange": no_change.as_millis() as u64, "timeout": timeout.as_millis() as u64});
     if let Some(seq) = held {
         req["ifNot"] = seq.into();
@@ -977,15 +977,25 @@ fn settle_request(no_change: Duration, timeout: Duration, held: Option<u64>, foc
     if let Some(id) = until.id {
         req["untilId"] = id.into();
     }
+    settle_log(req, tracing())
+}
+
+/// A settle request that asks the agent for its snapshot log (each snapshot's time, and whether
+/// it differed from the one before) when `on`: PRESTO_IOS_TRACE. The agent adds it to the trace
+/// the host prints; the settle itself is the same with or without it.
+pub fn settle_log(mut req: Value, on: bool) -> Value {
+    if on {
+        req["log"] = true.into();
+    }
     req
 }
 
 /// What the next step waits to see, for a settle to end on: a text an element says, an
 /// element's id.
 #[derive(Clone, Copy, Default)]
-struct Until<'a> {
-    text: Option<&'a str>,
-    id: Option<&'a str>,
+pub struct Until<'a> {
+    pub text: Option<&'a str>,
+    pub id: Option<&'a str>,
 }
 
 impl IosDevice {
