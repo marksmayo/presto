@@ -17,6 +17,9 @@ pub struct RunOptions {
     pub optional_lookup_timeout: Duration,
     /// How long `when: visible:` waits before it is false.
     pub condition_timeout: Duration,
+    /// How long a screen holds still, with the element a loop's `while: notVisible:` waits to go
+    /// still on it, before the loop's check is false without waiting out the condition timeout.
+    pub condition_still: Duration,
     pub settle_timeout: Duration,
     /// `-e` variables; a flow's own `env:` wins over them, as in Maestro.
     pub env: Vec<(String, String)>,
@@ -40,6 +43,7 @@ impl Default for RunOptions {
             lookup_timeout: Duration::from_secs(17),
             optional_lookup_timeout: Duration::from_secs(7),
             condition_timeout: Duration::from_secs(7),
+            condition_still: Duration::from_secs(1),
             settle_timeout: Duration::from_secs(10),
             env: vec![],
             output_dir: None,
@@ -125,6 +129,11 @@ pub struct Runner<'a> {
     /// until the condition timeout has passed since then, so checks for popups that never
     /// show share one wait (as in speedrun) instead of taking the whole timeout each.
     last_change: Instant,
+    /// What the step after the running one asserts to see (`assertVisible:`): a check for a popup
+    /// before it is false once the screen shows it (the app has answered; no popup came first).
+    next_assert: Option<Selector>,
+    /// That selector, expanded, while a `when: visible:` waits.
+    until_shown: Option<Selector>,
     /// The step running is a link, and the one after it waits first for something to show
     /// (`checks_visible`).
     next_checks_visible: bool,
@@ -148,7 +157,7 @@ impl<'a> Runner<'a> {
 
     pub fn new(dev: &'a mut dyn Device, opts: RunOptions) -> Self {
         let js = Js::new(dev.platform());
-        Runner { dev, opts, js, app_id: None, flow_dir: PathBuf::from("."), steps: vec![], depth: 0, copied: None, secrets: vec![], parsed: Default::default(), on_step: None, last_change: Instant::now(), next_checks_visible: false, after_link: false, glyphs: Default::default() }
+        Runner { dev, opts, js, app_id: None, flow_dir: PathBuf::from("."), steps: vec![], depth: 0, copied: None, secrets: vec![], parsed: Default::default(), on_step: None, last_change: Instant::now(), next_assert: None, until_shown: None, next_checks_visible: false, after_link: false, glyphs: Default::default() }
     }
 
     pub fn run_flow(&mut self, flow: &Flow) -> FlowResult {
@@ -238,6 +247,10 @@ impl<'a> Runner<'a> {
             self.depth += 1;
             let depth = self.depth;
             let next = steps.get(n + 1).map(|next| &next.cmd);
+            self.next_assert = match next {
+                Some(Cmd::AssertVisible(sel)) => Some(sel.clone()),
+                _ => None,
+            };
             self.dev.next_step_reads(next.is_some_and(starts_with_a_lookup));
             self.dev.next_step_types(next.is_some_and(types));
             self.dev.next_step_expects(next.and_then(expected_text).as_deref());
@@ -308,7 +321,7 @@ impl<'a> Runner<'a> {
             }
             Cmd::RunFlow(r) => {
                 let take = match &r.when {
-                    Some(when) => self.condition(when)?,
+                    Some(when) => self.condition(when, false)?,
                     None => true,
                 };
                 let (file, commands) = if take { (&r.file, &r.commands) } else { (&r.else_file, &r.else_commands) };
@@ -332,7 +345,7 @@ impl<'a> Runner<'a> {
                 let mut n = 0;
                 while times.is_none_or(|t| n < t) {
                     if let Some(cond) = while_ {
-                        if !self.condition(cond)? {
+                        if !self.condition(cond, true)? {
                             break;
                         }
                     }
@@ -370,7 +383,7 @@ impl<'a> Runner<'a> {
             }
             Cmd::RunScript { file, env, when } => {
                 if let Some(when) = when {
-                    if !self.condition(when)? {
+                    if !self.condition(when, false)? {
                         return Ok(Outcome::Skipped);
                     }
                 }
@@ -700,7 +713,8 @@ impl<'a> Runner<'a> {
     }
 
     /// Every part of a `when:` or `while:` must hold.
-    fn condition(&mut self, c: &crate::flow::Condition) -> Result<bool> {
+    /// `in_loop`: a loop's `while:` (see `RunOptions::condition_still`).
+    fn condition(&mut self, c: &crate::flow::Condition, in_loop: bool) -> Result<bool> {
         if let Some(p) = &c.platform {
             if !self.js.expand(p)?.eq_ignore_ascii_case(self.dev.platform()) {
                 return Ok(false);
@@ -722,12 +736,19 @@ impl<'a> Runner<'a> {
             if self.after_link && is_link_prompt(&sel) && self.dev.link_cannot_prompt() {
                 timeout = Duration::ZERO;
             }
-            if self.find_expanded(&sel, timeout, false, false).is_err() {
+            // An Android permission dialog comes with the request that asks for it: once the screen
+            // shows what the next step asserts, the app has had its answer and no dialog came.
+            let permission = self.dev.platform() == "android" && is_permission_button(&sel);
+            self.until_shown = if in_loop || !permission { None } else { self.next_assert.clone().and_then(|a| self.expand_selector(&a).ok().map(|e| e.into_owned())) };
+            let found = self.find_expanded(&sel, timeout, false, false);
+            self.until_shown = None;
+            if found.is_err() {
                 return Ok(false);
             }
         }
         if let Some(sel) = &c.not_visible {
-            if self.wait_gone(sel, timeout).is_err() {
+            let still = in_loop.then_some(self.opts.condition_still);
+            if self.wait_gone_until_still(sel, timeout, still).is_err() {
                 return Ok(false);
             }
         }
@@ -914,19 +935,30 @@ impl<'a> Runner<'a> {
     /// recognised in the pixels: an absence check reads the tree alone, as Maestro's does, and a
     /// recognition would cost every such check a screenshot.
     fn wait_gone(&mut self, sel: &Selector, timeout: Duration) -> Result<()> {
+        self.wait_gone_until_still(sel, timeout, None)
+    }
+
+    /// `wait_gone`, ended early (as if the time were up) once the screen has held still with
+    /// the element on it for `still`, when that is given: it is not going.
+    fn wait_gone_until_still(&mut self, sel: &Selector, timeout: Duration, still: Option<Duration>) -> Result<()> {
         let sel = self.expand_selector(sel)?;
         let deadline = Instant::now() + timeout;
         let mut fresh_at = state_fresh_at(&sel);
         let mut screen = self.dev.screen()?;
+        let mut held_since = Instant::now();
         loop {
             if select(&screen, &sel).map_err(|e| anyhow!(e))?.is_empty() {
                 return Ok(());
             }
             let now = Instant::now();
-            if now >= deadline {
+            if now >= deadline || still.is_some_and(|s| now.duration_since(held_since) >= s) {
                 bail!("{} is still visible", describe_selector(&sel));
             }
+            let before = screen.elements.clone();
             screen = self.look_again(screen, deadline, &mut fresh_at)?;
+            if !same_elements(&before, &screen.elements) {
+                held_since = Instant::now();
+            }
         }
     }
 
@@ -952,6 +984,11 @@ impl<'a> Runner<'a> {
         loop {
             if let Some(&i) = select(&screen, sel).map_err(|e| anyhow!(e))?.first() {
                 return Ok((screen, i));
+            }
+            if let Some(shown) = &self.until_shown {
+                if !select(&screen, shown).map_err(|e| anyhow!(e))?.is_empty() {
+                    bail!("{} did not show before what the next step waits for", describe_selector(sel));
+                }
             }
             // iOS's tree can split a page's text into an element a word or number: the text is
             // there, joined, with no screenshot to read (and no wait to the end of the lookup).
@@ -1216,7 +1253,8 @@ impl<'a> Runner<'a> {
                 };
                 // A native alert (a page's confirm) over the screen is the app's answer: a tap
                 // now would land on its button.
-                let alerted = screen.elements.iter().any(|e| &*e.class == "Alert") && !before.elements.iter().any(|e| &*e.class == "Alert");
+                let has_alert = |t: &ScreenTree| t.elements.iter().any(|e| &*e.class == "Alert");
+                let alerted = has_alert(&screen) && !has_alert(before);
                 if (moved || busy && !settled.changed) && same && unreacted() && !alerted {
                     self.act(Act::Tap(bx, by))?;
                 }
@@ -1991,6 +2029,15 @@ fn expected_text(cmd: &Cmd) -> Option<std::borrow::Cow<'_, str>> {
         return None;
     }
     unescaped_literal(text)
+}
+
+/// Whether `sel` is a button of Android's permission dialog, by its text alone.
+fn is_permission_button(sel: &Selector) -> bool {
+    let plain = Selector { text: sel.text.clone(), ..Selector::default() } == *sel;
+    plain
+        && sel.text.as_deref().and_then(unescaped_literal).is_some_and(|t| {
+            ["While using the app", "Only this time", "Allow", "Allow all the time", "Don't allow", "Don\u{2019}t allow"].iter().any(|b| t.eq_ignore_ascii_case(b))
+        })
 }
 
 /// The id the step waits to see, when it is a positive lookup naming a literal id (escaped as a

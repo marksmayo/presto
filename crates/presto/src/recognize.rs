@@ -96,6 +96,15 @@ pub fn find(lines: &[Line], screen: &ScreenTree, sel: &Selector) -> Result<Optio
     Ok(Some(lines_tree(&[Line { text: l.text.clone(), bounds: l.bounds }], screen.width, screen.height)))
 }
 
+/// `s` without whitespace and its ASCII letters lowercase, appended to `out`: all a text that is
+/// ASCII can be matched against (KELVIN SIGN is the one other letter that lowercases to ASCII, a
+/// `k`; any other non-ASCII one stays itself and matches nothing).
+fn squeeze(s: &str, out: &mut String) {
+    for c in s.chars().filter(|c| !c.is_whitespace()) {
+        out.push(if c == '\u{212a}' { 'k' } else { c.to_ascii_lowercase() });
+    }
+}
+
 /// A text with its spacing, and its breaks between lines, left out of the match: a page's
 /// "Progress: 1 / 3" read back as "Progress: 1/ 3", or its "September 17, 2026" wrapped after the
 /// comma. Only for a selector of one plain text (no regex, no index): the line, or the lines that
@@ -105,21 +114,27 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
     if sel.index.is_some() {
         return None;
     }
-    let squeezed = |s: &str| s.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>();
-    let want = squeezed(&crate::select::plain_text(sel.text.as_deref()?)?);
+    let mut want = String::new();
+    squeeze(&crate::select::plain_text(sel.text.as_deref()?)?, &mut want);
+    let mut have = String::new();
     for start in 0..lines.len() {
-        let (mut have, mut text) = (String::new(), String::new());
+        have.clear();
         for end in start..lines.len() {
             if end > start {
                 let (prev, next) = (&lines[end - 1].bounds, &lines[end].bounds);
                 if next.top - prev.bottom > prev.bottom - prev.top {
                     break;
                 }
-                text.push(' ');
             }
-            have.push_str(&squeezed(&lines[end].text));
-            text.push_str(lines[end].text.trim());
+            squeeze(&lines[end].text, &mut have);
             if have == want {
+                let mut text = String::new();
+                for (k, l) in lines[start..=end].iter().enumerate() {
+                    if k > 0 {
+                        text.push(' ');
+                    }
+                    text.push_str(l.text.trim());
+                }
                 return Some(Line { text, bounds: lines[start].bounds });
             }
             if have.len() >= want.len() {
@@ -134,24 +149,21 @@ fn find_loosely(lines: &[Line], sel: &Selector) -> Option<Line> {
 /// iOS's tree has a page's text split into an element a word or number ("Progress:", "1", "/",
 /// "3"; "$", "54.00"). One run of them ends where the next starts on another line, or further
 /// along than a gap of a line's height (16 points at least).
-fn runs(screen: &ScreenTree) -> Vec<Vec<(&str, Rect)>> {
-    let mut out: Vec<Vec<(&str, Rect)>> = vec![];
+fn runs(screen: &ScreenTree) -> Vec<(&str, Rect, bool)> {
+    let mut out: Vec<(&str, Rect, bool)> = vec![];
     for i in (0..screen.elements.len()).filter(|&i| screen.matchable(i)) {
         let e = &screen.elements[i];
         if e.text.trim().is_empty() {
             continue;
         }
-        let next = (e.text.trim(), e.bounds);
-        let follows = out.last().and_then(|r| r.last()).is_some_and(|(_, prev)| {
-            let (h_prev, h_next) = (prev.bottom - prev.top, next.1.bottom - next.1.top);
-            let overlap = prev.bottom.min(next.1.bottom) - prev.top.max(next.1.top);
-            let gap = next.1.left - prev.right;
-            overlap * 2 >= h_prev.min(h_next) && next.1.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
+        let next = e.bounds;
+        let follows = out.last().is_some_and(|&(_, prev, _)| {
+            let (h_prev, h_next) = (prev.bottom - prev.top, next.bottom - next.top);
+            let overlap = prev.bottom.min(next.bottom) - prev.top.max(next.top);
+            let gap = next.left - prev.right;
+            overlap * 2 >= h_prev.min(h_next) && next.left >= prev.left && (-4..=h_prev.max(16)).contains(&gap)
         });
-        match out.last_mut() {
-            Some(run) if follows => run.push(next),
-            _ => out.push(vec![next]),
-        }
+        out.push((e.text.trim(), next, !follows));
     }
     out
 }
@@ -166,16 +178,19 @@ pub fn joined(screen: &ScreenTree, sel: &Selector) -> Option<Line> {
         return None;
     }
     let p = Pattern::cached(sel.text.as_deref()?);
-    for run in runs(screen).iter().filter(|r| r.len() >= 2) {
-        for start in 0..run.len() {
-            for end in start + 1..run.len().min(start + 8) {
-                let parts = &run[start..=end];
-                let spaced = parts.iter().map(|(t, _)| *t).collect::<Vec<_>>().join(" ");
-                let tight = parts.iter().map(|(t, _)| *t).collect::<String>();
-                if p.matches(&spaced) || p.matches(&tight) {
-                    let bounds = parts.iter().skip(1).fold(parts[0].1, |a, (_, b)| Rect { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) });
-                    return Some(Line { text: spaced, bounds });
-                }
+    let items = runs(screen);
+    for start in 0..items.len() {
+        let (mut spaced, mut tight, mut bounds) = (items[start].0.to_string(), items[start].0.to_string(), items[start].1);
+        for &(text, b, new_run) in items.iter().skip(start + 1).take(7) {
+            if new_run {
+                break;
+            }
+            spaced.push(' ');
+            spaced.push_str(text);
+            tight.push_str(text);
+            bounds = Rect { left: bounds.left.min(b.left), top: bounds.top.min(b.top), right: bounds.right.max(b.right), bottom: bounds.bottom.max(b.bottom) };
+            if p.matches(&spaced) || p.matches(&tight) {
+                return Some(Line { text: spaced, bounds });
             }
         }
     }

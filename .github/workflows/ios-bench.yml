@@ -33,6 +33,9 @@ env:
   XCODE: newest-26
   IOS_RUNTIME: "26.2"
 
+permissions:
+  contents: read
+
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -40,9 +43,9 @@ jobs:
       groups: ${{ steps.groups.outputs.groups }}
       tools: ${{ steps.groups.outputs.tools }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Its flows folder alone: all a job reads of speedrun's repository (PRESTO_BENCH_APP_FLOWS).
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: hubastard/speedrun
           ref: v0.2.11
@@ -81,11 +84,11 @@ jobs:
       hit: ${{ steps.cache.outputs.cache-hit }}
     steps:
       # The retrying upload below is a local action, read from the checked-out repo.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: .github/actions
       - id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ios-apps.tgz
           key: ios-apps-tgz-${{ env.TAM_COMMIT }}-${{ env.SPEEDRUN_APP }}
@@ -106,10 +109,10 @@ jobs:
     steps:
       # The retrying upload at the end is a local action, read from this repository (the checkout below is of
       # Tester Army's app, which has none): the job ran only on a cache miss, and failed there at its upload.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: .github/actions
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: tester-army/e2e
           ref: ${{ env.TAM_COMMIT }}
@@ -121,7 +124,7 @@ jobs:
         run: |
           corepack enable
           echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ steps.pnpm.outputs.store }}
@@ -155,7 +158,7 @@ jobs:
           rm -rf apps/speedrun
       - name: Pack (an .app is a folder)
         run: tar czf ios-apps.tgz apps
-      - uses: actions/cache/save@v6
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ios-apps.tgz
           key: ios-apps-tgz-${{ env.TAM_COMMIT }}-${{ env.SPEEDRUN_APP }}
@@ -171,28 +174,28 @@ jobs:
   build:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # No ANDROID_HOME: the Android agent is not built into an iOS run's binary.
       - run: |
-          ANDROID_HOME= ANDROID_SDK_ROOT= cargo build --release -p presto
-          ANDROID_HOME= ANDROID_SDK_ROOT= cargo build --profile harness -p presto-bench
+          ANDROID_HOME= ANDROID_SDK_ROOT= cargo build --locked --release -p presto
+          ANDROID_HOME= ANDROID_SDK_ROOT= cargo build --locked --profile harness -p presto-bench
           mkdir -p bin && cp target/release/presto target/harness/presto-bench bin/
       # A/B: the base ref's presto too, built in a worktree of its own.
       - if: inputs.ab_base != ''
         run: |
           git fetch --no-tags origin "${{ inputs.ab_base }}"
           git worktree add ../base FETCH_HEAD
-          (cd ../base && ANDROID_HOME= ANDROID_SDK_ROOT= cargo build --release -p presto)
+          (cd ../base && ANDROID_HOME= ANDROID_SDK_ROOT= cargo build --locked --release -p presto)
           cp ../base/target/release/presto bin/presto-base
       # presto's iOS agent, built here for every bench job: each built it (a minute) until the
       # first to finish saved it. Built by the Xcode the bench jobs select: its folder is named
       # by the Xcode too. A failed build here leaves it to the jobs, as before.
       - id: agent
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/Library/Caches/presto
           key: ios-agent-${{ hashFiles('agent/ios/**') }}-xcode26
@@ -203,7 +206,7 @@ jobs:
           x="$XCODE"; [ -d "$x" ] || x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$x"; echo "Xcode: $x ($(xcodebuild -version | head -1))"
           bin/presto --platform ios doctor
       - if: steps.agent.outputs.cache-hit != 'true' && steps.agent-build.outcome == 'success'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/Library/Caches/presto
           key: ios-agent-${{ hashFiles('agent/ios/**') }}-xcode26
@@ -217,13 +220,13 @@ jobs:
   harness:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: |
-          ANDROID_HOME= cargo build --profile harness -p presto-bench
+          ANDROID_HOME= cargo build --locked --profile harness -p presto-bench
           mkdir -p bin && cp target/harness/presto-bench bin/
       - uses: ./.github/actions/upload-retry
         with:
@@ -239,8 +242,9 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      # Every macOS runner the account has (5): seven tools on 43 groups take most of a day.
-      max-parallel: 5
+      # Four of the account's five macOS runners: seven tools on 43 groups take most of a day,
+      # and the fifth stays free so the pull requests' own macOS checks run during the benchmark.
+      max-parallel: 4
       matrix:
         group: ${{ fromJson(needs.plan.outputs.groups) }}
     env:
@@ -263,8 +267,8 @@ jobs:
           xcrun simctl boot "$udid"
           echo "UDID=$udid" >> "$GITHUB_ENV"
           echo "Booting $dtype on $rid: $udid"
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: hubastard/speedrun
           ref: v0.2.11
@@ -280,7 +284,7 @@ jobs:
           path: target/release
       - run: chmod +x target/release/presto*
       - if: contains(format(',{0},', env.BENCH_TOOLS), ',maestro,')
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
@@ -288,7 +292,7 @@ jobs:
       # each one's package file: it holds only the packages' tarballs, the trees installed are
       # the same.
       - if: contains(format(',{0},', env.BENCH_TOOLS), ',e2e,') || contains(format(',{0},', env.BENCH_TOOLS), ',appium,') || contains(format(',{0},', env.BENCH_TOOLS), ',argent,')
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -298,7 +302,7 @@ jobs:
             bench/argent/package.json
       # Maestro, maestro-runner and speedrun from their releases, once: GitHub's release
       # downloads time out on and off.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             bench/tools/maestro-2.12.1
@@ -306,7 +310,7 @@ jobs:
             bench/tools/speedrun
           key: macos-tools-maestro-2.12.1-runner-1.1.29-speedrun-0.2.11
       # presto's iOS agent, built once per agent source and Xcode (each job built it, a minute).
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/Library/Caches/presto
           key: ios-agent-${{ hashFiles('agent/ios/**') }}-xcode26
@@ -314,14 +318,14 @@ jobs:
       # install, before any run, at the pinned versions.
       - if: contains(format(',{0},', env.BENCH_TOOLS), ',appium,')
         id: appium-home
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.appium
           key: appium-home-macos-appium-3.9.0-xcuitest-12.22.8-node22
       - name: The competitors
         run: bash bench/ci/setup-macos.sh
       - if: contains(format(',{0},', env.BENCH_TOOLS), ',appium,') && steps.appium-home.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.appium
           key: appium-home-macos-appium-3.9.0-xcuitest-12.22.8-node22
@@ -404,7 +408,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Merging JSON and writing a page: the harness built while the bench jobs ran.
       - uses: ./.github/actions/download-retry
         with:

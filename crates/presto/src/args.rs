@@ -33,6 +33,7 @@ pub enum Command {
     Screenshot { path: Option<PathBuf> },
     Skills { dir: Option<PathBuf>, print: bool },
     Doctor,
+    Update { check: bool },
     Session(SessionCmd),
     Look { all: bool },
     Do { commands: Vec<String> },
@@ -149,6 +150,7 @@ const TEST: &[Opt] = &[
 
 const LINT: &[Opt] = &[flag("headless", "")];
 const SKILLS: &[Opt] = &[opt("dir", "DIR", "Folder to write SKILL.md into"), flag("print", "Print the skill instead of installing it")];
+const UPDATE: &[Opt] = &[flag("check", "Say whether a newer release exists, and do not install it")];
 const ALL: &[Opt] = &[flag("all", "Every node, not only those a selector would match")];
 const LATENCY: &[Opt] = &[opt("count", "N", "Round trips per operation [default: 20]")];
 const APP: &[Opt] = &[opt("app", "APP", "The app's id")];
@@ -182,6 +184,7 @@ const COMMANDS: &[Spec] = &[
     spec("screenshot", "Save a screenshot of the device (default screenshot.png)", &[], Pos::Optional("PATH")),
     spec("skills", "Install the presto skill for AI coding agents (default ~/.claude/skills/presto)", SKILLS, Pos::None),
     spec("doctor", "Check what presto needs: adb, a device, curl for scripts' http (on iOS, the agent, built if it is not yet)", &[], Pos::None),
+    spec("update", "Replace this presto with the latest release (checked against its checksum)", UPDATE, Pos::None),
     spec("session", "Keep a device connected and drive an app a command at a time (`look`, `do`)", &[], Pos::None),
     spec("look", "What is on screen now, in the session", ALL, Pos::None),
     spec("do", "Run Maestro commands in the session, in order: `presto do launchApp 'tapOn: Sign in'`", &[], Pos::Many("COMMANDS")),
@@ -451,6 +454,7 @@ fn build(path: &[&Spec], global: Given, g: Given) -> Result<Cli, String> {
         "screenshot" => Command::Screenshot { path: g.positional.first().map(PathBuf::from) },
         "skills" => Command::Skills { dir: g.path("dir"), print: g.flag("print") },
         "doctor" => Command::Doctor,
+        "update" => Command::Update { check: g.flag("check") },
         "look" => Command::Look { all: g.flag("all") },
         "do" => Command::Do { commands: g.positional.clone() },
         "latency" => Command::Latency { count: g.number("count")?.unwrap_or(20) },
