@@ -487,7 +487,7 @@ fn the_gate_alone_reads_checks() {
 fn publish_waits_for_a_reviewed_release_environment() {
     let wf = repo_file(".github/workflows/release.yml");
     let publish = job_text(&wf, "publish").expect("a publish job");
-    assert!(publish.lines().any(|l| l.trim_end() == "    environment: release"), "publish runs in the `release` environment (required reviewers)");
+    assert!(publish.lines().any(|l| l.split('#').next().unwrap().trim_end() == "    environment: release"), "publish runs in the `release` environment (required reviewers)");
     for job in job_names(&wf) {
         if job != "publish" {
             assert!(!job_text(&wf, &job).unwrap().contains("environment:"), "only publish uses an environment");
