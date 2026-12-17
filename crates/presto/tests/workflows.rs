@@ -378,3 +378,32 @@ fn the_release_smoke_test_cannot_hang() {
     let step = &step[..step[1..].find("- name:").map_or(step.len(), |i| i + 1)];
     assert!(step.contains("timeout-minutes:"), "the Smoke test step needs a timeout-minutes");
 }
+
+#[test]
+fn windows_unit_tests_run_on_every_change() {
+    // Code under cfg(windows) (winstd's tests, for one) is compiled by no Linux job.
+    let wf = repo_file(".github/workflows/ci.yml");
+    let job = job_text(&wf, "windows").expect("ci.yml has a `windows` job");
+    assert!(job.contains("runs-on: windows-latest"));
+    assert!(job.contains("timeout-minutes:"), "a hung test cannot burn hours");
+    assert!(job.contains("cargo test --locked --workspace --lib"), "the library tests, locked");
+    assert!(job.contains("cargo test --locked -p presto --lib --bins"), "and the binary's, locked");
+    assert!(job.contains("actions/setup-java@"), "build.rs needs a JDK for the agent");
+    assert!(!job.contains(": write"), "it writes nothing");
+    assert!(!job.contains("continue-on-error"), "a failure shows");
+    for needs_a_device in ["PRESTO_WEB", "PRESTO_DEVICE", "VIRTUOSO_DEVICE", "--test device_"] {
+        assert!(!job.contains(needs_a_device), "no device or browser here: {needs_a_device}");
+    }
+}
+
+#[test]
+fn the_windows_job_can_be_run_by_hand_against_another_ref() {
+    let wf = repo_file(".github/workflows/ci.yml");
+    assert!(wf.contains("workflow_dispatch:"));
+    let job = job_text(&wf, "windows").expect("a `windows` job");
+    assert!(job.contains("ref: ${{ inputs.ref }}"), "the checkout takes the ref input");
+    for other in ["linux", "linux-size", "clippy"] {
+        let j = job_text(&wf, other).unwrap();
+        assert!(j.contains("github.event_name != 'workflow_dispatch'"), "{other} stays out of a by-hand Windows run");
+    }
+}
