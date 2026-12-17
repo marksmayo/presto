@@ -292,7 +292,7 @@ jobs:
       # each one's package file: it holds only the packages' tarballs, the trees installed are
       # the same.
       - if: contains(format(',{0},', env.BENCH_TOOLS), ',e2e,') || contains(format(',{0},', env.BENCH_TOOLS), ',appium,') || contains(format(',{0},', env.BENCH_TOOLS), ',argent,')
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
