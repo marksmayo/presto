@@ -208,8 +208,12 @@ impl<D: Driver> Classic<D> {
             "Target.attachToTarget" => Ok(json!({"sessionId": params["targetId"]})),
             "Target.getTargets" => {
                 let handles = self.driver.command("GET", "/window/handles", None).map_err(wd)?;
-                let current = self.driver.command("GET", "/window", None).map_err(wd)?;
-                self.current = current.as_str().map(String::from);
+                // One window is the current one: no round trip to ask.
+                self.current = match handles.as_array().map(Vec::as_slice) {
+                    Some([only]) => only.as_str().map(String::from),
+                    Some([]) => None,
+                    _ => self.driver.command("GET", "/window", None).map_err(wd)?.as_str().map(String::from),
+                };
                 let url = match self.driver.command("GET", "/url", None).map_err(wd)? {
                     Value::String(u) if !u.is_empty() => u,
                     _ => "about:blank".to_string(),
@@ -278,6 +282,7 @@ impl<D: Driver> Classic<D> {
                 let accept = params["accept"].as_bool().unwrap_or(true);
                 self.driver.command("POST", if accept { "/alert/accept" } else { "/alert/dismiss" }, None).map_err(wd)?;
                 self.dialog = false;
+                self.watch_until = Some(Instant::now() + TAB_WATCH);
                 self.events.push(json!({"method": "Page.javascriptDialogClosed", "sessionId": ctx, "params": {"result": accept}}));
                 Ok(json!({}))
             }
@@ -509,7 +514,9 @@ impl<D: Driver> Transport for Classic<D> {
         if input.is_some() {
             self.watch_until = Some(Instant::now() + TAB_WATCH);
         }
-        if input.is_some() || self.watch_until.is_some_and(|t| Instant::now() < t) {
+        // Not while a dialog holds the page (Safari holds this up too, and no tab opens until it is
+        // answered): the look comes with the first call after the answer.
+        if !self.dialog && (input.is_some() || self.watch_until.is_some_and(|t| Instant::now() < t)) {
             self.look_for_tabs();
         }
         // The events first: a browser tells of what a call did (a tab it opened, a dialog that
@@ -595,6 +602,90 @@ mod tests {
         assert_eq!((s[n - 1].0.as_str(), s[n - 1].1.as_str()), ("DELETE", "/window"));
         assert_eq!(c.transport().current, None, "no window is current once its window is closed");
         assert_eq!(c.next_event(Duration::ZERO).unwrap().unwrap(), json!({"method": "Target.detachedFromTarget", "params": {"sessionId": "tab-3", "targetId": "tab-3"}}));
+    }
+
+    #[test]
+    fn one_tab_is_the_current_window_without_asking() {
+        // One window: it is the current one, so `GET /window` is a round trip for nothing.
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("GET", "/window/handles") => Ok(json!(["tab-9"])),
+            ("GET", "/window") => Ok(json!("tab-9")),
+            ("GET", "/url") => Ok(json!("https://example.test/")),
+            _ => Ok(Value::Null),
+        });
+        let t = c.call(None, "Target.getTargets", json!({})).unwrap();
+        assert_eq!(t, json!({"targetInfos": [{"targetId": "tab-9", "type": "page", "url": "https://example.test/"}]}));
+        assert_eq!(c.transport().current.as_deref(), Some("tab-9"));
+        let paths: Vec<String> = sent(&c).into_iter().map(|s| s.1).collect();
+        assert_eq!(paths, ["/window/handles", "/url"], "{paths:?}");
+    }
+
+    #[test]
+    fn no_windows_leaves_no_current_window() {
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("GET", "/window/handles") => Ok(json!([])),
+            _ => Ok(Value::Null),
+        });
+        let t = c.call(None, "Target.getTargets", json!({})).unwrap();
+        assert_eq!(t, json!({"targetInfos": []}));
+        assert_eq!(c.transport().current, None);
+    }
+
+    /// A click that opens a dialog: Safari holds up every command but the dialog's own until it is
+    /// answered. `tabs_after` is the window list once it is answered.
+    fn dialog_driver(tabs_after: &'static [&'static str]) -> impl FnMut(&str, &str, &Value) -> Result<Value, WdError> {
+        let mut open = false;
+        let mut accepted = false;
+        move |m, p, _| match (m, p) {
+            ("POST", "/actions") if !open && !accepted => {
+                open = true;
+                Ok(Value::Null)
+            }
+            ("GET", "/alert/text") if open => Ok(json!("Sure?")),
+            ("POST", "/alert/accept") if open => {
+                open = false;
+                accepted = true;
+                Ok(Value::Null)
+            }
+            (_, "/alert/text") => Err(WdError::new("no such alert", "")),
+            _ if open => Err(WdError::new("unexpected alert open", "")),
+            ("GET", "/window/handles") if accepted => Ok(json!(tabs_after)),
+            ("GET", "/window/handles") => Ok(json!(["tab-1"])),
+            _ => Ok(Value::Null),
+        }
+    }
+
+    #[test]
+    fn a_click_that_opened_a_dialog_asks_for_no_tabs_while_it_is_open() {
+        let mut c = cdp(dialog_driver(&["tab-1"]));
+        let m = "Input.dispatchMouseEvent";
+        let opening = |e: &Value| e["method"] == "Page.javascriptDialogOpening";
+        let a = c
+            .calls(Some("tab-1"), &[(m, json!({"type": "mousePressed", "x": 1, "y": 1})), (m, json!({"type": "mouseReleased", "x": 1, "y": 1}))], &opening)
+            .unwrap();
+        assert!(matches!(a, crate::chrome::Answer::Stopped(_)), "the dialog went untold");
+        let before: Vec<String> = sent(&c).into_iter().map(|s| s.1).collect();
+        assert!(!before.contains(&"/window/handles".to_string()), "tabs asked while the dialog was open: {before:?}");
+    }
+
+    #[test]
+    fn a_tab_a_dialogs_click_opened_is_told_of_once_the_dialog_is_answered() {
+        // The skip only defers the look: the click that opened the dialog also opened tab-2.
+        let mut c = cdp(dialog_driver(&["tab-1", "tab-2"]));
+        // Know the tabs first (a look only tells of a change against a known list).
+        c.call(None, "Target.getTargets", json!({})).unwrap();
+        let m = "Input.dispatchMouseEvent";
+        let opening = |e: &Value| e["method"] == "Page.javascriptDialogOpening";
+        c.calls(Some("tab-1"), &[(m, json!({"type": "mousePressed", "x": 1, "y": 1})), (m, json!({"type": "mouseReleased", "x": 1, "y": 1}))], &opening)
+            .unwrap();
+        c.call(Some("tab-1"), "Page.handleJavaScriptDialog", json!({"accept": true})).unwrap();
+        // Any command inside the watch window looks for tabs.
+        c.call(Some("tab-1"), "Runtime.evaluate", json!({"expression": "1"})).ok();
+        let mut told = false;
+        while let Some(e) = c.next_event(Duration::ZERO).unwrap() {
+            told |= e["method"] == "Target.targetCreated" && e["params"]["targetInfo"]["targetId"] == "tab-2";
+        }
+        assert!(told, "tab-2 was never told of");
     }
 
     #[test]
