@@ -118,6 +118,18 @@ fn the_arm64_runners_take_the_android_agent_from_one_that_has_the_sdk() {
 }
 
 #[test]
+fn a_dry_run_builds_and_checks_every_leg_but_never_publishes() {
+    let yml = read(".github/workflows/release.yml");
+    let input = yml.split("      dry_run:\n").nth(1).expect("a dry_run input").split("\n\n").next().unwrap();
+    assert!(input.contains("type: boolean") && input.contains("default: false"), "{input}");
+    let check = yml.split("- name: Check the version").nth(1).unwrap().split("- name:").next().unwrap();
+    assert!(check.contains("inputs.dry_run") && check.contains("Cargo.toml"), "a dry run's version comes from Cargo.toml: {check}");
+    assert!(check.contains("${TAG#v}"), "a real release still checks the tag: {check}");
+    let publish = yml.split("\n  publish:\n").nth(1).expect("a publish job");
+    assert!(publish.contains("if: ${{ !inputs.dry_run }}"), "publish must never run on a dry run: {publish}");
+}
+
+#[test]
 fn install_sh_names_every_unix_target_and_sends_windows_to_the_zip() {
     let script = read("install.sh");
     for (_, _, target) in TARGETS {
