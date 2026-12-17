@@ -153,6 +153,12 @@ jobs:
           size=$(wc -c < "$f" | tr -d ' ')
           printf '### ${{ matrix.target }}\n\n%s bytes (`%s` on `${{ matrix.os }}`)\n' "$size" "$f" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ matrix.target }}: $size bytes"
+      # The exe that is archived must load no C runtime DLL at start (the VC++ redistributable): the
+      # same check as CI's, run on dist/presto.exe (the test reads PRESTO_EXE instead of a debug build).
+      - name: No C runtime imports
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: bash
+        run: PRESTO_EXE="$PWD/dist/presto.exe" cargo test --locked -p presto --test windows_imports_crt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: notices
