@@ -2772,6 +2772,18 @@ fn scroll_until_visible_waits_for_rows_a_feed_loads_after_each_scroll() {
 }
 
 #[test]
+fn scroll_until_visible_scrolls_the_page_once_its_box_can_scroll_no_further() {
+    if chrome().is_none() {
+        return;
+    }
+    // The box (100 to 860) ends below the window's bottom (800, or 653 on Chrome 130): at its
+    // end, a scroll goes on to the page, as a browser's does.
+    let url = serve_fixtures();
+    let (code, out) = run_flow(&format!("url: {url}/lazy_tall.html\n---\n- launchApp\n- scrollUntilVisible:\n    element: Last row\n    timeout: 60000\n- assertVisible: Last row\n"));
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
 fn scroll_until_visible_brings_an_element_out_from_under_a_fixed_footer() {
     if chrome().is_none() {
         return;
