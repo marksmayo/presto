@@ -58,6 +58,10 @@ concurrency:
   group: ios-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  actions: read # gh run download of the iOS apps run
+
 jobs:
   simulator:
     runs-on: macos-26
@@ -78,7 +82,7 @@ jobs:
           echo "UDID=$udid" >> "$GITHUB_ENV"
           echo "Booting $dtype on $rid: $udid"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Tools
         run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet xcodegen
@@ -98,7 +102,7 @@ jobs:
 
       - name: The generated Xcode project
         if: env.PROJECT_STALE == '1'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: xcodeproj
           path: agent/ios/PrestoAgent.xcodeproj
@@ -111,13 +115,13 @@ jobs:
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PrestoFixture.app
 
       # The Speedrun Bench app (a React Native app) and its flows, as the benchmark runs them.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: hubastard/speedrun
           ref: v0.2.11
           path: speedrun
       - id: speedrun-app
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/speedrun.zip
           key: speedrun-app-${{ env.SPEEDRUN_APP }}
@@ -146,12 +150,12 @@ jobs:
           tar xzf "$RUNNER_TEMP/bench-apps/ios-apps.tgz" -C "$RUNNER_TEMP/bench-apps"
           xcrun simctl install "$UDID" "$RUNNER_TEMP/bench-apps/apps/mobile-benchmark.app"
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # presto's iOS agent, built once per agent source and Xcode.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/Library/Caches/presto
           key: ios-agent-${{ hashFiles('agent/ios/**') }}-xcode26
@@ -191,7 +195,7 @@ jobs:
             [ "$(cd /Applications/Xcode.app/Contents/Developer 2>/dev/null && pwd -P)" = "$(cd "$dev" && pwd -P)" ] || sudo ln -sfn "${dev%/Contents/Developer}" /Applications/Xcode.app
             export DEVELOPER_DIR="$dev"
             sleep 5
-            spike() { PRESTO_SAFARI_IOS="$UDID" cargo test -p presto --test device_safari -- --test-threads=1 --nocapture spike_safari_in_the_ios_simulator; }
+            spike() { PRESTO_SAFARI_IOS="$UDID" cargo test --locked -p presto --test device_safari -- --test-threads=1 --nocapture spike_safari_in_the_ios_simulator; }
             if ! spike; then
               # A device needs Settings > Safari > Advanced > Remote Automation on: guesses at the
               # simulator's preference for it, then once more.
@@ -205,7 +209,7 @@ jobs:
             exit $status
           fi
           if [ "${{ inputs.grant_trace }}" = "true" ]; then
-            cargo build -q --release -p presto
+            cargo build --locked -q --release -p presto
             bin=target/release/presto
             otool -L "$bin"
             for i in 1 2 3 4 5; do /usr/bin/time -l "$bin" --version 2>&1 | grep -E "presto|real|maximum resident"; done
@@ -231,12 +235,12 @@ jobs:
             exit $status
           fi
           if [ "${{ inputs.settings_probe }}" = "true" ]; then
-            cargo build -q --release -p presto
+            cargo build --locked -q --release -p presto
             bin=target/release/presto
             out="$RUNNER_TEMP/ios-flows-output/probe"; mkdir -p "$out"
             v() { "$bin" --platform ios --device "$UDID" "$@"; }
             # On a simulator up as long as the flow tests find it: the device tests first.
-            cargo test -q -p presto --test device_ios -- --test-threads=1 > "$out/device-tests.txt" 2>&1 || true
+            cargo test --locked -q -p presto --test device_ios -- --test-threads=1 > "$out/device-tests.txt" 2>&1 || true
             tail -3 "$out/device-tests.txt"
             pkill -f test-without-building || true
             # As the benchmark and the flow tests reset Settings: stopped, its data cleared.
@@ -260,15 +264,15 @@ jobs:
           if [ -n "${{ inputs.device_filter }}" ]; then
             if [ "${{ inputs.trace }}" = "true" ]; then export PRESTO_IOS_TRACE=1; fi
             if [ "${{ inputs.prototype }}" = "true" ]; then export PRESTO_PROTOTYPE=1; fi
-            cargo test -p presto --test device_ios -- --test-threads=1 $capture "${{ inputs.device_filter }}" || status=1
+            cargo test --locked -p presto --test device_ios -- --test-threads=1 $capture "${{ inputs.device_filter }}" || status=1
             exit $status
           fi
           if [ "${{ inputs.timings }}" = "true" ]; then
-            PRESTO_FLOW_TIMINGS=1 PRESTO_IOS_TRACE=1 cargo test -p presto --test ios_flows -- --test-threads=1 --nocapture the_ios_benchmark_flows the_speedrun_app_flows || status=1
+            PRESTO_FLOW_TIMINGS=1 PRESTO_IOS_TRACE=1 cargo test --locked -p presto --test ios_flows -- --test-threads=1 --nocapture the_ios_benchmark_flows the_speedrun_app_flows || status=1
             exit $status
           fi
           if [ "${{ inputs.app_flows_only }}" = "true" ]; then
-            cargo test -p presto --test ios_flows the_speedrun_app_flows -- --test-threads=1 || status=1
+            cargo test --locked -p presto --test ios_flows the_speedrun_app_flows -- --test-threads=1 || status=1
             exit $status
           fi
           # Failed device tests, run again: they assert wall times on a shared runner whose speed
@@ -276,7 +280,7 @@ jobs:
           # test that fails is run alone, twice more; one that fails all three times fails the job.
           tests_log="$RUNNER_TEMP/device-tests.log"
           rc=0
-          cargo test -p presto --test ios_unit --test device_ios -- --test-threads=1 $capture 2>&1 | tee "$tests_log" || rc=${PIPESTATUS[0]}
+          cargo test --locked -p presto --test ios_unit --test device_ios -- --test-threads=1 $capture 2>&1 | tee "$tests_log" || rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
             failed=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$tests_log")
             [ -z "$failed" ] && status=1
@@ -284,17 +288,17 @@ jobs:
               still=""
               for t in $failed; do
                 echo "::warning::$t failed; run $attempt of 2 again"
-                cargo test -p presto --test ios_unit --test device_ios -- --test-threads=1 --exact "$t" $capture || still="$still $t"
+                cargo test --locked -p presto --test ios_unit --test device_ios -- --test-threads=1 --exact "$t" $capture || still="$still $t"
               done
               failed="$still"
               [ -z "$failed" ] && break
             done
             [ -n "$failed" ] && status=1
           fi
-          cargo test -p presto --test device_ios_reuse || status=1
+          cargo test --locked -p presto --test device_ios_reuse || status=1
           pkill -f test-without-building || true
           for i in $(seq 1 50); do pgrep -f test-without-building >/dev/null || break; sleep 0.1; done
-          cargo test -p presto --test ios_flows -- --test-threads=1 || status=1
+          cargo test --locked -p presto --test ios_flows -- --test-threads=1 || status=1
           exit $status
 
       # An agent presto failed to build: its xcodebuild's own words, where the run shows them.
@@ -312,7 +316,7 @@ jobs:
 
       - name: Agent logs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ios-agent-logs
           path: |
@@ -325,7 +329,7 @@ jobs:
       # report names the frame.
       - name: Agent crash reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ios-agent-crashes
           path: |

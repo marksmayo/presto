@@ -12,7 +12,8 @@
 # - no build id, and build paths taken out of panic messages;
 # - std rebuilt on a pinned nightly without its backtrace code, panics that abort at once (see
 #   the build step below);
-# - after linking: .eh_frame (panic=abort unwinds nothing), notes and comments removed.
+# - after linking: .eh_frame (panic=abort unwinds nothing), notes and comments removed, then the
+#   section table and its names cut off (the kernel loads from the program headers).
 # --target keeps the flags off build scripts and proc-macros.
 set -e
 out=${1:?usage: build-linux.sh <output path>}
@@ -35,3 +36,13 @@ RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=
 cp "${CARGO_TARGET_DIR:-target}/$target/release/presto" "$out"
 objcopy --remove-section .eh_frame --remove-section .eh_frame_hdr --remove-section .comment \
   --remove-section .note.stapsdt --remove-section .note.gnu.build-id "$out"
+# The section table (and .shstrtab) sit after the last loaded segment: zero their ELF header fields
+# (e_shoff, e_shentsize, e_shnum, e_shstrndx) and cut the file where that segment ends.
+end=0
+for f in $(readelf -lW "$out" | awk '$1=="LOAD"{print $2 "+" $5}'); do
+  e=$((${f%+*} + ${f#*+}))
+  if [ "$e" -gt "$end" ]; then end=$e; fi
+done
+printf '\0\0\0\0\0\0\0\0' | dd of="$out" bs=1 seek=40 conv=notrunc 2>/dev/null
+printf '\0\0\0\0\0\0' | dd of="$out" bs=1 seek=58 conv=notrunc 2>/dev/null
+truncate -s "$end" "$out"

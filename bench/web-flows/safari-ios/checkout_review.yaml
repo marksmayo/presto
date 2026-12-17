@@ -1,0 +1,14 @@
+# Checkout Review in the simulator's Safari: the flow of bench/web-flows/checkout_review.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/checkout-review
+# A planted bug: a raw greeting token and an undefined date; the order still goes through.
+- assertVisible: 'Thanks, \{\{firstName\}\}! Review your order below.'
+# Each value shares its line with a bold label ("Delivery:", "Ship to:"): matched with or without it.
+- assertVisible: '.*Arrives by undefined'
+- assertVisible: '.*221B Baker Street, London'
+- tapOn: Place order - \$123.00
+- assertVisible: Order placed successfully
+- assertVisible: '.*Order #10482.*'

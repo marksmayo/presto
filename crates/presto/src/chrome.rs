@@ -777,7 +777,15 @@ pub(crate) fn fresh_named(root: &Path, kind: &str, pid: u32, n: &std::sync::atom
         tries += 1;
         let profile = root.join(format!("{kind}-{pid}-{}", n.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         open_profiles().push(profile.clone());
-        match std::fs::create_dir(&profile) {
+        // Private to the user on unix: its DevToolsActivePort names the port that drives it.
+        #[cfg(unix)]
+        let made = {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&profile)
+        };
+        #[cfg(not(unix))]
+        let made = std::fs::create_dir(&profile);
+        match made {
             Ok(()) => return Ok((profile, tries)),
             Err(e) => {
                 closed(&profile);
@@ -1192,6 +1200,19 @@ mod tests {
         got.sort_unstable();
         assert_eq!(got, [100, 101, 102, 103, 104]);
         assert!(processes_under(proc.path(), 999).is_empty());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_browsers_profile_folder_is_private_to_the_user() {
+        // The folder holds the browser's DevToolsActivePort (the port and path anyone who reads
+        // it can drive the browser by): not readable by other users, whatever the umask.
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        for kind in ["presto-chrome", "presto-firefox"] {
+            let (p, _) = fresh_named(root.path(), kind, 7, &std::sync::atomic::AtomicU32::new(0)).unwrap();
+            assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o700, "{kind}");
+        }
     }
 
     #[test]

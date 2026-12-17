@@ -1,0 +1,24 @@
+# Dependency updates for what ships: the Rust workspace and the workflows' actions.
+#
+# The npm and Gradle manifests under bench/ pin the tools the benchmark measures (Appium,
+# Playwright, Selenium and the rest): updating one silently would change what is being
+# compared, so they are updated by hand, with a new run.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
