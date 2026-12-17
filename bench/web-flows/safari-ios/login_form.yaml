@@ -1,0 +1,17 @@
+# Login Form in the simulator's Safari: the flow of bench/web-flows/login_form.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/login-form
+- tapOn: Email
+- inputText: tester@tester.army
+- tapOn:
+    text: Not Now
+    optional: true
+- tapOn: Password
+- inputText: benchmark123
+- tapOn: Log in
+- assertVisible: Logged in successfully
+- tapOn: Log out
+- assertVisible: Log in
