@@ -252,6 +252,12 @@ fn a_release_target_is_named_for_each_platform_that_has_one() {
 }
 
 #[test]
+fn this_builds_own_target_is_the_one_the_table_names_for_its_platform() {
+    // `target()` is chosen by cfg, so a binary carries only its own target's name.
+    assert_eq!(presto::update::target(), presto::update::target_for(std::env::consts::OS, std::env::consts::ARCH));
+}
+
+#[test]
 fn a_binary_is_replaced_by_one_written_beside_it() {
     let dir = tempfile::tempdir().unwrap();
     let (exe, new) = (dir.path().join("presto"), dir.path().join("new"));

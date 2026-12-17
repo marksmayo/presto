@@ -87,9 +87,24 @@ pub fn sha256_hex(data: &[u8]) -> String {
     h.iter().map(|x| format!("{x:08x}")).collect()
 }
 
-/// The release target of this build, or none when releases are not made for it.
+/// The release target of this build, or none when releases are not made for it. Chosen by cfg
+/// (the same pairs as `TARGETS`, which a test checks), so a binary holds only its own name.
 pub fn target() -> Option<&'static str> {
-    target_for(std::env::consts::OS, std::env::consts::ARCH)
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some("x86_64-unknown-linux-musl")
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        Some("aarch64-unknown-linux-musl")
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some("aarch64-apple-darwin")
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        Some("x86_64-apple-darwin")
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some("x86_64-pc-windows-msvc")
+    } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
+        Some("aarch64-pc-windows-msvc")
+    } else {
+        None
+    }
 }
 
 /// Each release target with the operating system and architecture (Rust's names for them, as in
