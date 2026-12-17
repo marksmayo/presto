@@ -55,12 +55,15 @@ run presto on a shared machine with users you do not trust.
 
 **Sessions.** `presto session start` keeps a device connected and listens on `127.0.0.1`;
 the other session commands authenticate with a token kept in a session file in the system
-temporary folder (`presto-session.json`, or the path in `PRESTO_SESSION_FILE`), readable by
-whoever can read that folder.
+temporary folder (`presto-session.json`, or the path in `PRESTO_SESSION_FILE`). On Linux and
+macOS the file is made for its owner only (mode 0600), and an older file or link at that path
+is removed first, so nothing is written through a link someone else planted. Browser profile
+folders and the update folder in the temporary folder are made owner-only (0700) the same way.
 
 **Updates.** `presto update` and `install.sh` download the release archive over HTTPS from
 GitHub and check it against the SHA-256 checksum published beside it in the same release, then
-replace or install the binary. That detects a corrupted or truncated download. It does not
+replace or install the binary. `install.sh` reaches the release server over HTTPS with TLS 1.2
+or later only. That detects a corrupted or truncated download. It does not
 protect against a compromised release, because the archive and its checksum come from the same
 place and the release files are not signed.
 

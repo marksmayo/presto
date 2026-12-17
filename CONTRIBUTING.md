@@ -4,7 +4,7 @@ Thank you for helping. This page is how to build, test and send a change.
 
 ## Build
 
-You need Rust (stable), a JDK (17+) and the Android SDK (`ANDROID_HOME`, with a platform and
+You need Rust (CI pins 1.100.1), a JDK (17+) and the Android SDK (`ANDROID_HOME`, with a platform and
 build-tools). Then:
 
 ```sh
