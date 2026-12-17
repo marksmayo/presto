@@ -1,0 +1,28 @@
+# cargo-deny: licenses, duplicate versions, and where crates come from. Advisories are checked
+# by `cargo deny check advisories` as well as by cargo-audit (the supply-chain workflow).
+
+[advisories]
+version = 2
+
+[licenses]
+version = 2
+# What the dependency tree uses today. A new license is a decision: add it here on purpose.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Unicode-3.0",
+]
+
+# presto-benches is not published and has no license field of its own.
+[licenses.private]
+ignore = true
+
+[bans]
+# Two versions of one crate are a size cost, not a failure.
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
