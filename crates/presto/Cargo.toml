@@ -21,7 +21,7 @@ rquickjs = { version = "0.9", default-features = false, features = ["classes", "
 # Selectors need lookarounds, backreferences, case folding, word classes and word boundaries:
 # the rest of the regex engine's Unicode tables and prefilters (~600 KB) are left out.
 # unicode-word-boundary must stay: without it fancy-regex panics on a word-boundary pattern.
-fancy-regex = { version = "0.19", default-features = false, features = ["std"] }
+fancy-regex = { version = "0.21", default-features = false, features = ["std"] }
 regex-automata = { version = "0.4", default-features = false, features = ["unicode-case", "unicode-perl", "unicode-word-boundary"] }
 
 [dev-dependencies]
