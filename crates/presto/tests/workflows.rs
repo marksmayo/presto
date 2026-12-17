@@ -352,3 +352,18 @@ fn every_run_verifies_its_own_artifacts_on_linux() {
     assert!(!verify.contains(": write"), "verify writes nothing");
     assert!(!verify.contains("gh release"), "and never touches a release");
 }
+
+#[test]
+fn the_shipped_windows_exe_is_checked_for_c_runtime_imports() {
+    let wf = repo_file(".github/workflows/release.yml");
+    let build = job_text(&wf, "build").expect("release.yml has a `build` job");
+    let at = build.find("windows_imports_crt").expect("the build job runs the windows_imports_crt test");
+    let step = &build[build[..at].rfind("- name:").unwrap()..];
+    let step = &step[..step.find("\n      - ").unwrap_or(step.len())];
+    assert!(step.contains("PRESTO_EXE=") && step.contains("dist/presto.exe"), "against the exe that is archived, not a debug build");
+    assert!(step.contains("--locked"), "cargo is locked");
+    assert!(step.contains("x86_64-pc-windows-msvc"), "in the Windows x86_64 leg");
+    assert!(!step.contains("continue-on-error"), "a violation fails the run");
+    let archive = build.find("- name: Archive").unwrap();
+    assert!(at < archive, "before the exe is archived");
+}
