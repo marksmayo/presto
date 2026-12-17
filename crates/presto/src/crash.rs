@@ -71,8 +71,11 @@ pub fn install() {}
 #[cfg(unix)]
 static PREVIOUS: [std::sync::atomic::AtomicUsize; 32] = [const { std::sync::atomic::AtomicUsize::new(0) }; 32];
 
+/// What the handler does before it ends the process: the runtime's own handler for the signal
+/// first (if there was one), then the crash line on `fd`. Apart from the file descriptor it is
+/// the handler's whole body, so it can be run (and tested) in a process that goes on.
 #[cfg(unix)]
-extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
+pub fn report(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void, fd: libc::c_int) {
     let before = PREVIOUS[sig as usize % PREVIOUS.len()].load(std::sync::atomic::Ordering::Relaxed);
     if before != 0 {
         // SAFETY: the address of a handler of this signature, kept at install.
@@ -81,9 +84,15 @@ extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut li
     }
     let mut buf = [0u8; LINE_MAX];
     let n = line(sig as u32, &mut buf);
-    // SAFETY: write, signal and raise are async-signal-safe; the buffer is on this stack.
+    // SAFETY: write is async-signal-safe; the buffer is on this stack.
+    unsafe { libc::write(fd, buf.as_ptr().cast(), n) };
+}
+
+#[cfg(unix)]
+extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
+    report(sig, info, ctx, 2);
+    // SAFETY: signal and raise are async-signal-safe.
     unsafe {
-        libc::write(2, buf.as_ptr().cast(), n);
         libc::signal(sig, libc::SIG_DFL);
         libc::raise(sig);
     }

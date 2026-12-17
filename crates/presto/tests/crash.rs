@@ -25,6 +25,7 @@ fn a_signal_number_of_any_size_fits_the_line() {
 #[cfg(unix)]
 mod process {
     use std::io::{BufRead, BufReader, Read, Write};
+    use std::os::fd::FromRawFd;
     use std::os::unix::process::ExitStatusExt;
     use std::process::{Command, Stdio};
 
@@ -38,6 +39,54 @@ mod process {
         BufReader::new(child.stdout.as_mut().unwrap()).read_line(&mut line).unwrap();
         assert!(line.contains(r#""id":1"#), "{line}");
         (child, stdin)
+    }
+
+    #[test]
+    fn the_crash_line_goes_to_the_descriptor_it_is_given() {
+        presto::crash::install();
+        let mut fds = [0 as libc::c_int; 2];
+        // SAFETY: a pipe of our own, read back after the write.
+        unsafe {
+            assert_eq!(libc::pipe(fds.as_mut_ptr()), 0);
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            // SIGSEGV has the runtime's handler kept at install: it runs first, finds no guard
+            // page in a zeroed siginfo, and the line follows.
+            presto::crash::report(libc::SIGSEGV, &mut info, std::ptr::null_mut(), fds[1]);
+            presto::crash::report(libc::SIGUSR1, &mut info, std::ptr::null_mut(), fds[1]);
+            libc::close(fds[1]);
+            let mut said = String::new();
+            std::fs::File::from_raw_fd(fds[0]).read_to_string(&mut said).unwrap();
+            assert!(said.contains("presto crashed (signal 11)"), "{said:?}");
+            assert!(said.contains(&format!("presto crashed (signal {})", libc::SIGUSR1)), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_signal_ignored_at_start_stays_ignored() {
+        use std::os::unix::process::CommandExt;
+        let mut command = Command::new(env!("CARGO_BIN_EXE_presto"));
+        command.arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        // SAFETY: only signal(2), between fork and exec; an ignored signal stays ignored over exec.
+        unsafe { command.pre_exec(|| { libc::signal(libc::SIGABRT, libc::SIG_IGN); Ok(()) }) };
+        let mut child = command.spawn().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut ping = |id: u32| {
+            writeln!(stdin, r#"{{"jsonrpc":"2.0","id":{id},"method":"ping"}}"#).unwrap();
+            let mut line = String::new();
+            out.read_line(&mut line).unwrap();
+            assert!(line.contains(&format!(r#""id":{id}"#)), "{line}");
+        };
+        ping(1);
+        // SAFETY: a signal to our own child.
+        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGABRT) };
+        ping(2);
+        drop(stdin);
+        let status = child.wait().unwrap();
+        let mut said = String::new();
+        child.stderr.take().unwrap().read_to_string(&mut said).unwrap();
+        assert!(!said.contains("crashed"), "{said:?}");
+        assert_eq!(status.signal(), None, "it ended on its own: {status:?}");
     }
 
     fn crash_with(signal: libc::c_int) -> (std::process::ExitStatus, String) {
