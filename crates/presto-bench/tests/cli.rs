@@ -165,6 +165,18 @@ fn ab_prints_the_comparison_of_the_pr_against_the_base_and_needs_a_file() {
 }
 
 #[test]
+fn latest_prints_the_latest_batch_against_the_scored_one_and_needs_a_file() {
+    let d = repo();
+    let o = bench(d.path(), &["latest"]);
+    assert!(!o.status.success());
+    assert!(text(&o).contains("presto-bench latest <results.json>"), "{}", text(&o));
+    let a = save(d.path(), "latest.json", &results(&["presto", "speedrun"]));
+    let o = bench(d.path(), &["latest", a.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(!o.stdout.is_empty());
+}
+
+#[test]
 fn readme_writes_a_chart_for_each_field_and_updates_the_readme() {
     let d = repo();
     let f = save(d.path(), "android.json", &results(&["presto", "maestro-runner"]));
