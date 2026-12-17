@@ -1,0 +1,60 @@
+# What Presto supports and what CI proves. crates/presto/tests/supported.rs keeps this true:
+# a `minimum` is read back from the file that sets it, a `tested` version from the workflow
+# that runs it, and every row is in docs/supported-versions.md.
+#
+# minimum: what the code allows ("none" when no file states a floor).
+# tested:  the versions CI runs, in the workflow's own words.
+
+[android]
+name = "Android"
+minimum = "30"                                  # API level
+minimum_source = ["agent/android/src/dev/presto/agent/Main.java"]  # SDK_INT < 30 takes the pre-Android-11 UiAutomation path
+tested = ["30", "36"]
+oldest = "30"                                   # the minimum, on an emulator: supported-versions.yml
+tested_source = [".github/workflows/android-bench.yml", ".github/workflows/web-android-bench.yml", ".github/workflows/firefox-android.yml"]
+
+[ios]
+name = "iOS"
+minimum = "16.0"
+minimum_source = ["agent/ios/project.yml", "agent/ios/PrestoAgent.xcodeproj/project.pbxproj"]
+tested = ["16.4", "26.2"]                       # simulator runtimes
+oldest = "16.4"                                 # the last iOS 16, on a simulator: supported-versions.yml
+tested_source = [".github/workflows/ios.yml", ".github/workflows/ios-bench.yml", ".github/workflows/safari-ios-bench.yml"]
+
+[chrome]
+name = "Chrome"
+minimum = "none"                                # no file states a floor
+tested = ["130.0.6723.116", "159.0.8154.59"]    # Chrome for Testing, plus the runner's stable
+oldest = "130.0.6723.116"                       # the last Chrome 130: supported-versions.yml
+tested_source = [".github/workflows/web.yml"]
+
+[firefox]
+name = "Firefox"
+minimum = "none"                                # WebDriver BiDi only; no floor is stated
+tested = ["128.0", "162.0"]
+oldest = "128.0"                                # the ESR before the pinned release: supported-versions.yml
+tested_source = [".github/workflows/web.yml"]
+
+[safari]
+name = "Safari"
+minimum = "none"
+tested = ["runner image"]                       # whichever Safari the macos-latest image carries
+tested_source = [".github/workflows/web.yml"]
+
+[linux]
+name = "Linux"
+minimum = "none"                                # static musl build: no glibc floor
+tested = ["ubuntu-latest"]
+tested_source = [".github/workflows/release.yml"]
+
+[macos]
+name = "macOS"
+minimum = "none"                                # no deployment target is set: rustc's default
+tested = ["macos-latest"]
+tested_source = [".github/workflows/release.yml"]
+
+[windows]
+name = "Windows"
+minimum = "none"
+tested = ["windows-latest"]
+tested_source = [".github/workflows/release.yml"]

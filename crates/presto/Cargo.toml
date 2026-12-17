@@ -45,5 +45,5 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 zopfli = { version = "0.8", default-features = false, features = ["std", "zlib"] }
 # The agent APK is signed here (APK Signature Scheme v2, ECDSA P-256 with SHA-256) rather than by
 # apksigner, which leaves 2 KB of zeros before the signing block.
-sha2 = { version = "0.10", default-features = false }
-p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
+sha2 = { version = "0.11", default-features = false }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8", "std"] }

@@ -1,5 +1,7 @@
 # The benchmark
 
+How the scores are computed, and what the tables leave out: [benchmark-methodology.md](benchmark-methodology.md).
+
 `presto-bench` compares Presto, maestro-runner, speedrun, Maestro, Appium, Tester Army's
 e2e and Software Mansion's Argent on the same scenarios and the same device, and awards medals: gold, silver and bronze per metric, Olympic style. Results within
 2% of each other tie (both get the higher medal; the next rank is skipped). A tool with no
@@ -98,9 +100,9 @@ behind the failures that remain.
   tool, so all of them see the same device state (Android's Apps screen lists recently opened
   apps only once some app has been opened) and the same timing.
 - Every tool drives the same emulator through the same adb server.
-- Results accumulate across benchmark runs (`--merge-into`). speedrun and maestro-runner keep
-  (and every other competitor) keep every batch recorded at their current version and are
-  scored on their best: per scenario,
+- Results accumulate across benchmark runs (`--merge-into`). speedrun, maestro-runner and every
+  other competitor keep every batch recorded at their current version and are scored on their
+  best: per scenario,
   the batch with the fastest median, and the lowest memory and CPU medians of any batch. Presto
   is scored on its latest batch only, so a Presto regression shows straight away. A new version
   of a competitor discards its earlier batches.
@@ -129,7 +131,7 @@ jobs' results (`presto-bench merge`) and renders the report. `presto-bench readm
 
 **Each field scores separately.** A performance metric is a medal event of its own in each
 field (Android on a Linux runner, Android on a Windows runner, iOS on a Mac), so a tool that
-wins on one platform and not another shows it. The 56 feature events count once. The charts
+wins on one platform and not another shows it. Each feature event counts once. The charts
 show each tool's time against Presto's: the geometric mean, over the scenarios both passed,
 of the tool's time over Presto's.
 

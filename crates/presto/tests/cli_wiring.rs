@@ -453,3 +453,140 @@ fn more_shards_than_devices_is_refused_with_the_counts() {
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     assert!(text(&o).contains("2 devices were asked for, 1 are connected"), "{}", text(&o));
 }
+
+// ---- more of the wiring that needs no device ----
+
+#[test]
+fn skills_with_no_dir_installs_under_the_home_folders_claude_skills() {
+    let home = tempfile::tempdir().unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_presto")).arg("skills").env("HOME", home.path()).env("USERPROFILE", home.path()).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let file = home.path().join(".claude").join("skills").join("presto").join("SKILL.md");
+    assert!(text(&o).contains("installed") && text(&o).contains("SKILL.md"), "{}", text(&o));
+    let printed = run(&["skills", "--print"], &[]);
+    assert!(!printed.stdout.is_empty());
+    assert_eq!(std::fs::read(&file).unwrap(), printed.stdout, "the installed skill is the one --print shows");
+}
+
+#[test]
+fn web_devices_names_chrome_and_where_it_is() {
+    let chrome = Path::new("/some/where/chrome");
+    let o = run(&["--platform", "web", "devices"], &[("PRESTO_CHROME", chrome)]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), format!("chrome ({})", chrome.display()));
+}
+
+#[test]
+fn web_doctor_reports_the_chrome_it_finds() {
+    let chrome = Path::new("/some/where/chrome");
+    let o = run(&["--platform", "web", "doctor"], &[("PRESTO_CHROME", chrome)]);
+    // curl's line varies by machine and does not decide the status; Chrome's does.
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(text(&o).contains(&format!("✓ Chrome: {}", chrome.display())), "{}", text(&o));
+}
+
+#[test]
+fn an_env_file_line_that_is_not_key_value_is_named() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("a.yaml");
+    std::fs::write(&f, "appId: a\n---\n- back\n").unwrap();
+    let env = d.path().join("bad.env");
+    std::fs::write(&env, "FINE=1\nNOEQUALS\n").unwrap();
+    let o = run(&["test", f.to_str().unwrap(), "--env-file", env.to_str().unwrap()], &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("--env-file") && text(&o).contains("line 2: expected KEY=VALUE, found 'NOEQUALS'"), "{}", text(&o));
+}
+
+#[test]
+fn an_app_file_on_the_web_is_refused_because_a_flows_url_is_its_app() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("a.yaml");
+    std::fs::write(&f, "appId: a\n---\n- back\n").unwrap();
+    let apk = d.path().join("app.apk");
+    std::fs::write(&apk, "x").unwrap();
+    let o = run(&["--platform", "web", "test", f.to_str().unwrap(), "--app-file", apk.to_str().unwrap()], &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("--app-file installs an app on a phone; on the web a flow's url: is its app"), "{}", text(&o));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn ios_simulators_named_are_asked_for_and_without_macos_that_is_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("a.yaml");
+    std::fs::write(&f, "appId: a\n---\n- back\n").unwrap();
+    let o = run(&["--platform", "ios", "--device", "SIM-1,SIM-2", "test", f.to_str().unwrap()], &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("iOS simulators need macOS"), "{}", text(&o));
+}
+
+/// `presto mcp` given `lines` on stdin: the replies it wrote, one JSON value each.
+fn mcp_replies(args: &[&str], envs: &[(&str, &Path)], lines: &[&str]) -> Vec<serde_json::Value> {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_presto"));
+    c.args(args).arg("mcp").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+    for (k, v) in envs {
+        c.env(k, v);
+    }
+    let mut child = c.spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for l in lines {
+        writeln!(stdin, "{l}").unwrap();
+    }
+    drop(stdin);
+    let out = child.wait_with_output().unwrap();
+    String::from_utf8_lossy(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+}
+
+const LOOK: &str = r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"look","arguments":{}}}"#;
+
+#[test]
+fn mcp_skips_blank_lines_between_requests() {
+    let r = mcp_replies(&[], &[], &["", "   ", r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#, ""]);
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert_eq!(r[0]["id"], 1);
+}
+
+#[test]
+fn mcps_look_on_a_browser_that_is_not_there_is_a_tool_error_naming_it() {
+    let r = mcp_replies(&["--platform", "web", "--device", "/no/such/browser"], &[], &[LOOK]);
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert_eq!(r[0]["result"]["isError"], true, "{r:?}");
+    assert!(r[0]["result"]["content"][0]["text"].as_str().unwrap().contains("/no/such/browser"), "{r:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn mcps_look_with_no_android_device_connected_says_so() {
+    let sdk = fake_sdk(&[]);
+    let r = mcp_replies(&[], &[("ANDROID_HOME", sdk.path()), ("ANDROID_ADB_SERVER_PORT", Path::new("1"))], &[LOOK]);
+    assert_eq!(r[0]["result"]["isError"], true, "{r:?}");
+    assert!(r[0]["result"]["content"][0]["text"].as_str().unwrap().contains("no Android device is connected"), "{r:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failing_app_file_install_is_named_and_stops_before_any_flow_runs() {
+    use std::os::unix::fs::PermissionsExt;
+    let sdk = tempfile::tempdir().unwrap();
+    let tools = sdk.path().join("platform-tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let log = sdk.path().join("calls.log");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\ncase \"$*\" in\n  devices) printf 'List of devices attached\\nemu-1\\tdevice\\n';;\n  *\" install \"*) echo 'Failure [INSTALL_FAILED_OLDER_SDK]' >&2; exit 1;;\n  *) exit 1;;\nesac\n",
+        log.display()
+    );
+    let adb = tools.join("adb");
+    std::fs::write(&adb, script).unwrap();
+    std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("a.yaml");
+    std::fs::write(&f, "appId: a\n---\n- back\n").unwrap();
+    let apk = d.path().join("app.apk");
+    std::fs::write(&apk, "x").unwrap();
+    let o = with_sdk(&sdk, &["test", f.to_str().unwrap(), "--app-file", apk.to_str().unwrap()]);
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(2), "{t}");
+    assert!(t.contains("--app-file") && t.contains("INSTALL_FAILED_OLDER_SDK"), "{t}");
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert!(calls.contains(&format!("-s emu-1 install -r -t {}", apk.display())), "{calls}");
+}
