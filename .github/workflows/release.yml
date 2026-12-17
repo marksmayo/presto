@@ -3,6 +3,11 @@
 #
 # Push a tag `v<version>` (the workspace version in Cargo.toml) to release it. Run by hand with
 # a tag to make the release a draft first (the default): nothing is public until it is published.
+# A rehearsal uses the tag `v<version>-rehearsal.<n>`: it is always a draft, whatever else is set.
+#
+# build -> archives and per-archive checksums; sbom -> a CycloneDX SBOM and its checksum;
+# attest -> SHA256SUMS over all of them and a build-provenance attestation for each line;
+# publish -> the release, then a check of what was published (bench/ci/verify-release.sh).
 name: release
 
 on:
@@ -64,6 +69,7 @@ jobs:
         shell: bash
         run: |
           want="presto ${TAG#v}"
+          want="${want%%-rehearsal*}" # a rehearsal tag (v0.1.0-rehearsal.1) names the version before it
           have=$(dist/presto --version)
           case "$have" in "$want" | "$want "*) ;; *) echo "dist/presto says '$have', the tag wants '$want'"; exit 1 ;; esac
       - name: Archive
@@ -89,12 +95,68 @@ jobs:
             dist/presto-*.zip
             dist/presto-*.sha256
 
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      # The software bill of materials: every crate the presto binary is built from, from Cargo.lock.
+      - name: SBOM
+        run: |
+          cargo install --locked cargo-cyclonedx@0.5.10
+          cargo cyclonedx --manifest-path crates/presto/Cargo.toml --format json --spec-version 1.5 --override-filename sbom
+          mkdir -p dist
+          name="presto-${TAG#v}.cdx.json"
+          mv crates/presto/sbom.json "dist/$name"
+          cd dist
+          echo "$(sha256sum "$name" | cut -d ' ' -f 1)  $name" > "$name.sha256"
+          ls -l
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-sbom
+          path: |
+            dist/presto-*.cdx.json
+            dist/presto-*.cdx.json.sha256
+
+  # SHA256SUMS lists every archive and the SBOM; each line gets a build-provenance attestation.
+  # The only job that may ask for an identity token and write attestations.
+  attest:
+    needs: [build, sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # the signing identity for the attestations
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: SHA256SUMS
+        run: |
+          cd dist
+          sha256sum presto-*.tar.gz presto-*.zip presto-*.cdx.json > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-sums
+          path: dist/SHA256SUMS
+
   publish:
-    needs: build
+    needs: [build, sbom, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write # gh release create
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: release-*
@@ -106,4 +168,15 @@ jobs:
         run: |
           draft=""
           if [ "${{ github.event_name }}" = workflow_dispatch ] && [ "${{ inputs.draft }}" = true ]; then draft="--draft"; fi
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "presto ${TAG#v}" --generate-notes $draft
+          # A rehearsal is never public, whatever else was asked for.
+          case "$TAG" in *-rehearsal*) draft="--draft" ;; esac
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "presto ${TAG#v}" --generate-notes --target "$GITHUB_SHA" $draft
+      # What was published is downloaded again and checked: checksums, attestations, and an
+      # install with install.sh that runs the binary.
+      - name: Verify the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir verify
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir verify
+          sh bench/ci/verify-release.sh verify
