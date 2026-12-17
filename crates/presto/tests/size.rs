@@ -106,10 +106,14 @@ mod linux {
     /// What the Linux release must not exceed: the file the benchmark measures as the install
     /// size. Set 2026-12-17 for the build that rebuilds std (nightly, -Zbuild-std; no backtrace
     /// code, no panic messages), packs the embedded text and has no unwinder: 2_016_624 in CI
-    /// (2_578_288 before). Gold on install size is within 2% of uiautomator's 1_980_258: 2_019_863.
-    /// Raised 2026-12-17 from 2_019_000 to 2_019_700 for the iOS text matching (#295) on top of
-    /// the supply-chain guard's code: 2_019_536 in CI; never above 2_019_800, to keep the gold.
-    const LINUX_BUDGET: usize = 2_019_700;
+    /// (2_578_288 before). Raised from 2_019_000 to 2_019_700 for the iOS text matching (#295) on
+    /// top of the supply-chain guard's code: 2_019_536 in CI. QuickJS has been compiled with
+    /// -DNDEBUG since (no asserts, leak report or bytecode dump text): 2_019_248 -> 1_973_648, a
+    /// saving of 45_600. Gold on install size is within 2% of uiautomator's 1_980_258, that is
+    /// |a - b| / max(a, b) <= 0.02 (crates/presto-bench/src/medals.rs `ties`), so up to
+    /// 1_980_258 / 0.98 = 2_020_671; presto is now below uiautomator itself. Budget: measured
+    /// plus about 1_050 of room for the other changes that add a few hundred bytes each.
+    const LINUX_BUDGET: usize = 1_974_700;
 
     #[test]
     fn the_linux_release_fits_its_budget() {
