@@ -35,3 +35,16 @@ jobs:
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # The release's THIRD-PARTY-NOTICES must be makeable from the tree as it is: a dependency
+  # with a licence about.toml does not accept fails here, not on release day.
+  notices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - run: cargo install --locked cargo-about@0.9.3
+      - run: sh bench/ci/third-party-notices.sh "$RUNNER_TEMP/THIRD-PARTY-NOTICES"

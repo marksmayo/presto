@@ -6,7 +6,8 @@
 # A dry run (`dry_run`) builds, attests and checks everything but never makes a release: the
 # version is checked against Cargo.toml, and the publish job is skipped.
 #
-# build -> archives and per-archive checksums; sbom -> a CycloneDX SBOM and its checksum;
+# notices -> THIRD-PARTY-NOTICES; build -> archives (binary, LICENSE, notices) and per-archive
+# checksums; sbom -> a CycloneDX SBOM and its checksum;
 # attest -> SHA256SUMS over all of them and a build-provenance attestation for each line;
 # publish -> the release, then a check of what was published (bench/ci/verify-release.sh).
 name: release
@@ -61,8 +62,27 @@ jobs:
           name: agent-jar
           path: agent-jar/presto-agent.jar
 
+  # The licence texts of every crate the binary is built from, plus QuickJS and the Datafaker
+  # word lists: each archive carries the result next to the binary.
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - name: THIRD-PARTY-NOTICES
+        run: |
+          cargo install --locked cargo-about@0.9.3
+          mkdir -p notices
+          sh bench/ci/third-party-notices.sh notices/THIRD-PARTY-NOTICES
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: notices
+          path: notices/THIRD-PARTY-NOTICES
+
   build:
-    needs: agent
+    needs: [agent, notices]
     strategy:
       fail-fast: false
       matrix:
@@ -152,16 +172,23 @@ jobs:
           size=$(wc -c < "$f" | tr -d ' ')
           printf '### ${{ matrix.target }}\n\n%s bytes (`%s` on `${{ matrix.os }}`)\n' "$size" "$f" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ matrix.target }}: $size bytes"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: notices
+          path: dist
       - name: Archive
         shell: bash
         run: |
           cd dist
+          # The licences of the code in the binary travel with it.
+          cp ../LICENSE LICENSE
+          [ -s THIRD-PARTY-NOTICES ] || { echo "no THIRD-PARTY-NOTICES to archive"; exit 1; }
           name="presto-${{ matrix.target }}"
           if [ "${{ matrix.kind }}" = tar ]; then
-            tar -czf "$name.tar.gz" presto
+            tar -czf "$name.tar.gz" presto LICENSE THIRD-PARTY-NOTICES
             archive="$name.tar.gz"
           else
-            7z a -tzip "$name.zip" presto.exe
+            7z a -tzip "$name.zip" presto.exe LICENSE THIRD-PARTY-NOTICES
             archive="$name.zip"
           fi
           if command -v sha256sum >/dev/null; then sum=$(sha256sum "$archive" | cut -d ' ' -f 1); else sum=$(shasum -a 256 "$archive" | cut -d ' ' -f 1); fi
