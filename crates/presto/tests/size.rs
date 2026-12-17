@@ -113,7 +113,9 @@ mod linux {
     /// |a - b| / max(a, b) <= 0.02 (crates/presto-bench/src/medals.rs `ties`), so up to
     /// 1_980_258 / 0.98 = 2_020_671; presto is now below uiautomator itself. Budget: measured
     /// plus about 1_050 of room for the other changes that add a few hundred bytes each.
-    const LINUX_BUDGET: usize = 1_974_700;
+    /// Raised from 1_974_700 to 1_976_200 for the bounded adb calls (android::output_bounded,
+    /// +1_504 B, 1_975_152 in CI): `presto doctor` hung on a Windows runner without them.
+    const LINUX_BUDGET: usize = 1_976_200;
 
     #[test]
     fn the_linux_release_fits_its_budget() {

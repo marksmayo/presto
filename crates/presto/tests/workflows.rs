@@ -352,3 +352,14 @@ fn every_run_verifies_its_own_artifacts_on_linux() {
     assert!(!verify.contains(": write"), "verify writes nothing");
     assert!(!verify.contains("gh release"), "and never touches a release");
 }
+
+#[test]
+fn the_release_smoke_test_cannot_hang() {
+    // A hung `presto doctor` (adb's daemon holding a pipe open) once burned four hours.
+    let wf = repo_file(".github/workflows/release.yml");
+    let build = job_text(&wf, "build").unwrap_or_default();
+    let at = build.find("- name: Smoke test").expect("a Smoke test step");
+    let step = &build[at..];
+    let step = &step[..step[1..].find("- name:").map_or(step.len(), |i| i + 1)];
+    assert!(step.contains("timeout-minutes:"), "the Smoke test step needs a timeout-minutes");
+}
