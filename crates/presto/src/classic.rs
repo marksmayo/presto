@@ -282,6 +282,7 @@ impl<D: Driver> Classic<D> {
                 let accept = params["accept"].as_bool().unwrap_or(true);
                 self.driver.command("POST", if accept { "/alert/accept" } else { "/alert/dismiss" }, None).map_err(wd)?;
                 self.dialog = false;
+                self.watch_until = Some(Instant::now() + TAB_WATCH);
                 self.events.push(json!({"method": "Page.javascriptDialogClosed", "sessionId": ctx, "params": {"result": accept}}));
                 Ok(json!({}))
             }
@@ -513,7 +514,9 @@ impl<D: Driver> Transport for Classic<D> {
         if input.is_some() {
             self.watch_until = Some(Instant::now() + TAB_WATCH);
         }
-        if input.is_some() || self.watch_until.is_some_and(|t| Instant::now() < t) {
+        // Not while a dialog holds the page (Safari holds this up too, and no tab opens until it is
+        // answered): the look comes with the first call after the answer.
+        if !self.dialog && (input.is_some() || self.watch_until.is_some_and(|t| Instant::now() < t)) {
             self.look_for_tabs();
         }
         // The events first: a browser tells of what a call did (a tab it opened, a dialog that
