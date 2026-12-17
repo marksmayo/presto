@@ -27,7 +27,7 @@ regex-automata = { version = "0.4", default-features = false, features = ["unico
 [dev-dependencies]
 tempfile = "3"
 # The decoder image_util replaced (~110 KB of the binary): the tests check it against it.
-png = "0.17"
+png = "0.18"
 
 # A signal to a process this run started (stopRecording's interrupt to simctl).
 [target.'cfg(unix)'.dependencies]
