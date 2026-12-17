@@ -40,13 +40,14 @@ REWRITES = {
         ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),
         ("- tapOn: Trail Mix 500 g\n", "- tapOn: Trail Mix 500 g, Trail Mix 500 g\n"),
     ],
-    # The ids are not in the tree; the page's texts are, once its translations are in (the amount
-    # buttons by their number, the total by its text, the purchase by its label).
+    # The page's tree carries untranslated keys here ("btn_purchase_label", "Total: $NaN"), so the
+    # steps read the text drawn on the screen: the amounts, the recipient, the button's label.
     "gift_card_purchase": [
-        ("- assertVisible:\n    id: total-amount\n    text: \\$0.00\n", "- assertVisible: 'Total: .*0\\.00'\n"),
-        ("- tapOn:\n    id: amount-25\n", "- tapOn:\n    text: '.*25.*'\n    index: 0\n"),
-        ("- assertVisible:\n    id: total-amount\n    text: \\$25.00\n", "- assertVisible: 'Total: .*25\\.00'\n"),
-        ("- tapOn:\n    id: buy-button\n", "- tapOn: '(?i)(purchase|buy|send gift card).*'\n"),
+        ("# An amount, a recipient, the purchase.\n", "# An amount, a recipient, the purchase. The page's tree carries untranslated keys here\n# (\"btn_purchase_label\", \"Total: $NaN\"), so the steps read the text drawn on the screen.\n"),
+        ("- assertVisible:\n    id: total-amount\n    text: \\$0.00\n", "- assertVisible: '\\$0\\.00'\n"),
+        ("- tapOn:\n    id: amount-25\n", "- tapOn: '\\$25'\n"),
+        ("- assertVisible:\n    id: total-amount\n    text: \\$25.00\n", "- assertVisible: '\\$25\\.00'\n"),
+        ("- tapOn:\n    id: buy-button\n", "- tapOn: Buy gift card\n"),
     ],
     "cart_totals": [
         ("- assertVisible:\n    id: summary-total\n    text: \\$54.00\n", "- assertVisible: '54.00'\n"),
