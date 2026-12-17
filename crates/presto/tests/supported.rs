@@ -89,7 +89,22 @@ fn the_android_minimum_is_the_level_the_agent_branches_on() {
         .chars()
         .take_while(char::is_ascii_digit)
         .collect();
-    assert_eq!(m["android"].minimum.as_deref(), Some(level.as_str()));
+    // The agent still has a pre-Android-11 path, but the device tests only pass from the
+    // minimum up: the minimum may be above the level the code branches on, never below.
+    let minimum: u32 = m["android"].minimum.as_deref().unwrap().parse().unwrap();
+    assert!(minimum >= level.parse::<u32>().unwrap(), "minimum {minimum} is below the code's level {level}");
+}
+
+#[test]
+fn the_minimums_are_the_oldest_versions_the_device_tests_passed_on() {
+    // Bisected with supported-versions.yml (see docs/supported-versions.md): Android below 35
+    // fails the agent's focus settle, 30 also the mock location (`cmd location providers`);
+    // Firefox below 158 has no `emulation.setUserAgentOverride` or camera permission over BiDi.
+    let m = manifest();
+    for (k, want) in [("android", "35"), ("firefox", "158.0")] {
+        assert_eq!(m[k].minimum.as_deref(), Some(want), "[{k}] minimum");
+        assert_eq!(m[k].oldest.as_deref(), Some(want), "[{k}] oldest: the minimum is what CI runs weekly");
+    }
 }
 
 #[test]
