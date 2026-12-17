@@ -11,6 +11,10 @@ be. Everything here is read from the files named; if one changes, update this pa
 3. Or start the workflow by hand (`workflow_dispatch`) with the tag. By default that creates a
    draft release, so nothing is public until it is published. Untick `draft` to publish at once.
 
+To try the build without releasing anything, start the workflow by hand with `dry_run` ticked: every
+leg builds and is checked against the version in `Cargo.toml` (the tag is not used), its archive is
+uploaded as a workflow artifact, and `publish` does not run, so no release or tag is made.
+
 A pushed tag is not a draft: `publish` makes the release public straight away. Only a manual run
 can make a draft, so use one when you want to look at the archives first.
 

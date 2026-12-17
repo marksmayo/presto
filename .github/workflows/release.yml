@@ -17,6 +17,10 @@ on:
         description: "Create it as a draft"
         type: boolean
         default: true
+      dry_run:
+        description: "Build and check every leg against Cargo.toml's version, and publish nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,6 +117,7 @@ jobs:
         shell: bash
         run: |
           want="presto ${TAG#v}"
+          if [ "${{ inputs.dry_run }}" = true ]; then want="presto $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"; fi
           have=$(dist/presto --version)
           case "$have" in "$want" | "$want "*) ;; *) echo "dist/presto says '$have', the tag wants '$want'"; exit 1 ;; esac
       # build.rs embeds an empty agent when the runner has no Android SDK, and that binary then
@@ -161,6 +166,7 @@ jobs:
             dist/presto-*.sha256
 
   publish:
+    if: ${{ !inputs.dry_run }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
