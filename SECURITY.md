@@ -41,10 +41,11 @@ script: read it before you run it. The JavaScript engine is not a security sandb
 The agent listens on the device's loopback address (`127.0.0.1`) only, and `presto` reaches it
 through an `adb forward` port on your machine's loopback. The agent requires a token in the
 first frame it receives (within 60 seconds of a connection) and compares it in constant time. The token is
-generated for each start from the clock, the process id and the standard library's per-process
-random hash seed. It stops a program that merely finds the port; it is not a cryptographic
-secret, so do not treat it as protection against a hostile program running as you on the same
-machine or on the device. Anyone who can use your `adb` can already do more than this agent
+128 bits from the operating system's random source (`/dev/urandom` on Unix, `BCryptGenRandom`
+on Windows), new for each start, and only if that source fails is it mixed from the standard
+library's per-process hash seed, the clock and the process id. The iOS agent and the session
+server get their tokens the same way. The token stops a program that merely finds the port; it is
+not a defence against a hostile program running as you on the same machine or on the device. Anyone who can use your `adb` can already do more than this agent
 allows.
 
 **The web backends.** For web flows, presto starts a browser (Chrome or Firefox with a remote
