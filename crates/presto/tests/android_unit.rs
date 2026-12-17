@@ -322,3 +322,46 @@ fn after_pushing_the_agent_it_starts_without_stopping_one_again() {
     // The first exited before its housekeeping: this one does it.
     assert!(second.contains("find /data/local/tmp") && second.contains("exec app_process"), "{second}");
 }
+
+// ---- output_bounded: adb's server daemon inherits the pipes and keeps them open ----
+
+fn daemonizing_command() -> std::process::Command {
+    #[cfg(unix)]
+    {
+        let mut c = std::process::Command::new("sh");
+        c.args(["-c", "sleep 20 & echo hi"]);
+        c
+    }
+    #[cfg(windows)]
+    {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/c", "start /b ping -n 20 127.0.0.1 & echo hi"]);
+        c
+    }
+}
+
+#[test]
+fn output_bounded_does_not_wait_for_a_child_that_keeps_the_pipes_open() {
+    let t = std::time::Instant::now();
+    let o = presto::android::output_bounded(daemonizing_command(), std::time::Duration::from_secs(15)).unwrap();
+    assert!(t.elapsed() < std::time::Duration::from_secs(10), "waited {:?}", t.elapsed());
+    assert!(o.status.success());
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "hi");
+}
+
+#[cfg(unix)]
+#[test]
+fn output_bounded_kills_a_command_that_runs_too_long() {
+    let mut c = std::process::Command::new("sleep");
+    c.arg("20");
+    let t = std::time::Instant::now();
+    let e = presto::android::output_bounded(c, std::time::Duration::from_millis(300)).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+    assert!(t.elapsed() < std::time::Duration::from_secs(10));
+}
+
+#[test]
+fn output_bounded_reports_a_command_that_cannot_start() {
+    let c = std::process::Command::new("presto-no-such-program");
+    assert!(presto::android::output_bounded(c, std::time::Duration::from_secs(5)).is_err());
+}
