@@ -37,6 +37,32 @@ machine to whatever address the script gives. The `output`, environment variable
 `maestro` globals are visible to scripts. Treat a flow from someone else as you would a shell
 script: read it before you run it. The JavaScript engine is not a security sandbox.
 
+**MCP and `presto do` run host code for whoever can call them.** `presto mcp` (the MCP `run`
+tool) and `presto do` (through a session) take flow commands as YAML text and run them with the
+same runner as a flow file. That includes `runShell` (a shell command on your machine),
+`runScript` and `evalScript` (JavaScript that can `require()` files and call `http`), `runFlow`
+paths, and `http`. There is no allow-list and no confirmation. Whoever can send a request to
+the MCP server, or run `presto do` against your session, can run commands as you.
+
+The threat model is a prompt-injected agent: an AI agent connected to `presto mcp` reads text
+from a screen it drives (a web page, an app, a message), that text contains instructions, and
+the agent passes a `runShell` or `http` command to `run`. presto cannot tell that command from
+one you meant. The MCP server speaks over stdin and stdout only and opens no network port, so
+the MCP client you connect is the trust boundary: connect only clients you trust, and treat the
+agent as able to run anything you could run in a terminal.
+
+To reduce the risk:
+
+- Run `presto mcp` and the agent inside a sandbox: a container or a virtual machine, as a
+  user with no access to your keys, tokens or home folder, and with only the device or browser
+  it needs.
+- Restrict the client: turn off or require approval for the tool calls that reach `run`, and
+  do not let it drive apps that show untrusted text with no one watching.
+- Review the flows the agent writes (`presto session log`, `presto session save`) before you
+  run them again outside the sandbox.
+- Keep the session file (`presto-session.json`) private, and do not run `presto session start`
+  on a machine shared with users you do not trust.
+
 **The Android agent.** `presto` pushes a small agent to the device and starts it with `adb`.
 The agent listens on the device's loopback address (`127.0.0.1`) only, and `presto` reaches it
 through an `adb forward` port on your machine's loopback. The agent requires a token in the
