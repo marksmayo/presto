@@ -88,23 +88,30 @@ table (under "Latest results", for Android and iOS) is performance plus features
 
 ## Which batch is scored
 
-This is a known asymmetry. A batch is one `presto-bench run` invocation. The harness keeps
-batches and scores them differently (`keeps_best` and `scored_runs` in `metrics.rs`):
+Every tool is scored by one rule, Presto included. A batch is one `presto-bench run`
+invocation; the harness keeps batches and scores them in `scored_runs` in `metrics.rs`:
 
-- `presto`, and any tool whose name starts with `presto`, is scored on its latest batch only.
-- Every other tool is scored on its best batch. Per scenario it takes the batch with the fastest
-  median time (a batch where fewer than half the runs passed counts as infinitely slow). Its
-  peak memory, CPU and agent memory are each taken from the batch where that median was lowest,
-  which can be a different batch from the one that supplied the time.
-- Batches of a tool at an older version are dropped; a tool's runs at its current version only
-  are scored. A rerun into an existing file (`--merge-into`, `merge_runs`) replaces Presto's runs
-  of the scenarios rerun and keeps the others' earlier batches of the same version.
+- Only a tool's runs at its current version are scored; batches at an older version are dropped.
+- Per tool and scenario, a batch is eligible only if its pass rate is not lower than any other
+  batch's. Among the eligible batches the best batch is the one with the fastest median time (a
+  batch where fewer than half the runs passed counts as infinitely slow). Its peak memory, CPU and
+  agent memory are each taken from the eligible batch where that median was lowest, which can be a
+  different batch from the one that supplied the time. The pass-rate guard means a faster batch
+  that passed less never replaces a more reliable one, so scoring on the best batch cannot lower a
+  tool's pass rate. It can change a score only for a tool and scenario with more than one batch,
+  and only when a faster batch had a lower pass rate.
+- A rerun into an existing file (`--merge-into`, `merge_runs`) adds a batch for every tool alike
+  and keeps earlier batches of the same version, at most `MAX_KEPT_BATCHES` (20) per tool and
+  scenario, the oldest going first.
 
-The reason the project gives for the Presto half is in `docs/benchmark.md`: scoring Presto on its
-latest batch means a Presto regression shows straight away. The code and docs give no reason for
-scoring the others on their best (they only say that it is the rule); that is unverified here.
-The effect is plain: more batches can only help a competitor's numbers, and cannot help
-Presto's. The commit that added `merge --pool` (40bb279) names the same split.
+Scoring Presto on its best batch hides a Presto regression while an older batch is faster. So
+`presto-bench latest <results.json>` (`latest_runs`) lists every scenario whose newest batch is
+slower than the batch scored, and fails when one is over `--max-percent` (default 50); the web
+workflow prints it with its A/B reading. The A/B reading itself (`presto-bench ab`) compares
+every run of the PR's Presto against the base's and does not depend on the batch rule.
+More batches can only help a tool's numbers, and the same number of batches for every tool is
+what keeps that even. Until this rule, Presto was scored on its latest batch only (a "known
+asymmetry"); results published before the change were scored that way.
 
 `presto-bench merge --pool` (`pool_results`) removes it for the runs it is given: every run of
 every tool goes in one batch, so each tool and scenario is scored on all its runs together, the
