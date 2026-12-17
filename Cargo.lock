@@ -544,7 +544,7 @@ dependencies = [
 
 [[package]]
 name = "presto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "fancy-regex",
@@ -562,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "presto-bench"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "libc",
@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "presto-benches"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "codspeed-divan-compat",
  "png",
