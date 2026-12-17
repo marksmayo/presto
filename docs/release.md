@@ -31,7 +31,7 @@ and checksums are what `install.sh` and `presto update` fetch.
 ## The Linux size budget
 
 The Linux release must stay at or under the budget in `crates/presto/tests/size.rs`
-(`LINUX_BUDGET`, currently 2,019,000 bytes). The comment there gives the reason: the benchmark
+(`LINUX_BUDGET`; the current figure is in that file). The comment there gives the reason: the benchmark
 reports this file's size as the install size, and the budget is the largest size that still
 earns gold, which is within 2% of uiautomator's 1,980,258 bytes (2,019,863). Going over it loses
 the install-size medal. `docs/install-size-backlog.md` records the work that got the binary
