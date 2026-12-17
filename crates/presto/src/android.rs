@@ -98,12 +98,47 @@ pub fn start_emulator(wanted: Option<&str>, timeout: Duration) -> Result<String>
     }
 }
 
+/// How long a bounded adb call may run.
+pub const ADB_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// `Command::output` that cannot hang: stdin is null and stdout and stderr go to temp files, so
+/// a daemon the command starts (adb's server) and leaves holding them open never keeps this
+/// waiting for the end of a pipe. A command still running after `limit` is killed (TimedOut).
+pub fn output_bounded(mut cmd: Command, limit: Duration) -> std::io::Result<std::process::Output> {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let base = std::env::temp_dir().join(format!("presto-out-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let (so, se) = (base.with_extension("out"), base.with_extension("err"));
+    let status = (|| -> std::io::Result<std::process::ExitStatus> {
+        let mut child = cmd.stdin(Stdio::null()).stdout(std::fs::File::create(&so)?).stderr(std::fs::File::create(&se)?).spawn()?;
+        let start = std::time::Instant::now();
+        loop {
+            if let Some(s) = child.try_wait()? {
+                return Ok(s);
+            }
+            if start.elapsed() >= limit {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "the command did not finish in time"));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    })();
+    // The command holds the files it was given until it is dropped.
+    drop(cmd);
+    let out = status.map(|status| std::process::Output { status, stdout: std::fs::read(&so).unwrap_or_default(), stderr: std::fs::read(&se).unwrap_or_default() });
+    let _ = std::fs::remove_file(&so);
+    let _ = std::fs::remove_file(&se);
+    out
+}
+
 /// Serials of the devices adb can use now (state `device`).
 pub fn devices() -> Result<Vec<String>> {
     if let Ok(d) = crate::adb_wire::AdbWire::local().devices() {
         return Ok(d);
     }
-    let out = Command::new(adb_path()).arg("devices").output().context("running adb")?;
+    let mut adb = Command::new(adb_path());
+    adb.arg("devices");
+    let out = output_bounded(adb, ADB_TIMEOUT).context("running adb")?;
     Ok(parse_devices(&String::from_utf8_lossy(&out.stdout)))
 }
 

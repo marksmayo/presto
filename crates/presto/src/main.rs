@@ -270,7 +270,9 @@ fn skills(dir: Option<PathBuf>, print: bool) -> Result<u8> {
 /// Each check prints ✓ or ✗ with what it found; a missing adb fails the doctor.
 fn doctor(platform: &str) -> Result<u8> {
     let run = |cmd: &Path, args: &[&str]| -> Option<String> {
-        let out = std::process::Command::new(cmd).args(args).output().ok()?;
+        let mut c = std::process::Command::new(cmd);
+        c.args(args);
+        let out = presto::android::output_bounded(c, presto::android::ADB_TIMEOUT).ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).to_string())
     };
     let mut ok = true;
