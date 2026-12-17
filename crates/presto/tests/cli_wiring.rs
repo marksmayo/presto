@@ -590,3 +590,21 @@ fn a_failing_app_file_install_is_named_and_stops_before_any_flow_runs() {
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(calls.contains(&format!("-s emu-1 install -r -t {}", apk.display())), "{calls}");
 }
+
+/// adb's `devices` starts its server, a daemon that keeps the pipes it inherited open: doctor
+/// must not wait for it (on Windows a release smoke test hung for hours on exactly this).
+#[cfg(unix)]
+#[test]
+fn doctor_does_not_wait_for_an_adb_daemon_that_keeps_the_pipes_open() {
+    use std::os::unix::fs::PermissionsExt;
+    let sdk = tempfile::tempdir().unwrap();
+    let tools = sdk.path().join("platform-tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let adb = tools.join("adb");
+    std::fs::write(&adb, "#!/bin/sh\ncase \"$1\" in\n  version) echo 'Android Debug Bridge version 1.0.41';;\n  devices) sleep 30 & printf 'List of devices attached\\nemu-1\\tdevice\\n';;\n  *) exit 1;;\nesac\n").unwrap();
+    std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let t = std::time::Instant::now();
+    let o = with_sdk(&sdk, &["doctor"]);
+    assert!(t.elapsed() < std::time::Duration::from_secs(15), "doctor took {:?}", t.elapsed());
+    assert!(text(&o).contains("✓ devices: emu-1"), "{}", text(&o));
+}

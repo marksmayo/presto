@@ -138,6 +138,7 @@ jobs:
       # Each binary runs on the runner it was built on: it starts and answers without a device.
       - name: Smoke test
         shell: bash
+        timeout-minutes: 5
         run: |
           dist/presto --version
           dist/presto --help > /dev/null
