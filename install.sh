@@ -23,8 +23,17 @@ if [ -z "$target" ]; then
   arch=${PRESTO_UNAME_M:-$(uname -m)}
   case "$os/$arch" in
     Linux/x86_64 | Linux/amd64) target=x86_64-unknown-linux-musl ;;
+    Linux/aarch64 | Linux/arm64) target=aarch64-unknown-linux-musl ;;
     Darwin/arm64 | Darwin/aarch64) target=aarch64-apple-darwin ;;
-    *) fail "no release for $os on $arch (releases: Linux x86_64 and macOS arm64; on Windows use the .zip from the releases page)" ;;
+    Darwin/x86_64)
+      # A shell running under Rosetta says x86_64 on an Apple silicon Mac: the arm build is right.
+      if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then
+        target=aarch64-apple-darwin
+      else
+        target=x86_64-apple-darwin
+      fi
+      ;;
+    *) fail "no release for $os on $arch (releases: Linux x86_64 and arm64, macOS arm64 and x86_64; on Windows use the .zip from the releases page)" ;;
   esac
 fi
 

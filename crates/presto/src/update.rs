@@ -96,8 +96,11 @@ pub fn target() -> Option<&'static str> {
 /// `std::env::consts`) that runs it. The release workflow's matrix builds exactly these.
 pub const TARGETS: &[(&str, &str, &str)] = &[
     ("linux", "x86_64", "x86_64-unknown-linux-musl"),
+    ("linux", "aarch64", "aarch64-unknown-linux-musl"),
     ("macos", "aarch64", "aarch64-apple-darwin"),
+    ("macos", "x86_64", "x86_64-apple-darwin"),
     ("windows", "x86_64", "x86_64-pc-windows-msvc"),
+    ("windows", "aarch64", "aarch64-pc-windows-msvc"),
 ];
 
 /// The release target of an operating system and architecture (Rust's names for them).

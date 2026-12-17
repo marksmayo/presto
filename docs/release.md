@@ -14,22 +14,51 @@ be. Everything here is read from the files named; if one changes, update this pa
 A pushed tag is not a draft: `publish` makes the release public straight away. Only a manual run
 can make a draft, so use one when you want to look at the archives first.
 
-The `build` job builds natively on three runners and archives each binary:
+The `build` job builds natively on six runners and archives each binary:
 
-| Runner           | Target                      | Archive  |
-| ---------------- | --------------------------- | -------- |
-| `ubuntu-latest`  | `x86_64-unknown-linux-musl` | `.tar.gz` |
-| `macos-latest`   | `aarch64-apple-darwin`      | `.tar.gz` |
-| `windows-latest` | `x86_64-pc-windows-msvc`    | `.zip`   |
+| Runner             | Target                        | Archive   |
+| ------------------ | ----------------------------- | --------- |
+| `ubuntu-latest`    | `x86_64-unknown-linux-musl`   | `.tar.gz` |
+| `ubuntu-24.04-arm` | `aarch64-unknown-linux-musl`  | `.tar.gz` |
+| `macos-latest`     | `aarch64-apple-darwin`        | `.tar.gz` |
+| `macos-15-intel`   | `x86_64-apple-darwin`         | `.tar.gz` |
+| `windows-latest`   | `x86_64-pc-windows-msvc`      | `.zip`    |
+| `windows-11-arm`   | `aarch64-pc-windows-msvc`     | `.zip`    |
 
-Linux is built by `bench/ci/build-linux.sh`, the static build the benchmark measures. macOS and
-Windows run `cargo build --locked --release -p presto`. Each job then checks that
-`presto --version` says the version the tag names (a mismatch fails the job), archives the
-binary, and writes a SHA-256 checksum file next to it.
+The arm64 Linux and Windows runners and the Intel macOS runner are GitHub's hosted runners, free
+for a public repository (labels from the `actions/runner-images` list). `macos-15-intel` is the
+last Intel macOS image GitHub offers; when it is retired, drop that leg and its row in
+`docs/supported-versions.md` (or cross-build `x86_64-apple-darwin` from `macos-latest`).
 
-The `publish` job downloads the three archives and runs `gh release create` with the title
+The x86_64 Linux build is made by `bench/ci/build-linux.sh`, the static build the benchmark
+measures (the size budget below applies to it alone). Every other target runs
+`cargo build --locked --release -p presto` (Linux arm64 with `--target aarch64-unknown-linux-musl`
+and `musl-gcc`, a static binary like the x86_64 one). Each job then:
+
+- checks that `presto --version` says the version the tag names (a mismatch fails the job);
+- checks that the Android agent is embedded: `build.rs` embeds an empty one when the runner has
+  no Android SDK, and such a binary would refuse every Android device, so the job fails;
+- runs a smoke test on the runner that built it (`presto --version`, `presto --help` and
+  `presto doctor`, which needs no device and must run its checks);
+- records the binary's size in the job summary;
+- archives the binary and writes a SHA-256 checksum file next to it.
+
+The arm64 Linux and Windows and the Intel macOS builds get that smoke test and nothing more;
+`docs/supported-versions.md` says so.
+
+`presto update` and `install.sh` pick the archive for the machine from the same list: the table
+`TARGETS` in `crates/presto/src/update.rs`, and the `case` in `install.sh` (tarballs only;
+Windows takes the `.zip`). `crates/presto/tests/release_targets.rs` fails when the matrix, that
+table, `install.sh`, the packaging templates and these docs disagree.
+
+The `publish` job downloads the six archives and runs `gh release create` with the title
 `presto <version>` and generated notes. It is the only job with `contents: write`. The archives
 and checksums are what `install.sh` and `presto update` fetch.
+
+## Packaging (drafts)
+
+`packaging/` holds a Homebrew formula template and winget manifests fed by a release's
+checksums. They are not published anywhere; `packaging/README.md` says how a maintainer does it.
 
 ## The Linux size budget
 
