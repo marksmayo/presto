@@ -341,3 +341,14 @@ fn the_release_page_documents_the_new_process() {
     let security = repo_file("SECURITY.md");
     assert!(security.contains("attestation"), "SECURITY.md mentions the attestations");
 }
+
+#[test]
+fn every_run_verifies_its_own_artifacts_on_linux() {
+    let wf = repo_file(".github/workflows/release.yml");
+    let verify = job_text(&wf, "verify").expect("release.yml has a `verify` job");
+    assert!(verify.contains("attest"), "verify waits for attest");
+    assert!(verify.contains("runs-on: ubuntu-latest"));
+    assert!(verify.contains("bench/ci/verify-release.sh"), "and runs the verify script on the artifacts");
+    assert!(!verify.contains(": write"), "verify writes nothing");
+    assert!(!verify.contains("gh release"), "and never touches a release");
+}
