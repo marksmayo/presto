@@ -2120,12 +2120,13 @@ impl Device for WebDevice {
             // far, and its start, move and cancel go together (Chrome takes them in order), one
             // wait for the three where each alone is a ~45 ms round trip.
             if self.android.is_none() {
-                // The page's own scroll, by script, of what scrolls where the drag starts, as far
+                // The page's own scroll, by script, of what scrolls where the drag starts and can
+                // go that way (a box at its end leaves it to the page), as far
                 // as the drag (a finger moving up scrolls the content down): as Selenium's phone
                 // port scrolls. A step then costs a frame, where a wheel's answer and its landing
                 // took three (a finger's drag two). Pages see a scroll, no wheel or touch.
                 let js = format!(
-                    "(() => {{ const dx = {}, dy = {};                      for (let e = document.elementFromPoint({}, {}); e; e = e.parentElement) {{                        const cs = getComputedStyle(e), y = /(auto|scroll)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight, x = /(auto|scroll)/.test(cs.overflowX) && e.scrollWidth > e.clientWidth;                        if ((dy && y) || (dx && x)) {{ e.scrollBy({{left: dx, top: dy, behavior: 'instant'}}); return; }} }}                      (document.scrollingElement || document.documentElement).scrollBy({{left: dx, top: dy, behavior: 'instant'}}); }})()",
+                    "(() => {{ const dx = {}, dy = {};                      for (let e = document.elementFromPoint({}, {}); e; e = e.parentElement) {{                        const cs = getComputedStyle(e), r = (s, c, t, d) => d > 0 ? s + c < t - 1 : s > 0, y = /(auto|scroll)/.test(cs.overflowY) && r(e.scrollTop, e.clientHeight, e.scrollHeight, dy), x = /(auto|scroll)/.test(cs.overflowX) && r(e.scrollLeft, e.clientWidth, e.scrollWidth, dx);                        if ((dy && y) || (dx && x)) {{ e.scrollBy({{left: dx, top: dy, behavior: 'instant'}}); return; }} }}                      (document.scrollingElement || document.documentElement).scrollBy({{left: dx, top: dy, behavior: 'instant'}}); }})()",
                     from.0 - to.0,
                     from.1 - to.1,
                     from.0,

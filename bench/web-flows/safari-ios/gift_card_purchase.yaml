@@ -1,0 +1,16 @@
+# Gift Card Purchase in the simulator's Safari: the flow of bench/web-flows/gift_card_purchase.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/gift-card-purchase
+# An amount, a recipient, the purchase. The page's tree carries untranslated keys here
+# ("btn_purchase_label", "Total: $NaN"), so the steps read the text drawn on the screen.
+- assertVisible: '\$0\.00'
+- tapOn: '\$25'
+- assertVisible: '\$25\.00'
+- tapOn: friend@example.com
+- inputText: friend@example.com
+- tapOn: Buy gift card
+- assertVisible: Gift card sent to friend@example.com
+- assertVisible: A \$25.00 gift card is on its way.

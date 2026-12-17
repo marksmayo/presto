@@ -777,7 +777,15 @@ pub(crate) fn fresh_named(root: &Path, kind: &str, pid: u32, n: &std::sync::atom
         tries += 1;
         let profile = root.join(format!("{kind}-{pid}-{}", n.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         open_profiles().push(profile.clone());
-        match std::fs::create_dir(&profile) {
+        // Private to the user on unix: its DevToolsActivePort names the port that drives it.
+        #[cfg(unix)]
+        let made = {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&profile)
+        };
+        #[cfg(not(unix))]
+        let made = std::fs::create_dir(&profile);
+        match made {
             Ok(()) => return Ok((profile, tries)),
             Err(e) => {
                 closed(&profile);
@@ -810,10 +818,13 @@ const LAST_SWEEP: &str = "last-sweep.txt";
 pub const SWEEPER_ARG: &str = "__sweep-profiles";
 
 /// The presto a sweeper is to sweep after, from its arguments (the program first).
-pub fn sweeper_for(args: &[String]) -> Option<u32> {
-    match args {
-        [_, a, pid] if a == SWEEPER_ARG => pid.parse().ok(),
-        _ => None,
+pub fn sweeper_for(mut args: impl Iterator<Item = String>) -> Option<u32> {
+    args.next()?;
+    let (a, pid) = (args.next()?, args.next()?);
+    if a == SWEEPER_ARG && args.next().is_none() {
+        pid.parse().ok()
+    } else {
+        None
     }
 }
 
@@ -1195,6 +1206,19 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    fn a_browsers_profile_folder_is_private_to_the_user() {
+        // The folder holds the browser's DevToolsActivePort (the port and path anyone who reads
+        // it can drive the browser by): not readable by other users, whatever the umask.
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        for kind in ["presto-chrome", "presto-firefox"] {
+            let (p, _) = fresh_named(root.path(), kind, 7, &std::sync::atomic::AtomicU32::new(0)).unwrap();
+            assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o700, "{kind}");
+        }
+    }
+
+    #[test]
     fn a_profile_folder_that_cannot_be_made_says_so_after_a_few_names() {
         // Nowhere to make it (the temp folder gone): not looked for for ever, and none of the
         // names tried is left counted as a browser's open profile.
@@ -1318,12 +1342,16 @@ mod tests {
 
     #[test]
     fn a_sweeper_is_a_presto_told_which_presto_it_sweeps_after() {
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(sweeper_for(&args(&["presto", SWEEPER_ARG, "1234"])), Some(1234));
-        assert_eq!(sweeper_for(&args(&["presto", SWEEPER_ARG])), None);
-        assert_eq!(sweeper_for(&args(&["presto", SWEEPER_ARG, "x"])), None);
-        assert_eq!(sweeper_for(&args(&["presto", "test", "1234"])), None);
-        assert_eq!(sweeper_for(&args(&["presto", SWEEPER_ARG, "1234", "more"])), None);
+        // Taken from the arguments as they come: no list of them is built for the check.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>().into_iter();
+        assert_eq!(sweeper_for(args(&["presto", SWEEPER_ARG, "1234"])), Some(1234));
+        assert_eq!(sweeper_for(args(&["presto", SWEEPER_ARG])), None);
+        assert_eq!(sweeper_for(args(&["presto", SWEEPER_ARG, "x"])), None);
+        assert_eq!(sweeper_for(args(&["presto", "test", "1234"])), None);
+        assert_eq!(sweeper_for(args(&["presto", SWEEPER_ARG, "1234", "more"])), None);
+        assert_eq!(sweeper_for(args(&["presto", "--version"])), None);
+        assert_eq!(sweeper_for(args(&["presto"])), None);
+        assert_eq!(sweeper_for(args(&[])), None);
     }
 
     #[test]

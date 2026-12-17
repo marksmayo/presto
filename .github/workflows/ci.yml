@@ -7,17 +7,22 @@ on:
     branches: [main, ios]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The Android SDK and a JDK come with the runner: build.rs builds the agent from them.
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
 
   # The Linux release the benchmark measures (bench/ci/build-linux.sh) against its size budget,
   # and the checks of how it is packaged (static, stripped, no resolver).
@@ -25,19 +30,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: 1.100.1
           targets: x86_64-unknown-linux-musl
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Tools for the musl build
         run: sudo apt-get update && sudo apt-get install -y musl-tools lld binutils
       - name: Build the Linux release
         run: sh bench/ci/build-linux.sh "$PWD/out-presto"
       - name: Its size
         run: stat -c "the Linux release is %s bytes" "$PWD/out-presto"
+      - name: It starts (no section table, still loads)
+        run: $PWD/out-presto --version
       - name: Size and packaging
-        run: PRESTO_SIZE_BIN="$PWD/out-presto" cargo test --release -p presto --test size
+        run: PRESTO_SIZE_BIN="$PWD/out-presto" cargo test --locked --release -p presto --test size
 
   # Lints on a pinned Rust, so a new release's lints show up only when this is moved on. Only
   # here: a rust-toolchain.toml would change the compiler the benchmarks build with.
@@ -45,12 +53,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.100.1
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The Android SDK and a JDK come with the runner: build.rs builds the agent from them.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings

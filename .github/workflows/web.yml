@@ -22,6 +22,9 @@ env:
   # The headless shell's leg: Chrome for Testing and its headless shell, both of this version.
   CHROME_VERSION: "159.0.8154.59"
 
+permissions:
+  contents: read
+
 jobs:
   chrome:
     strategy:
@@ -33,9 +36,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # A web recording is Chrome's screencast made a video by ffmpeg: apt's on Linux (the setup
       # action's download failed there once), the action's on Windows, Homebrew's on macOS (the
       # action has no Apple-silicon build).
@@ -55,7 +60,7 @@ jobs:
       # A version, resolved from GyanD/codexffmpeg's GitHub releases: `release` asks gyan.dev for
       # the latest, and that request failing stopped every Windows job (11 Dec 2026). It must be
       # a release on the first page of that list (the action reads no further; 7.1 is not there).
-      - uses: FedericoCarboni/setup-ffmpeg@v3
+      - uses: FedericoCarboni/setup-ffmpeg@36c6454b5a2348e7794ba2d82a21506605921e3d # v3
         if: runner.os == 'Windows'
         with:
           ffmpeg-version: '9.1'
@@ -73,7 +78,7 @@ jobs:
             Windows) powershell -NoProfile -Command "(Get-Item 'C:\Program Files\Google\Chrome\Application\chrome.exe').VersionInfo.ProductVersion" ;;
             macOS) "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version ;;
           esac
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: matrix.browser == 'headless-shell'
         with:
           node-version: 22
@@ -104,7 +109,7 @@ jobs:
           # The Android agent is not built into these tests' binary.
           ANDROID_HOME: ""
           ANDROID_SDK_ROOT: ""
-        run: cargo test -p presto --test device_web -- --test-threads=1
+        run: cargo test --locked -p presto --test device_web -- --test-threads=1
 
   # The same web tests on Firefox (the pinned release, over WebDriver BiDi), one at a time:
   # Firefoxes started side by side were slow to open their sessions. Chrome's own tests (its
@@ -117,11 +122,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - id: firefox
-        uses: browser-actions/setup-firefox@v1
+        uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1
         with:
           firefox-version: "162.0"
       - name: Firefox
@@ -134,7 +141,7 @@ jobs:
           PRESTO_FIREFOX: ${{ steps.firefox.outputs.firefox-path }}
           ANDROID_HOME: ""
           ANDROID_SDK_ROOT: ""
-        run: cargo test -p presto --test device_web --test device_firefox -- --test-threads=1
+        run: cargo test --locked -p presto --test device_web --test device_firefox -- --test-threads=1
 
   # The same web tests on Safari (the runner image's, through safaridriver over WebDriver
   # classic): macOS only, one at a time (safaridriver drives one session at a time). Chrome's own
@@ -144,9 +151,11 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Safari
         run: |
           sudo safaridriver --enable
@@ -162,7 +171,7 @@ jobs:
         # only those, run once more when they are the only failures; anything else fails the job.
         run: |
           set +e
-          cargo test -p presto --test device_web --test device_safari --no-fail-fast -- --test-threads=1 2>&1 | tee safari.log
+          cargo test --locked -p presto --test device_web --test device_safari --no-fail-fast -- --test-threads=1 2>&1 | tee safari.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             failed=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' safari.log | sort -u)
@@ -173,7 +182,7 @@ jobs:
             done
             if [ -n "$failed" ] && [ "$other" -eq 0 ]; then
               echo "::warning::known safaridriver hang on an alert: running $failed once more"
-              cargo test -p presto --test device_web --test device_safari -- --test-threads=1 $known
+              cargo test --locked -p presto --test device_web --test device_safari -- --test-threads=1 $known
               status=$?
             fi
           fi

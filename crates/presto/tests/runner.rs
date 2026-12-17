@@ -2447,6 +2447,139 @@ fn a_mutating_command_that_completes_restarts_the_window() {
     assert!(took >= std::time::Duration::from_millis(250), "only {took:?}");
 }
 
+/// "Place order", and a native confirm that came up over it: the page behind is as it was.
+fn confirm_over(el_class: &'static str) -> FakeDevice {
+    let mut d = FakeDevice::new();
+    d.platform = "ios";
+    d.add_screen("page", FakeScreen::new(vec![node("Intro", [0, 0, 1080, 90]), node("Place order", [0, 100, 300, 200]).goes_to("asking")]));
+    let mut alert = node("Place this order?", [100, 300, 980, 500]);
+    alert.el.class = el_class.into();
+    d.add_screen("asking", FakeScreen::new(vec![node("Intro", [0, 0, 1080, 90]), node("Place order", [0, 600, 300, 700]), alert]));
+    d.show("page");
+    d
+}
+
+#[test]
+fn on_ios_a_tap_is_not_made_again_when_a_native_alert_has_come_up() {
+    // The tap went in: its alert is on screen, and the element is where it was not before.
+    // Another tap would land on the alert's own button (a confirm cancelled before the flow saw it).
+    let mut d = confirm_over("Alert");
+    passes(&mut d, "- tapOn: Place order\n");
+    assert_eq!(d.log, vec!["tap 150,150"]);
+}
+
+#[test]
+fn on_ios_a_tap_is_made_again_when_what_came_up_is_not_an_alert() {
+    let mut d = confirm_over("Other");
+    passes(&mut d, "- tapOn: Place order\n");
+    assert_eq!(d.log, vec!["tap 150,150", "tap 150,650"]);
+}
+
+/// iOS Safari's tree gives a page's text a word or number to an element: "Progress:", "1", "/",
+/// "3" on one line, and a button "Pay" beside its amount.
+fn split_text_page(platform: &'static str) -> FakeDevice {
+    let mut d = FakeDevice::new();
+    d.platform = platform;
+    d.add_screen(
+        "page",
+        FakeScreen::new(vec![
+            node("Progress:", [10, 100, 80, 120]),
+            node("1", [84, 100, 92, 120]),
+            node("/", [96, 100, 104, 120]),
+            node("3", [108, 100, 116, 120]).goes_to("next"),
+        ]),
+    );
+    d.add_screen("next", FakeScreen::new(vec![node("Done", [10, 100, 80, 120])]));
+    d.show("page");
+    d
+}
+
+#[test]
+fn on_ios_a_text_the_tree_splits_over_one_line_is_found_without_waiting_out_the_lookup() {
+    let mut d = split_text_page("ios");
+    let started = std::time::Instant::now();
+    passes(&mut d, "- assertVisible: 'Progress: 1 / 3'\n");
+    assert!(started.elapsed() < Duration::from_millis(250), "found on the first look, not at the end of the wait: {:?}", started.elapsed());
+}
+
+#[test]
+fn on_ios_a_split_text_is_tapped_in_the_middle_of_all_its_parts() {
+    let mut d = split_text_page("ios");
+    passes(&mut d, "- tapOn: 'Progress: 1 / 3'\n");
+    assert_eq!(d.log, vec!["tap 63,110"]);
+}
+
+#[test]
+fn on_android_a_split_text_is_still_not_found() {
+    let mut d = split_text_page("android");
+    let error = fails(&mut d, "- assertVisible: 'Progress: 1 / 3'\n");
+    assert!(error.contains("Element not found"), "{error}");
+}
+
+/// iOS puts a web view's page in the tree as texts and controls with no ids (the saved tree of
+/// the benchmark's run: "Checkout coupon", "TA-BENCH-50", "Coupon code", "I accept the terms",
+/// "Apply coupon"): a flow that names the page's ids cannot find them there.
+fn ios_webview_page() -> FakeDevice {
+    let mut d = FakeDevice::new();
+    d.platform = "ios";
+    // The simulator's screen, in points, and the page's elements where its tree puts them.
+    d.width = 414;
+    d.height = 896;
+    d.add_screen("home", FakeScreen::new(vec![node("WebView Accessibility", [0, 100, 400, 160]).id("WebView Accessibility").goes_to("page")]));
+    d.add_screen(
+        "page",
+        FakeScreen::new(vec![
+            node("Your coupon code is", [24, 239, 192, 262]),
+            node("TA-BENCH-50", [191, 239, 317, 262]),
+            // The tree names the label above the field twice (its text, then its box) and the
+            // field itself, all "Coupon code": only a tap on the field takes the typing.
+            node("Coupon code", [24, 280, 132, 303]),
+            node("Coupon code", [24, 280, 390, 303]),
+            node("Coupon code", [24, 307, 372, 348]).goes_to("typing"),
+            node("I accept the terms", [48, 364, 194, 387]),
+            node("Apply coupon", [24, 411, 185, 460]),
+        ]),
+    );
+    d.add_screen("typing", FakeScreen::new(vec![node("TA-BENCH-50", [191, 239, 317, 262]), node("Coupon code", [24, 307, 372, 348]), node("I accept the terms", [48, 364, 194, 387]).goes_to("accepted"), node("Apply coupon", [24, 411, 185, 460])]));
+    d.add_screen("accepted", FakeScreen::new(vec![node("TA-BENCH-50", [191, 239, 317, 262]), node("Coupon code", [24, 307, 372, 348]), node("Apply coupon", [24, 411, 185, 460]).goes_to("done")]));
+    d.add_screen("done", FakeScreen::new(vec![node("Coupon applied", [0, 200, 400, 260])]));
+    d.show("home");
+    d
+}
+
+#[test]
+fn the_webview_accessibility_flow_passes_on_ios_where_the_page_has_no_ids() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/tam-flows/webview_accessibility.yaml");
+    let flow = parse_flow(&std::fs::read_to_string(&path).unwrap(), Some(&path)).unwrap();
+    let mut d = ios_webview_page();
+    let r = Runner::new(&mut d, opts()).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Passed, "{:?}", r.error);
+    assert!(d.log.iter().any(|l| l == "text TA-BENCH-50"), "the code is typed in: {:?}", d.log);
+}
+
+#[test]
+fn the_webview_accessibility_flow_still_finds_the_pages_ids_on_android() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/tam-flows/webview_accessibility.yaml");
+    let flow = parse_flow(&std::fs::read_to_string(&path).unwrap(), Some(&path)).unwrap();
+    let mut d = FakeDevice::new();
+    d.add_screen("home", FakeScreen::new(vec![node("WebView Accessibility", [0, 100, 400, 160]).id("WebView Accessibility").goes_to("page")]));
+    d.add_screen(
+        "page",
+        FakeScreen::new(vec![
+            node("TA-BENCH-50", [0, 250, 400, 290]).id("coupon"),
+            node("", [0, 300, 400, 360]).id("coupon-input").goes_to("typing"),
+            node("", [0, 380, 400, 440]).id("terms").goes_to("accepted"),
+            node("Apply", [0, 460, 400, 520]).id("apply"),
+        ]),
+    );
+    d.add_screen("typing", FakeScreen::new(vec![node("", [0, 300, 400, 360]).id("coupon-input"), node("", [0, 380, 400, 440]).id("terms").goes_to("accepted"), node("Apply", [0, 460, 400, 520]).id("apply")]));
+    d.add_screen("accepted", FakeScreen::new(vec![node("", [0, 300, 400, 360]).id("coupon-input"), node("Apply", [0, 460, 400, 520]).id("apply").goes_to("done")]));
+    d.add_screen("done", FakeScreen::new(vec![node("Coupon applied", [0, 200, 400, 260])]));
+    d.show("home");
+    let r = Runner::new(&mut d, opts()).run_flow(&flow);
+    assert_eq!(r.status, FlowStatus::Passed, "{:?}", r.error);
+}
+
 fn with_conditions(timeout_ms: u64, still_ms: u64) -> RunOptions {
     RunOptions { condition_timeout: Duration::from_millis(timeout_ms), condition_still: Duration::from_millis(still_ms), ..opts() }
 }

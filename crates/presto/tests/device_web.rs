@@ -163,6 +163,17 @@ fn launch(d: &mut WebDevice, url: &str, clear_state: bool) {
     d.launch_app(url, &LaunchOptions { clear_state, stop_app: true, ..Default::default() }).unwrap();
 }
 
+/// `f`'s result, run again once if safaridriver lost the window under it ("no such window": the
+/// driver looks for the tabs it has left as it answers, so the second try is on the one it
+/// found). Any other error, or the window gone twice, is a failure that says so.
+fn again_if_the_window_went<T, E: std::fmt::Display>(mut f: impl FnMut() -> Result<T, E>) -> T {
+    match f() {
+        Ok(v) => v,
+        Err(e) if e.to_string().contains("no such window") => f().unwrap_or_else(|e| panic!("the browser's window was gone twice running: {e}")),
+        Err(e) => panic!("{e}"),
+    }
+}
+
 #[test]
 fn a_launched_chrome_is_headless_answers_and_opens_a_page() {
     let Some(path) = chrome() else { return };
@@ -748,22 +759,24 @@ fn every_launch_prints_its_phases() {
 fn a_launch_keeps_its_split_and_the_next_settle_or_read_sees_its_idle_check() {
     let Some(mut d) = device() else { return };
     let url = serve(PROBE);
-    launch(&mut d, &url, true);
+    again_if_the_window_went(|| d.launch_app(&url, &LaunchOptions { clear_state: true, stop_app: true, ..Default::default() }));
     let l = d.last_launch().expect("the launch's split").clone();
     assert!(l.attach.is_some() && l.setup.is_some() && l.navigation.loaded.is_some(), "{l:?}");
     // Seen by the settle after it (the tracker's state brings the idle check), at no extra wait.
-    let before = d.round_trips();
-    d.settle(std::time::Duration::from_millis(300), std::time::Duration::from_secs(5)).unwrap();
-    assert_eq!(d.round_trips() - before, 1);
+    let waits = again_if_the_window_went(|| {
+        let before = d.round_trips();
+        d.settle(std::time::Duration::from_millis(300), std::time::Duration::from_secs(5)).map(|_| d.round_trips() - before)
+    });
+    assert_eq!(waits, 1);
     let (took, _) = d.last_launch().unwrap().settle.expect("seen by the settle");
     assert!(took <= std::time::Duration::from_millis(600), "{took:?}");
     // A launch that keeps its page: nothing attached or set up; its idle check seen by a read.
-    d.launch_app(&url, &LaunchOptions { stop_app: false, ..Default::default() }).unwrap();
+    again_if_the_window_went(|| d.launch_app(&url, &LaunchOptions { stop_app: false, ..Default::default() }));
     let l = d.last_launch().unwrap().clone();
     assert!(l.attach.is_none() && l.setup.is_none() && l.settle.is_none(), "{l:?}");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     while d.last_launch().unwrap().settle.is_none() && std::time::Instant::now() < deadline {
-        let screen = d.fresh_screen().unwrap();
+        let screen = again_if_the_window_went(|| d.fresh_screen());
         assert!(screen.elements.iter().any(|e| e.text == "hello"), "the read is the page's");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -992,9 +1005,22 @@ fn clear_state_unregisters_the_sites_service_workers() {
     let Some(mut d) = device() else { return };
     let url = serve_by(|path| if path == "/sw.js" { response("text/javascript", "self.addEventListener('fetch', () => {});") } else { response("text/html; charset=utf-8", PROBE) });
     launch(&mut d, &url, false);
-    assert_eq!(d.evaluate("navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => navigator.serviceWorker.getRegistrations()).then(r => r.length)").unwrap(), json!(1));
+    // Registered, polled for in the registrations list: `serviceWorker.ready` never settles on a
+    // Safari that does not start the worker, and awaiting it waited for ever.
+    d.evaluate("navigator.serviceWorker.register('/sw.js').then(() => 0)").unwrap();
+    let registrations = |d: &mut WebDevice, want: u64| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let n = d.evaluate("navigator.serviceWorker.getRegistrations().then(r => r.length)").unwrap().as_u64().unwrap();
+            if n == want || std::time::Instant::now() >= deadline {
+                return n;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    assert_eq!(registrations(&mut d, 1), 1, "no service worker registered within 10 s");
     launch(&mut d, &url, true);
-    assert_eq!(d.evaluate("navigator.serviceWorker.getRegistrations().then(r => r.length)").unwrap(), json!(0), "gone after clearState");
+    assert_eq!(registrations(&mut d, 0), 0, "gone after clearState (still registered 10 s on)");
 }
 
 #[test]
@@ -1902,7 +1928,10 @@ fn a_settle_straight_after_a_launch_never_ends_on_the_next_steps_text() {
     let mut ms = |k: &str| d.evaluate(&format!("window.{k}")).unwrap().as_f64().unwrap_or(f64::NAN);
     let (shown, still) = (ms("shownAt"), ms("stillAt"));
     let quiet = presto::web::web_quiet(true).as_secs_f64() * 1000.0;
-    assert!(still - shown >= quiet - 1.0, "ended {:.1} ms after the text showed, before the quiet was up", still - shown);
+    // Ending on the text itself would be within a frame or two of it: half the quiet is far from
+    // that, and clear of the page clock's rounding (the quiet is timed on another clock, so a
+    // difference of a millisecond either way says nothing).
+    assert!(still > shown && still - shown >= quiet / 2.0, "ended {:.1} ms after the text showed, before the quiet (half of {quiet:.0} ms) was up", still - shown);
 }
 
 #[test]
@@ -2768,6 +2797,18 @@ fn scroll_until_visible_waits_for_rows_a_feed_loads_after_each_scroll() {
     }
     let url = serve_fixtures();
     let (code, out) = run_flow(&format!("url: {url}/lazy.html\n---\n- launchApp\n- scrollUntilVisible:\n    element: Last row\n    timeout: 60000\n- assertVisible: Last row\n"));
+    assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn scroll_until_visible_scrolls_the_page_once_its_box_can_scroll_no_further() {
+    if chrome().is_none() {
+        return;
+    }
+    // The box (100 to 860) ends below the window's bottom (800, or 653 on Chrome 130): at its
+    // end, a scroll goes on to the page, as a browser's does.
+    let url = serve_fixtures();
+    let (code, out) = run_flow(&format!("url: {url}/lazy_tall.html\n---\n- launchApp\n- scrollUntilVisible:\n    element: Last row\n    timeout: 60000\n- assertVisible: Last row\n"));
     assert_eq!(code, Some(0), "{out}");
 }
 

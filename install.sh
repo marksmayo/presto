@@ -38,8 +38,18 @@ name="presto-$target.tar.gz"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-curl -fsSL "$url/$name" -o "$tmp/$name" || fail "could not download $url/$name"
-curl -fsSL "$url/$name.sha256" -o "$tmp/$name.sha256" || fail "could not download $url/$name.sha256"
+# The real server: https only (a redirect to http is refused too), TLS 1.2 or later. A server
+# named in PRESTO_RELEASE_BASE (a test's file:// folder) is the caller's own choice.
+get() {
+  if [ -n "${PRESTO_RELEASE_BASE:-}" ]; then
+    curl -fsSL "$1" -o "$2"
+  else
+    curl -fsSL --proto '=https' --tlsv1.2 "$1" -o "$2"
+  fi
+}
+
+get "$url/$name" "$tmp/$name" || fail "could not download $url/$name"
+get "$url/$name.sha256" "$tmp/$name.sha256" || fail "could not download $url/$name.sha256"
 
 want=$(cut -d ' ' -f 1 "$tmp/$name.sha256")
 if command -v sha256sum >/dev/null 2>&1; then
