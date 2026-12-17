@@ -35,12 +35,12 @@ fn main() {
 }
 
 /// FNV-1a, as the agent's file name on the device uses (`android::fnv1a`).
-/// The scripts the web device runs in a page, into OUT_DIR without their comment lines and
+/// The scripts the web device runs in a page, and the JS prelude, into OUT_DIR without their comment lines and
 /// indentation (the binary carries them; the sources keep their comments). Lines stay lines, so
 /// no statement relies on a semicolon a join would need.
 fn compact_web_scripts() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    for name in ["web_screen.js", "web_tracker.js"] {
+    for name in ["web_screen.js", "web_tracker.js", "prelude.js"] {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(name);
         println!("cargo:rerun-if-changed={}", src.display());
         let text = fs::read_to_string(&src).unwrap_or_else(|e| panic!("{}: {e}", src.display()));
@@ -48,7 +48,7 @@ fn compact_web_scripts() {
         pack(&out, &format!("{name}.z"), compact.join("\n").as_bytes());
     }
     // The other texts the binary carries, as the sources hold them (line ends as LF).
-    for (src, packed) in [("prelude.js", "prelude.js.z"), ("datafaker/data.txt", "faker_data.txt.z"), ("skill.md", "skill.md.z")] {
+    for (src, packed) in [("datafaker/data.txt", "faker_data.txt.z"), ("skill.md", "skill.md.z")] {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(src);
         println!("cargo:rerun-if-changed={}", path.display());
         let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).replace("\r\n", "\n");
@@ -56,10 +56,16 @@ fn compact_web_scripts() {
     }
 }
 
+/// zopfli's search made longer than its default of 15 passes: a few bytes under it on each file,
+/// and only the build waits.
+fn zopfli_options() -> zopfli::Options {
+    zopfli::Options { iteration_count: std::num::NonZeroU64::new(150).unwrap(), ..Default::default() }
+}
+
 /// `text` as zlib by zopfli, behind its length as four little-endian bytes (src/embedded.rs).
 fn pack(out: &Path, name: &str, text: &[u8]) {
     let mut packed = (text.len() as u32).to_le_bytes().to_vec();
-    zopfli::compress(zopfli::Options::default(), zopfli::Format::Zlib, text, &mut packed).unwrap_or_else(|e| panic!("{name}: {e}"));
+    zopfli::compress(zopfli_options(), zopfli::Format::Zlib, text, &mut packed).unwrap_or_else(|e| panic!("{name}: {e}"));
     fs::write(out.join(name), packed).unwrap();
 }
 
@@ -188,7 +194,7 @@ fn inputs_key(src: &Path, sources: &[PathBuf], files: &[&Path], rules: &str) -> 
 /// jar), no extra fields, data descriptor or comment. The binary embeds it byte for byte.
 fn jar(dex: &[u8]) -> Result<Vec<u8>, String> {
     let mut packed = Vec::new();
-    zopfli::compress(zopfli::Options::default(), zopfli::Format::Deflate, dex, &mut packed).map_err(|e| e.to_string())?;
+    zopfli::compress(zopfli_options(), zopfli::Format::Deflate, dex, &mut packed).map_err(|e| e.to_string())?;
     let name = b"classes.dex";
     let (crc, packed_len, len) = (crc32(dex), packed.len() as u32, dex.len() as u32);
     // version 2.0, no flags, deflated, 1980-01-01 00:00

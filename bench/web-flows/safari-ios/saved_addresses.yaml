@@ -1,0 +1,17 @@
+# Saved Addresses in the simulator's Safari: the flow of bench/web-flows/saved_addresses.yaml, translated by bench/ci/safari-ios-flows.py.
+appId: com.apple.mobilesafari
+---
+- launchApp:
+    stopApp: false
+- openLink: http://127.0.0.1:4280/e/saved-addresses
+# A planted bug: Delete shows its toast but keeps the address, on a second try too.
+- tapOn:
+    text: Delete
+    index: 0
+- assertVisible: Address deleted
+- assertVisible: Home
+- tapOn:
+    text: Delete
+    index: 0
+- assertVisible: Home
+- assertVisible: '.*12 Rosewood Lane, Portland'
