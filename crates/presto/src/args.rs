@@ -89,7 +89,7 @@ pub enum Parsed {
     Run(Cli),
     /// Print this and exit 0.
     Help(String),
-    Version(String),
+    Version(&'static str),
     /// Print this and exit 2.
     Error(String),
 }
@@ -350,7 +350,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Parsed {
             continue;
         }
         if arg == "-V" || arg == "--version" {
-            return Parsed::Version(VERSION.to_string());
+            return Parsed::Version(VERSION);
         }
         // The option, and a value given with it (`--name=value`, `-evalue`).
         let (o, attached) = if let Some(long) = arg.strip_prefix("--") {

@@ -26,7 +26,7 @@ fn main() -> ExitCode {
     presto::phases::mark_process_start();
     // A sweeper another presto started as it ended (Windows): see chrome::sweep_after_exit.
     #[cfg(windows)]
-    if let Some(parent) = presto::chrome::sweeper_for(&std::env::args().collect::<Vec<_>>()) {
+    if let Some(parent) = presto::chrome::sweeper_for(std::env::args()) {
         presto::chrome::run_sweeper(parent);
         return ExitCode::SUCCESS;
     }

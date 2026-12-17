@@ -73,7 +73,11 @@ mod replacing {
         std::fs::write(work.path().join("presto"), format!("#!/bin/sh\necho 'presto {version}'\n")).unwrap();
         let name = format!("presto-{target}.tar.gz");
         let archive = dir.join(&name);
-        assert!(Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(work.path()).arg("presto").status().unwrap().success());
+        let tarred = {
+            let _fork = forking();
+            Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(work.path()).arg("presto").spawn().unwrap()
+        };
+        assert!(tarred.wait_with_output().unwrap().status.success());
         let sum = if corrupt { "0".repeat(64) } else { presto::update::sha256_hex(&std::fs::read(&archive).unwrap()) };
         std::fs::write(dir.join(format!("{name}.sha256")), format!("{sum}  {name}\n")).unwrap();
         let url = |n: &str| format!("file://{}/{n}", dir.display());
@@ -85,13 +89,28 @@ mod replacing {
         std::fs::write(dir.join("latest.json"), json).unwrap();
     }
 
-    /// `c`'s output. A binary this process has only just written can be "busy" while another
-    /// test's fork still holds its file open before that child execs (ETXTBSY): tried again.
+    /// Held while a binary is being written and while any test starts a process. A fork copies
+    /// the parent's open files until its child execs: a fork on another test's thread while this
+    /// one's copy of the binary was open kept it "busy" (ETXTBSY) to the spawn after it. With no
+    /// fork between the copy's open and its close, none holds it.
+    static FORKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn forking() -> std::sync::MutexGuard<'static, ()> {
+        FORKING.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `c`'s output. A binary just written can still be "busy" (ETXTBSY) for a moment: the spawn
+    /// is tried again, the lock held only while the process starts.
     fn output(c: &mut Command) -> Output {
-        for _ in 0..100 {
-            match c.output() {
+        c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        for _ in 0..200 {
+            let started = {
+                let _fork = forking();
+                c.spawn()
+            };
+            match started {
                 Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::sleep(std::time::Duration::from_millis(50)),
-                other => return other.unwrap(),
+                other => return other.unwrap().wait_with_output().unwrap(),
             }
         }
         c.output().unwrap()
@@ -101,7 +120,10 @@ mod replacing {
     fn update(release: &Path, args: &[&str]) -> (Output, std::path::PathBuf, tempfile::TempDir) {
         let home = tempfile::tempdir().unwrap();
         let exe = home.path().join("presto");
-        std::fs::copy(env!("CARGO_BIN_EXE_presto"), &exe).unwrap();
+        {
+            let _fork = forking();
+            std::fs::copy(env!("CARGO_BIN_EXE_presto"), &exe).unwrap();
+        }
         let o = output(Command::new(&exe).arg("update").args(args).env("PRESTO_RELEASE_API", format!("file://{}/latest.json", release.display())));
         (o, exe, home)
     }
@@ -126,7 +148,10 @@ mod replacing {
         serve(release.path(), "9.9.9", false);
         let home = tempfile::tempdir().unwrap();
         let exe = home.path().join("presto");
-        std::fs::copy(env!("CARGO_BIN_EXE_presto"), &exe).unwrap();
+        {
+            let _fork = forking();
+            std::fs::copy(env!("CARGO_BIN_EXE_presto"), &exe).unwrap();
+        }
         let tmp = tempfile::tempdir().unwrap();
         // `exec` keeps the shell's pid, which names the work folder: made before presto starts.
         let script = r#"mkdir "$TMPDIR/presto-update-$$" && exec "$0" update"#;

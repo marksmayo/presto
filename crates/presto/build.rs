@@ -29,6 +29,15 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-arg-bins=-Wl,-dead_strip_dylibs");
     }
+    // Windows: std imports ws2_32 (sockets) and bcrypt/bcryptprimitives (hash seeds) and the loader
+    // maps all three before `main`, for a `--version` that uses none. Delay-loaded, each is mapped
+    // at its first call, if a run makes one. They are system DLLs: always there.
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=delayimp.lib");
+        for dll in ["ws2_32.dll", "bcrypt.dll", "bcryptprimitives.dll"] {
+            println!("cargo:rustc-link-arg-bins=/DELAYLOAD:{dll}");
+        }
+    }
     // `--version` names the agent: two builds with different agents push over each other's.
     let jar = fs::read(&out).unwrap();
     println!("cargo:rustc-env=PRESTO_AGENT_HASH={:016x}", fnv1a(&jar));
