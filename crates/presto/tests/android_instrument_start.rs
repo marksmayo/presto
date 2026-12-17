@@ -44,6 +44,16 @@ fn serve(mut s: TcpStream) {
             let _ = s.write_all(b"\n");
             return;
         }
+        if req.starts_with("host-serial:") {
+            // A forward answers a second time once its listener is bound.
+            let _ = s.write_all(b"OKAY");
+            return;
+        }
+        if req.starts_with("host-serial:") {
+            // A forward answers a second time once its listener is bound.
+            let _ = s.write_all(b"OKAY");
+            return;
+        }
         if req.starts_with("sync:") {
             loop {
                 let Some(head) = read_exact_or_none(&mut s, 8) else { return };
@@ -141,6 +151,54 @@ fn an_instrumentation_dropped_is_force_stopped_a_moment_later_and_an_app_process
     let (_turn, adb) = with_device(&[], true);
     presto::android::after_quit_for_test(&adb, false);
     presto::android::after_quit_for_test(&adb, true);
-    // The force-stop goes after 400 ms (the fake server answers it with an empty shell).
+    // The force-stop goes after 400 ms (there is no adb to run it: it fails and nothing is said).
     std::thread::sleep(std::time::Duration::from_millis(900));
+}
+
+#[test]
+fn an_instrumentation_dropped_after_another_agent_started_is_not_force_stopped() {
+    let (_turn, adb) = with_device(&[READY], true);
+    presto::android::after_quit_for_test(&adb, true);
+    // The agent that started in the meantime would be the one stopped.
+    presto::android::start_for_test(&adb, REMOTE, "", "tok").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(900));
+}
+
+/// A stand-in agent on the local port the start forwards to for a serial, answering `info` with a
+/// 1080 x 2400 screen; the serial (the first of a few whose port was free).
+fn listening_agent() -> String {
+    for n in 0..50 {
+        let serial = format!("stand-in-{n}");
+        let Ok(listener) = TcpListener::bind(("127.0.0.1", presto::android::local_port_for(&serial))) else { continue };
+        std::thread::spawn(move || {
+            let Ok((mut s, _)) = listener.accept() else { return };
+            while let Ok(req) = presto::agent::read_frame(&mut s) {
+                if req.get("token").is_some() {
+                    continue;
+                }
+                let reply = if req["op"] == "info" { serde_json::json!({"ok": true, "seq": 1, "width": 1080, "height": 2400, "rotation": 0, "sdk": 34}) } else { serde_json::json!({"ok": true, "seq": 1}) };
+                if presto::agent::write_frame(&mut s, &reply).is_err() {
+                    return;
+                }
+            }
+        });
+        return serial;
+    }
+    panic!("no free port for a stand-in agent");
+}
+
+#[test]
+fn an_agent_started_in_full_is_connected_to_through_the_forward() {
+    let serial = listening_agent();
+    let (_turn, _) = with_device(&[READY], true);
+    let agent = presto::android::AndroidAgent::start(&Adb::new(&serial)).unwrap();
+    assert_eq!((agent.display().width, agent.display().height), (1080, 2400));
+}
+
+#[test]
+fn an_agent_that_did_not_say_its_display_is_asked_for_it() {
+    let serial = listening_agent();
+    let (_turn, _) = with_device(&["INSTRUMENTATION_STATUS: stream=listening on 7999"], true);
+    let agent = presto::android::AndroidAgent::start(&Adb::new(&serial)).unwrap();
+    assert_eq!((agent.display().width, agent.display().height, agent.display().sdk), (1080, 2400, 34));
 }

@@ -86,19 +86,15 @@ pub(super) fn start(adb: &Adb, remote: &str, animations: &str, token: &str) -> R
     let instrumented = run_start(adb, remote, &|stop| instrument_start_script(remote, AGENT_VERSION_CODE, animations, token, stop));
     let started = match instrumented {
         Ok(Launched::Running(child, display)) => Ok((child, display, true)),
-        Ok(Launched::Refused) => Err(StartFailure::InstallRefused),
-        Ok(Launched::Missing) => Err(StartFailure::NoAgent),
+        Ok(Launched::Refused) => Err(StartFailure::InstallRefused), Ok(Launched::Missing) => Err(StartFailure::NoAgent),
         Err(e) => Err(StartFailure::NotListening(format!("{e:#}"))),
     };
-    match started {
-        Ok(started) => Ok(started),
-        Err(why) if launch_fallback(&why) => {
-            let (child, display) = start_app_process(adb, remote, animations, token)
-                .with_context(|| format!("the agent did not start as an instrumentation ({why:?}) or as app_process"))?;
-            Ok((child, display, false))
-        }
-        Err(why) => bail!("the agent did not start: {why:?}"),
-    }
+    let why = match started {
+        Ok(started) => return Ok(started),
+        Err(why) => why,
+    };
+    if !launch_fallback(&why) { bail!("the agent did not start: {why:?}") }
+    start_app_process(adb, remote, animations, token).with_context(|| format!("the agent did not start as an instrumentation ({why:?}) or as app_process"))
 }
 
 /// The agent's file on the device carries its hash (`AGENT_HASH`) and this extension.

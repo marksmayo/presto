@@ -324,12 +324,10 @@ impl AndroidAgent {
         let animations = if animations_off && side.is_none() { format!("{prep};") } else { String::new() };
         // As the instrumentation of the agent's app; app_process from the same file where that cannot be.
         #[cfg(instrument)]
-        let (child, display, instrumented) = instrument::start(adb, &remote, &animations, &token)?;
+        let start = instrument::start;
         #[cfg(not(instrument))]
-        let (child, display, instrumented) = {
-            let (child, display) = start_app_process(adb, &remote, &animations, &token)?;
-            (child, display, false)
-        };
+        let start = start_app_process;
+        let (child, display, instrumented) = start(adb, &remote, &animations, &token)?;
         steps.mark(if instrumented { "agent listening (instrumentation up)" } else { "agent listening (app_process up)" });
 
         if let Some(mut side) = side {
@@ -440,13 +438,11 @@ fn run_start(adb: &Adb, remote: &str, script_for: &dyn Fn(bool) -> String) -> Re
     }
 }
 
-/// Starts the agent as an app_process from the file at `remote`: the shell it runs in, and what it
-/// says of the display.
-fn start_app_process(adb: &Adb, remote: &str, animations: &str, token: &str) -> Result<(AgentShell, Display)> {
-    match run_start(adb, remote, &|stop| agent_start_script(remote, animations, token, stop))? {
-        Launched::Running(child, display) => Ok((child, display)),
-        _ => bail!("the agent did not start"),
-    }
+/// Starts the agent as an app_process from the file at `remote`: the shell it runs in, what it says
+/// of the display, and `false`: not an instrumentation.
+fn start_app_process(adb: &Adb, remote: &str, animations: &str, token: &str) -> Result<(AgentShell, Display, bool)> {
+    let Launched::Running(child, display) = run_start(adb, remote, &|stop| agent_start_script(remote, animations, token, stop))? else { bail!("the agent did not start") };
+    Ok((child, display, false))
 }
 
 enum Launched {
