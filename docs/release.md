@@ -12,7 +12,8 @@ be. Everything here is read from the files named; if one changes, update this pa
    draft release, so nothing is public until it is published. Untick `draft` to publish at once.
 
 A pushed tag is not a draft: `publish` makes the release public straight away. Only a manual run
-can make a draft, so use one when you want to look at the archives first.
+can make a draft, so use one when you want to look at the archives first. Better still, rehearse
+first (below).
 
 The `build` job builds natively on three runners and archives each binary:
 
@@ -27,9 +28,110 @@ Windows run `cargo build --locked --release -p presto`. Each job then checks tha
 `presto --version` says the version the tag names (a mismatch fails the job), archives the
 binary, and writes a SHA-256 checksum file next to it.
 
-The `publish` job downloads the three archives and runs `gh release create` with the title
-`presto <version>` and generated notes. It is the only job with `contents: write`. The archives
-and checksums are what `install.sh` and `presto update` fetch.
+The rest of the workflow, in order:
+
+- `sbom` installs `cargo-cyclonedx` (a pinned version, `--locked`) and writes the SBOM:
+  `presto-<version>.cdx.json`, a CycloneDX 1.5 list of every crate the `presto` binary is built
+  from (taken from `Cargo.lock`), with its own `.sha256`.
+- `attest` writes `SHA256SUMS`, one line for each archive and the SBOM, and attests every line
+  with `actions/attest-build-provenance`. It is the only job that may ask for an identity token
+  (`id-token: write`) and write attestations (`attestations: write`); the workflow's default
+  permissions stay read-only.
+- `publish` downloads everything, runs `gh release create` with the title `presto <version>`
+  and generated notes, then downloads the release again and runs
+  `bench/ci/verify-release.sh` on it (checksums, attestations, an `install.sh` install on the
+  runner). It is the only job with `contents: write`.
+
+A release therefore holds: three archives (each with a `.sha256`), `presto-<version>.cdx.json`
+(with a `.sha256`), and `SHA256SUMS`, which lists the archives and the SBOM in one file. The
+archives and their `.sha256` files are what `install.sh` and `presto update` fetch.
+
+## Rehearsing a release (dry run)
+
+Rehearse before the first real release, and after any change to the release workflow. Start the
+workflow by hand (Actions, release, Run workflow) on the branch to test, with `dry_run` ticked
+(the `tag` input is required but not used: give `v<version>`). A dry run builds every archive,
+the SBOM and `SHA256SUMS`, and attests them, but the `publish` job is skipped: no release, draft or
+otherwise, and no tag. The version check compares `presto --version` with `Cargo.toml`.
+
+When it finishes, check the artifacts like a user would check a release:
+
+```sh
+mkdir rehearsal && gh run download <run id> --repo marksmayo/presto --dir rehearsal --pattern 'release-*' --merge-multiple
+GH_TOKEN=$(gh auth token) sh bench/ci/verify-release.sh rehearsal
+```
+
+On Windows also unzip `presto-x86_64-pc-windows-msvc.zip` and run `presto.exe --version`
+(the script checks checksums and attestations there, and skips the `install.sh` leg).
+Attestations made by a dry run stay in GitHub's attestation store and in the public Sigstore
+log; they name only the rehearsal's files.
+
+## Verifying a release
+
+Every archive and the SBOM carry a GitHub build-provenance attestation: a signed statement that
+this repository's `release` workflow built that exact file from a given commit. With the GitHub
+CLI:
+
+```sh
+gh release download v0.1.0 --repo marksmayo/presto --dir presto-release
+cd presto-release
+sha256sum -c SHA256SUMS                      # shasum -a 256 -c SHA256SUMS on macOS
+gh attestation verify presto-x86_64-unknown-linux-musl.tar.gz --repo marksmayo/presto \
+  --signer-workflow marksmayo/presto/.github/workflows/release.yml
+```
+
+`sha256sum -c SHA256SUMS` only shows the files agree with the list; the attestation is what ties
+a file to the workflow and commit that built it, so verify it for anything you install by hand.
+Run `bench/ci/verify-release.sh <folder>` to do all of it, including an `install.sh` install.
+The SBOM (`presto-<version>.cdx.json`) is a standard CycloneDX file; feed it to any scanner that
+reads one.
+
+`presto update` and `install.sh` do not verify the attestation. They check the archive against
+the `.sha256` beside it, which comes from the same release, so they detect a bad download but
+not a bad release. (`presto update` has no way to run `gh attestation verify`: it needs only
+`curl` and `tar` on the machine, and `gh` is not one of them. Checking a Sigstore bundle inside
+the binary would add a verifier to it, and the Linux binary has a size budget.)
+
+## Pulling a bad release
+
+1. Stop new installs at once: edit the release on GitHub and mark it as a pre-release (or
+   delete the release). GitHub's `releases/latest` answer, which both `presto update` and
+   `install.sh` (`.../releases/latest/download/...`) use, skips pre-releases and drafts, so
+   both go back to the previous release.
+2. If the files themselves are dangerous, delete the assets or the whole release and its tag
+   (`gh release delete <tag> --cleanup-tag --yes`). A deleted asset makes `presto update` fail
+   with a download error and `install.sh` stop with `could not download`.
+3. Say so: add a note to the release (or a security advisory, see `SECURITY.md`) naming the bad
+   version and the fix.
+4. Ship the fix as a new, higher version. `presto update` only moves forward (a release that is
+   not newer than the installed version is "up to date"), so anyone already on the bad version
+   is not downgraded and gets nothing until the fixed release exists.
+
+What this cannot do: `presto update` has no list of versions to skip and no way to be told a
+version is yanked, and `install.sh` with `PRESTO_VERSION=<bad version>` still installs it while
+its assets exist (a pre-release is still downloadable by its tag). Only deleting the assets
+stops that. Deleting a release does not delete its attestations from GitHub's store or the
+Sigstore log; they stay valid statements that the workflow built those files.
+
+## Platform signing: not done, needs a certificate
+
+The archives are not signed with any platform certificate; none exists. Provenance attestations
+are not a replacement for these, because the operating systems check these and not ours. What the
+owner must supply:
+
+- macOS: an Apple Developer ID Application certificate (Apple Developer Program membership), and
+  an App Store Connect API key or Apple ID app-specific password for notarization. The release
+  would then run `codesign --options runtime` on the binary and submit it with `xcrun notarytool`
+  (a bare binary in a `.tar.gz` cannot be stapled; Gatekeeper checks notarization online).
+- Windows: a code-signing certificate for Authenticode, ideally an EV certificate or a cloud
+  signing service (Azure Trusted Signing or similar) so SmartScreen trusts it at once, with its
+  credentials as repository secrets. The release would then run `signtool sign` on `presto.exe`
+  before it is zipped.
+- Linux needs nothing (no platform signature is checked).
+
+Until then macOS may warn about an unidentified developer for a downloaded binary (`install.sh`
+and `presto update` fetch with `curl`, which does not set the quarantine flag, so they are not
+affected) and Windows SmartScreen may warn on the `.zip`'s `presto.exe`.
 
 ## The Linux size budget
 
@@ -77,6 +179,7 @@ suite unless:
 - every `uses:` of an action is pinned to a full commit SHA (a trailing `# v7` style comment
   names the version). Local actions (`./.github/actions/...`) are exempt;
 - every `cargo build`, `test`, `clippy` and `llvm-cov` run passes `--locked`;
+- every `cargo install` is `--locked` and names an exact version;
 - no workflow floats on `stable` Rust. The toolchain is pinned (the release workflow uses
   `dtolnay/rust-toolchain` at a pinned SHA with `toolchain: 1.100.1`).
 
