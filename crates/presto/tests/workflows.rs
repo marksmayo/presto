@@ -458,9 +458,7 @@ fn the_gate_checks_main_the_version_and_ci() {
     assert!(gate.contains("Cargo.toml") && gate.contains("TAG"), "the tag's version is Cargo.toml's");
     assert!(gate.contains("commits/$GITHUB_SHA/check-runs") || gate.contains("commits/${{ github.sha }}/check-runs"), "the check runs of that exact commit");
     assert!(gate.contains("${{ github.repository }}"));
-    for check in ["clippy", "coverage", "linux", "linux-size"] {
-        assert!(gate.contains(&format!("\"{check}\"")) || gate.contains(&format!(" {check} ")) || gate.contains(&format!(" {check}\n")), "the gate requires the `{check}` check");
-    }
+    assert!(gate.contains("clippy coverage linux linux-size"), "the gate requires exactly the clippy, coverage, linux and linux-size checks");
     // A dry run reports and never fails; a real release fails.
     assert!(gate.contains("DRY_RUN"), "the gate reads the dry-run flag");
     assert!(gate.contains("would fail"), "a dry run prints what would fail");

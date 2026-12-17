@@ -36,9 +36,47 @@ env:
   DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
 
 jobs:
+  # Nothing is built or published unless the commit may be released. A real release needs the
+  # commit on main, the tag's version to be Cargo.toml's, and the CI checks green on that exact
+  # commit. A dry run may start from any branch: it runs the same checks in report-only mode.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read # the check runs of the commit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # main's history, for the ancestry check
+          persist-credentials: false
+      - name: Gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail=0
+          problem() { echo "::error::$1"; fail=1; }
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            problem "$GITHUB_SHA is not on main"
+          fi
+          have=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f 2)
+          if [ "${TAG#v}" != "$have" ]; then
+            problem "the tag $TAG is not Cargo.toml's version $have"
+          fi
+          gh api --paginate "repos/${{ github.repository }}/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | "\(.id) \(.name) \(.conclusion)"' > runs.txt
+          for check in clippy coverage linux linux-size; do
+            result=$(awk -v n="$check" '$2 == n { print $1, $3 }' runs.txt | sort -n | tail -n 1 | cut -d ' ' -f 2)
+            echo "$check: ${result:-missing}"
+            if [ "$result" != success ]; then problem "the $check check is ${result:-missing} on $GITHUB_SHA"; fi
+          done
+          if [ "$fail" = 1 ]; then
+            if [ "$DRY_RUN" = true ]; then echo "A dry run: a real release would fail here."; else exit 1; fi
+          fi
+
   # The arm64 runner images carry no Android SDK, and without one build.rs embeds no agent. This
   # runner has the SDK: it builds the agent once and the arm64 legs embed that jar.
   agent:
+    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -182,6 +220,7 @@ jobs:
             dist/presto-*.sha256
 
   sbom:
+    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -256,9 +295,10 @@ jobs:
         run: sh bench/ci/verify-release.sh dist
 
   publish:
-    needs: [build, sbom, attest]
+    needs: [gate, build, sbom, attest]
     if: ${{ !inputs.dry_run }} # a dry run never makes a release
     runs-on: ubuntu-latest
+    environment: release # required reviewers approve before anything is published
     permissions:
       contents: write # gh release create
     steps:
