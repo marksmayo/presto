@@ -90,22 +90,27 @@ pub fn sha256_hex(data: &[u8]) -> String {
 /// The release target of this build, or none when releases are not made for it. Chosen by cfg
 /// (the same pairs as `TARGETS`, which a test checks), so a binary holds only its own name.
 pub fn target() -> Option<&'static str> {
-    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        Some("x86_64-unknown-linux-musl")
-    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
-        Some("aarch64-unknown-linux-musl")
-    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        Some("aarch64-apple-darwin")
-    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        Some("x86_64-apple-darwin")
-    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
-        Some("x86_64-pc-windows-msvc")
-    } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
-        Some("aarch64-pc-windows-msvc")
-    } else {
-        None
-    }
+    THIS_TARGET
 }
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-unknown-linux-musl");
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-unknown-linux-musl");
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-apple-darwin");
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-apple-darwin");
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-pc-windows-msvc");
+#[cfg(all(target_os = "windows", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-pc-windows-msvc");
+#[cfg(not(any(
+    all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
+    all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")),
+    all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64"))
+)))]
+const THIS_TARGET: Option<&str> = None;
 
 /// Each release target with the operating system and architecture (Rust's names for them, as in
 /// `std::env::consts`) that runs it. The release workflow's matrix builds exactly these.
