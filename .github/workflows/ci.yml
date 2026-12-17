@@ -55,7 +55,7 @@ jobs:
         run: |
           flags="--locked --release -p presto --test js --target x86_64-unknown-linux-musl"
           cargo test $flags
-          bin=$(cargo test $flags --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "js") | .executable')
+          bin=$(cargo test $flags --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test == true and .target.name == "js") | .executable')
           echo "checked: $bin"
           test -f "$bin"
           if grep -q 'Object leaks:' "$bin"; then echo "QuickJS still has its asserts and dumps"; exit 1; fi
