@@ -4,21 +4,43 @@
 # Playwright, Selenium and the rest): updating one silently would change what is being
 # compared, so they are updated by hand, with a new run.
 version: 2
+# One grouped pull request a week for each ecosystem, at most one open at a time: every pull
+# request runs the whole CI (macOS, Chrome, Firefox and Safari jobs included), and ten at once
+# queue up the benchmark runs behind them. A grouped update is merged only after a check against
+# the Linux size budget (crates/presto/tests/size.rs) and the workflow pinning rules
+# (crates/presto/tests/workflows.rs). Security updates are not grouped: they open on their own.
 updates:
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     groups:
-      cargo-minor-patch:
-        update-types: [minor, patch]
+      cargo:
+        applies-to: version-updates
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
     groups:
-      actions-minor-patch:
-        update-types: [minor, patch]
+      actions:
+        applies-to: version-updates
+        patterns: ["*"]
+
+  # The tools the benchmark measures (Appium, Playwright, Selenium and the rest) are updated by
+  # hand with a new run, so no pull request, version or security, is opened for them: a limit of
+  # 0 turns both off for these folders.
+  - package-ecosystem: npm
+    directories: ["/bench/*", "/bench/web/*"]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: gradle
+    directories: ["/bench/uiautomator", "/bench/uiautomator/apk"]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
