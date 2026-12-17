@@ -155,7 +155,13 @@ fn version_names_the_build() {
         let mut all = vec!["presto".to_string(), v.to_string()];
         all.push("test".into());
         match parse(all) {
-            Parsed::Version(s) => assert!(s.starts_with(&format!("presto {}", env!("CARGO_PKG_VERSION"))), "{s}"),
+            Parsed::Version(s) => {
+                assert!(s.starts_with(&format!("presto {}", env!("CARGO_PKG_VERSION"))), "{s}");
+                // The text the binary carries, not a String built for the run (this does not
+                // compile otherwise).
+                let carried: &'static str = s;
+                assert_eq!(carried, presto::args::VERSION);
+            }
             other => panic!("{other:?}"),
         }
     }
