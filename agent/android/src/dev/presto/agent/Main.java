@@ -42,7 +42,7 @@ public final class Main implements Runnable {
             System.exit(2);
         }
         int port = Integer.parseInt(args[0]);
-        String token = args.length > 1 ? args[1] : newToken();
+        String token = args.length > 1 ? args[1] : new java.math.BigInteger(128, new java.security.SecureRandom()).toString(16);
 
         // The input manager and the display are looked up while the UiAutomation connects (which
         // mostly waits on system_server), not after it.
@@ -70,17 +70,6 @@ public final class Main implements Runnable {
         }
         new Thread(new Main(ua, port, token, warm), "presto-server").start();
         Looper.loop();
-    }
-
-    /** 128 bits from the system's secure random, in hex. */
-    static String newToken() {
-        byte[] b = new byte[16];
-        new java.security.SecureRandom().nextBytes(b);
-        StringBuilder s = new StringBuilder();
-        for (byte x : b) {
-            s.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
-        }
-        return s.toString();
     }
 
     private final UiAutomation ua;

@@ -392,6 +392,6 @@ fn the_agent_says_its_token_and_takes_none_in_its_arguments() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../agent/android/src/dev/presto/agent/");
     let main = std::fs::read_to_string(format!("{dir}Main.java")).unwrap();
     let server = std::fs::read_to_string(format!("{dir}Server.java")).unwrap();
-    assert!(main.contains("args.length > 1 ? args[1] : newToken()"), "the agent makes a token when given none");
+    assert!(main.contains("args.length > 1 ? args[1] : new java.math.BigInteger(128, new java.security.SecureRandom())"), "the agent makes a token when given none");
     assert!(server.contains("\" token=\" + new String(token"), "the ready line carries the token");
 }
