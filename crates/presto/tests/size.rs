@@ -124,36 +124,31 @@ mod linux {
         hay.windows(needle.len()).any(|w| w == needle)
     }
 
-    /// The names of the ELF64 file's sections (std keeps names like ".eh_frame" as data, for
-    /// reading backtraces: the section table is what tells whether a section is there).
-    fn sections(b: &[u8]) -> Vec<String> {
+    /// The ELF64 header's section table fields: (e_shoff, e_shentsize, e_shnum, e_shstrndx).
+    fn section_table(b: &[u8]) -> (usize, usize, usize, usize) {
         let u16_at = |o: usize| u16::from_le_bytes(b[o..o + 2].try_into().unwrap()) as usize;
-        let u32_at = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
         let u64_at = |o: usize| u64::from_le_bytes(b[o..o + 8].try_into().unwrap()) as usize;
-        let (shoff, shentsize, shnum, shstrndx) = (u64_at(0x28), u16_at(0x3a), u16_at(0x3c), u16_at(0x3e));
-        let header = |i: usize| shoff + i * shentsize;
-        let names = u64_at(header(shstrndx) + 0x18);
-        (0..shnum)
-            .map(|i| {
-                let start = names + u32_at(header(i));
-                let end = start + b[start..].iter().position(|&c| c == 0).unwrap();
-                String::from_utf8_lossy(&b[start..end]).to_string()
-            })
-            .collect()
+        (u64_at(0x28), u16_at(0x3a), u16_at(0x3c), u16_at(0x3e))
     }
 
     #[test]
-    fn unwind_tables_are_stripped() {
-        // panic=abort: nothing unwinds, so .eh_frame (~225 KB) only fed backtraces.
-        let s = sections(&binary());
-        assert!(s.iter().any(|n| n == ".text"), "{s:?}");
-        assert!(!s.iter().any(|n| n.starts_with(".eh_frame")), "{s:?}");
-    }
-
-    #[test]
-    fn no_notes_comments_or_build_id() {
-        let s = sections(&binary());
-        assert!(!s.iter().any(|n| n == ".comment" || n.starts_with(".note")), "{s:?}");
+    fn the_section_table_is_stripped() {
+        // The kernel loads a static binary from its program headers: the section table and its
+        // name strings (~1 KB) only feed tools like objdump. build-linux.sh cuts them off after
+        // it has removed .eh_frame (~225 KB: panic=abort unwinds nothing), notes and comments.
+        let b = binary();
+        assert_eq!(section_table(&b), (0, 0, 0, 0));
+        let u16_at = |o: usize| u16::from_le_bytes(b[o..o + 2].try_into().unwrap()) as usize;
+        let u32_at = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
+        let u64_at = |o: usize| u64::from_le_bytes(b[o..o + 8].try_into().unwrap()) as usize;
+        let (phoff, phentsize, phnum) = (u64_at(0x20), u16_at(0x36), u16_at(0x38));
+        let loaded = (0..phnum)
+            .map(|i| phoff + i * phentsize)
+            .filter(|&h| u32_at(h) == 1)
+            .map(|h| u64_at(h + 8) + u64_at(h + 32))
+            .max()
+            .unwrap();
+        assert_eq!(b.len(), loaded, "bytes after the last loaded segment");
     }
 
     #[test]
