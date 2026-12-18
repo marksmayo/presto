@@ -11,6 +11,9 @@ change behaviour).
 
 - Contributor and project documents: security policy, contributing guide, code of conduct,
   issue and pull request templates, and a page of the command line's exit codes.
+- Every release archive holds `LICENSE` and `THIRD-PARTY-NOTICES` (the licence of each crate the
+  binary is built from, QuickJS and the Datafaker word lists) next to the binary; the release
+  workflow and `verify-release.sh` fail when either is missing.
 - A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
   workspace and the GitHub Actions workflows.
 

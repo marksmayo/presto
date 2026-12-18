@@ -7,7 +7,8 @@
 # 1. every line of SHA256SUMS and every per-file .sha256 matches the file beside it;
 # 2. every file in SHA256SUMS has a build-provenance attestation made by this repo's release
 #    workflow (`gh attestation verify`, which needs `gh` and a token in GH_TOKEN);
-# 3. install.sh, pointed at the folder, installs this machine's archive and the binary runs
+# 3. every archive holds LICENSE and THIRD-PARTY-NOTICES beside the binary;
+# 4. install.sh, pointed at the folder, installs this machine's archive and the binary runs
 #    `--version` (skipped, with a note, where no archive is made for the machine: Windows).
 #
 # PRESTO_REPO: the repository the attestations must come from (default marksmayo/presto).
@@ -42,6 +43,19 @@ command -v gh >/dev/null 2>&1 || fail "gh is needed to verify attestations"
 while read -r _ name; do
   gh attestation verify "$name" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" || fail "no valid attestation for $name"
 done <SHA256SUMS
+
+echo "== archive contents"
+for a in presto-*.tar.gz presto-*.zip; do
+  [ -f "$a" ] || continue
+  case "$a" in
+    *.tar.gz) listing=$(tar -tzf "$a") || fail "cannot list $a" ;;
+    *) command -v unzip >/dev/null 2>&1 || fail "unzip is needed to list $a"; listing=$(unzip -Z1 "$a") || fail "cannot list $a" ;;
+  esac
+  for f in LICENSE THIRD-PARTY-NOTICES; do
+    printf '%s\n' "$listing" | grep -qx "$f" || fail "$a has no $f"
+  done
+  echo "$a: LICENSE and THIRD-PARTY-NOTICES present"
+done
 
 echo "== install.sh"
 case "$(uname -s)/$(uname -m)" in
