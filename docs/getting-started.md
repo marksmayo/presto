@@ -6,7 +6,7 @@ one binary: the device agents are inside it.
 
 ## Install
 
-**Linux x86_64 and macOS (Apple silicon)**
+**Linux (x86_64 and arm64) and macOS (Apple silicon and Intel)**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/marksmayo/presto/main/install.sh | sh
@@ -22,12 +22,13 @@ archive against it, and puts `presto` in `~/.local/bin`. Settings it reads:
 | `PRESTO_RELEASE_BASE` | Where releases are served (default the project's GitHub releases). |
 | `PRESTO_TARGET` | The release target, when it cannot be worked out from the machine. |
 
-**Windows (x86_64)**: the install script does not run there. Download
-`presto-x86_64-pc-windows-msvc.zip` from the releases page, check it against the `.sha256` file
+**Windows (x86_64 and arm64)**: the install script does not run there. Download
+`presto-x86_64-pc-windows-msvc.zip` (or `presto-aarch64-pc-windows-msvc.zip` on arm64) from the releases page, check it against the `.sha256` file
 beside it, and put `presto.exe` on your `PATH`.
 
-The release targets are `x86_64-unknown-linux-musl`, `aarch64-apple-darwin` and
-`x86_64-pc-windows-msvc`. On any other machine, build from source (see the README's Building
+The release targets are `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`,
+`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc` and
+`aarch64-pc-windows-msvc`. On any other machine, build from source (see the README's Building
 section).
 
 Later, `presto update` replaces the binary with the latest release (`presto update --check`

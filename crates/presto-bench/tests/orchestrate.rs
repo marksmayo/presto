@@ -41,7 +41,7 @@ fn a_run_the_harness_could_not_start_is_a_failed_run_not_an_abort() {
 }
 
 #[test]
-fn merging_replaces_only_the_runs_of_the_tools_and_scenarios_rerun() {
+fn merging_keeps_the_runs_of_tools_and_scenarios_not_rerun_and_adds_the_rerun() {
     use presto_bench::metrics::RunRecord;
     use presto_bench::orchestrate::merge_runs;
     let r = |tool: &str, scenario: &str, wall: f64| RunRecord {
@@ -59,8 +59,10 @@ fn merging_replaces_only_the_runs_of_the_tools_and_scenarios_rerun() {
     let old = vec![r("presto", "version", 0.0), r("b", "version", 0.0), r("presto", "navigate", 5.0)];
     let new = vec![r("presto", "version", 3.2)];
     let merged = merge_runs(old, new);
-    assert_eq!(merged.len(), 3);
+    // presto's earlier version batch stays beside the rerun, as every tool's does.
+    assert_eq!(merged.len(), 4);
     assert!(merged.iter().any(|x| x.tool == "presto" && x.scenario == "version" && x.wall_ms == 3.2));
+    assert!(merged.iter().any(|x| x.tool == "presto" && x.scenario == "version" && x.wall_ms == 0.0));
     assert!(merged.iter().any(|x| x.tool == "b" && x.scenario == "version" && x.wall_ms == 0.0));
     assert!(merged.iter().any(|x| x.scenario == "navigate"));
 }
@@ -83,7 +85,38 @@ fn merging_keeps_a_competitors_earlier_batches_of_the_same_version() {
     let batches = |tool: &str| merged.iter().filter(|x| x.tool == tool).map(|x| x.batch.clone().unwrap()).collect::<Vec<_>>();
     assert_eq!(batches("speedrun"), ["1", "2"], "same version: the earlier batch stays");
     assert_eq!(batches("maestro-runner"), ["2"], "new version: earlier batches go");
-    assert_eq!(batches("presto"), ["2"], "presto: only the latest run counts");
+    assert_eq!(batches("presto"), ["1", "2"], "presto: kept like the competition's, it is scored on its best too");
+}
+
+#[test]
+fn merging_keeps_at_most_a_bounded_number_of_batches_of_each_tool_and_scenario() {
+    use presto_bench::metrics::RunRecord;
+    use presto_bench::orchestrate::{merge_runs, MAX_KEPT_BATCHES};
+    let r = |tool: &str, batch: usize| RunRecord {
+        tool: tool.into(),
+        scenario: "version".into(),
+        batch: Some(batch.to_string()),
+        version: Some("0.1".into()),
+        passed: true,
+        ..Default::default()
+    };
+    // Twice the bound's batches of presto, each of two runs, and two batches of another tool.
+    let mut old: Vec<RunRecord> = (1..=2 * MAX_KEPT_BATCHES).flat_map(|b| [r("presto", b), r("presto", b)]).collect();
+    old.extend([r("speedrun", 1), r("speedrun", 2)]);
+    let new = vec![r("presto", 1000), r("presto", 1000)];
+    let merged = merge_runs(old, new);
+    let batches = |tool: &str| {
+        let mut b: Vec<usize> = merged.iter().filter(|x| x.tool == tool).map(|x| x.batch.as_ref().unwrap().parse().unwrap()).collect();
+        b.sort();
+        b.dedup();
+        b
+    };
+    let presto = batches("presto");
+    assert_eq!(presto.len(), MAX_KEPT_BATCHES, "{presto:?}");
+    assert_eq!(presto.last(), Some(&1000), "the rerun stays");
+    assert_eq!(presto.first(), Some(&(MAX_KEPT_BATCHES + 2)), "the oldest go first: {presto:?}");
+    assert_eq!(batches("speedrun"), [1, 2], "a tool under the bound loses nothing");
+    assert_eq!(merged.iter().filter(|x| x.tool == "presto" && x.batch.as_deref() == Some("1000")).count(), 2, "a batch is kept whole");
 }
 
 #[test]
@@ -971,8 +1004,8 @@ fn pooled_runs_are_scored_as_one_batch_for_every_tool() {
     assert_eq!(batches.len(), 1, "one batch: {batches:?}");
     let ms = compute(&pooled.runs, &pooled.statics, &pooled.tools);
     let flow = ms.iter().find(|m| m.key == "web-login_form").unwrap();
-    // The median of all ten runs, for each tool alike: not presto's latest batch (3.0 s) and
-    // the competition's best (2.0 s).
+    // The median of all ten runs, for each tool alike: not either tool's best batch (presto's
+    // 1.0 s, the competition's 2.0 s).
     assert_eq!(flow.values["presto"], Some(2.0));
     assert_eq!(flow.values["playwright"], Some(3.0));
     assert_eq!(pooled.meta["Iterations"], "10 recorded runs per tool and scenario, pooled from 2 benchmark runs, after one warm-up each");

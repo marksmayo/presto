@@ -101,11 +101,12 @@ behind the failures that remain.
   apps only once some app has been opened) and the same timing.
 - Every tool drives the same emulator through the same adb server.
 - Results accumulate across benchmark runs (`--merge-into`). speedrun, maestro-runner and every
-  other competitor keep every batch recorded at their current version and are scored on their
-  best: per scenario,
-  the batch with the fastest median, and the lowest memory and CPU medians of any batch. Presto
-  is scored on its latest batch only, so a Presto regression shows straight away. A new version
-  of a competitor discards its earlier batches.
+  other competitor, Presto included, keep their batches recorded at their current version (at
+  most 20 per tool and scenario) and are scored on their best: per scenario, among the batches
+  with the highest pass rate, the one with the fastest median, and the lowest memory and CPU
+  medians of those batches. To keep a Presto regression from hiding behind an older, faster
+  batch, `presto-bench latest` lists the scenarios whose newest batch is slower than the one
+  scored (the web workflow prints it). A new version of a tool discards its earlier batches.
 
 ## On GitHub Actions, per platform
 

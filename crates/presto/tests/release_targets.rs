@@ -237,3 +237,12 @@ fn the_docs_name_every_target_and_say_which_are_only_smoke_tested() {
     let supported = read("docs/supported-versions.md");
     assert!(supported.contains("smoke test only"), "docs/supported-versions.md does not say which platforms are only smoke tested");
 }
+
+#[test]
+fn getting_started_lists_every_release_target() {
+    let doc = read("docs/getting-started.md").replace("\r\n", "\n").replace('\n', " ");
+    for (_, _, target) in TARGETS {
+        assert!(doc.contains(target), "docs/getting-started.md does not name the release target {target}");
+    }
+    assert!(!doc.contains("Apple silicon)**") && !doc.contains("are `x86_64-unknown-linux-musl`, `aarch64-apple-darwin` and"), "the install section still says three targets");
+}
