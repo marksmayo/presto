@@ -21,6 +21,8 @@ fn serve(stdout: String) -> (u16, std::thread::JoinHandle<String>) {
             s.write_all(b"OKAY").unwrap();
         }
         s.write_all(stdout.as_bytes()).unwrap();
+        // Bounded: a host that never lets go of the shell fails the test, it does not hang it.
+        s.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
         let _ = std::io::copy(&mut s, &mut std::io::sink());
         asked
     });
