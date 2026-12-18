@@ -1109,3 +1109,14 @@ fn results_recorded_as_virtuoso_win_the_medals_presto_would() {
     assert_eq!(old, table(results_named("presto")));
     assert_eq!(old[0].tool, "presto");
 }
+
+#[test]
+fn presto_is_sampled_as_an_instrumentation_and_as_an_app_process() {
+    // The agent runs as the instrumentation of dev.presto.agent, or (when that cannot be) as the
+    // app_process presto-agent: a sampler that names only one reads nothing from the other.
+    use presto_bench::tools::{tools_for, Host, Platform};
+    let host = Host::Unix;
+    for t in tools_for(std::path::Path::new("."), &host, Platform::Android).iter().filter(|t| t.name == "presto") {
+        assert_eq!(t.agent_processes, ["dev.presto.agent", "presto-agent"]);
+    }
+}

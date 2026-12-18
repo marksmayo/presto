@@ -22,7 +22,7 @@ fn request(s: &mut TcpStream) -> Option<String> {
     String::from_utf8(body).ok()
 }
 
-/// One adb server for the whole binary. A shell on `serial-ok` is an agent saying it listens, on
+/// One adb server for the whole binary. A shell on `serial-ok` is an agent saying it listens (as the real one does: `listening on <port> {display}`), on
 /// `serial-bad` one that says something else and exits; the animations' own shell says nothing.
 /// `host:devices` lists nothing the first time it is asked and an emulator after.
 fn adb_server() {
@@ -50,14 +50,17 @@ fn adb_server() {
                             if script.starts_with("l=$(cmd settings list global)") {
                                 return;
                             }
+                            // The start's first script stops a running agent (either kind) first; the one run
+                            // after a push does not.
+                            let first_start = script.contains("pidof presto-agent");
                             let said: &[u8] = match serial.as_str() {
-                                "serial-ok" => b"listening {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
-                                "serial-missing" if script.starts_with("p=$(pidof") => b"missing\n",
-                                "serial-missing" => b"listening {}\n",
+                                "serial-ok" => b"listening on 7999 {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
+                                "serial-missing" if first_start => b"missing\n",
+                                "serial-missing" => b"listening on 7999 {}\n",
                                 _ => b"boom\n",
                             };
                             let _ = s.write_all(said);
-                            if serial == "serial-ok" || (serial == "serial-missing" && !script.starts_with("p=$(pidof")) {
+                            if serial == "serial-ok" || (serial == "serial-missing" && !first_start) {
                                 // The agent's shell stays until this end is let go.
                                 let _ = s.read(&mut [0u8; 1]);
                             }

@@ -28,6 +28,10 @@ rquickjs = { version = "0.9", default-features = false, features = ["classes", "
 fancy-regex = { version = "0.19", default-features = false, features = ["std"] }
 regex-automata = { version = "0.4", default-features = false, features = ["unicode-case", "unicode-perl", "unicode-word-boundary"] }
 
+[features]
+# The Android agent starts as an installed app's instrumentation (always so in Windows builds).
+instrument = []
+
 # rquickjs-sys ships no prebuilt bindings for Windows on arm64: generate them there (needs libclang,
 # which the windows-11-arm runner has). No other target builds bindgen.
 [target.'cfg(all(windows, target_arch = "aarch64"))'.dependencies]
@@ -48,3 +52,7 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 [build-dependencies]
 # The agent jar is recompressed at build time (smaller than R8's deflate).
 zopfli = { version = "0.8", default-features = false, features = ["std", "zlib"] }
+# The agent APK is signed here (APK Signature Scheme v2, ECDSA P-256 with SHA-256) rather than by
+# apksigner, which leaves 2 KB of zeros before the signing block.
+sha2 = { version = "0.11", default-features = false }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
