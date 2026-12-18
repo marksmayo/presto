@@ -241,6 +241,15 @@ fn a_session_on_a_phone_sized_browser_looks_does_logs_saves_and_stops() {
             assert_eq!((r["code"].as_u64(), r["text"].as_str()), (Some(2), Some("the request is too long")));
         }
     }
+    // A line that is not UTF-8 gets no answer either.
+    {
+        use std::io::{BufRead, Write};
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+        s.write_all(b"\xff\xfe\n").unwrap();
+        let mut reply = String::new();
+        let _ = std::io::BufReader::new(&s).read_line(&mut reply);
+        assert_eq!(reply, "");
+    }
     let pong: serde_json::Value = serde_json::from_str(&raw_request(port, &format!(r#"{{"op":"ping","token":"{token}"}}"#))).unwrap();
     assert_eq!(pong["code"].as_u64(), Some(0), "the session still answers");
 
