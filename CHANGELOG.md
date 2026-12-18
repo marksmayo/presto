@@ -17,6 +17,27 @@ change behaviour).
 - A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
   workspace and the GitHub Actions workflows.
 
+## [0.1.1] - 2026-12-18
+
+### Fixed
+
+- The Windows build no longer needs the Visual C++ runtime: the C runtime is linked into
+  `presto.exe`, so it starts on a Windows machine without the redistributable (#344).
+- `presto doctor` no longer hangs on Windows: adb's server daemon can no longer hold the
+  caller's pipe open (#362).
+
+### Changed
+
+- The embedded QuickJS engine is built with `-DNDEBUG`, which cuts the size of the Linux
+  binary (#350).
+
+### Added
+
+- Release archives for Linux arm64 (musl), macOS Intel and Windows arm64, besides the three
+  of 0.1.0 (#351).
+- Release provenance: a CycloneDX SBOM, a `SHA256SUMS` file over every release file, and a
+  build-provenance attestation for each (#352).
+
 ## [0.1.0] - 2026-12-15
 
 The first release.

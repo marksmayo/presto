@@ -161,9 +161,11 @@ fn simctl_command() -> Command {
 }
 
 /// `simctl <args>`'s output, or its error; timed for PRESTO_IOS_TRACE.
-fn run_simctl(args: &[&str]) -> Result<String> {
+pub fn run_simctl(args: &[&str]) -> Result<String> {
     let start = Instant::now();
-    let out = simctl_command().args(args).output().context("running xcrun simctl")?;
+    let mut c = simctl_command();
+    c.args(args);
+    let out = crate::bounded::output(c, 120).context("running xcrun simctl")?;
     if tracing() {
         trace(&format!("simctl {}", args.first().unwrap_or(&"")), start);
     }
@@ -369,7 +371,7 @@ pub fn permission_content_of(udid: &str, app: &str) -> Option<String> {
 }
 
 fn permission_content(sim_data: &Path, app: &str) -> Option<String> {
-    permission_content_with(sim_data, app, &|mut c: Command| c.output().ok())
+    permission_content_with(sim_data, app, &|c: Command| crate::bounded::output(c, 60).ok())
 }
 
 /// `permission_content`, its two processes run by `run`.
@@ -419,7 +421,9 @@ pub fn forget_grant(udid: &str, app: &str) {
 
 /// The booted iOS simulators on this Mac.
 pub fn devices() -> Result<Vec<String>> {
-    let out = simctl_command().args(["list", "devices", "booted", "-j"]).output().context("running xcrun simctl (is Xcode installed?)")?;
+    let mut c = simctl_command();
+    c.args(["list", "devices", "booted", "-j"]);
+    let out = crate::bounded::output(c, 120).context("running xcrun simctl (is Xcode installed?)")?;
     if !out.status.success() {
         bail!("xcrun simctl list: {}", String::from_utf8_lossy(&out.stderr).trim());
     }
@@ -669,15 +673,15 @@ fn agent_xctestrun(saved: Option<&str>) -> Result<PathBuf> {
     }
     eprintln!("Building the iOS agent for the simulator (once; about a minute)...");
     let log = dir.join("build.log");
-    let out = std::fs::File::create(&log)?;
-    let status = Command::new("xcodebuild")
-        .args(agent_build_args(&src, &dir.join("build"), &home.join("Library/Caches/presto"), std::env::consts::ARCH))
-        .stdin(Stdio::null())
-        .stdout(out.try_clone()?)
-        .stderr(out)
-        .status()
-        .context("running xcodebuild (is Xcode installed?)")?;
-    if !status.success() {
+    let mut build = Command::new("xcodebuild");
+    build.args(agent_build_args(&src, &dir.join("build"), &home.join("Library/Caches/presto"), std::env::consts::ARCH));
+    // Stopped if it hangs; its output is the log, written when it ends.
+    let out = crate::bounded::output(build, 1800).map_err(|e| {
+        let _ = std::fs::write(&log, e.to_string());
+        anyhow!(e).context(format!("running xcodebuild (is Xcode installed?); see {}", log.display()))
+    })?;
+    std::fs::write(&log, [out.stdout, out.stderr].concat())?;
+    if !out.status.success() {
         bail!("building the iOS agent failed: see {}", log.display());
     }
     built().with_context(|| format!("the iOS agent built, but no .xctestrun is in {}", products.display()))
@@ -704,7 +708,9 @@ fn agent_state(udid: &str) -> PathBuf {
 
 /// An app installed on the simulator, through simctl found once (`xcrun` looks up the SDK).
 pub fn install(udid: &str, app: &Path) -> Result<()> {
-    let out = simctl_command().args(["install", udid]).arg(app).output().context("running simctl install")?;
+    let mut c = simctl_command();
+    c.args(["install", udid]).arg(app);
+    let out = crate::bounded::output(c, 300).context("running simctl install")?;
     if !out.status.success() {
         bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
     }
@@ -1848,7 +1854,7 @@ fn apply_permissions(udid: &str, app: &str, perms: &[(String, String)]) -> Resul
     if let Some(sql) = tcc_sql(app, perms) {
         let db = simulator_data(udid).join(PERMISSION_STORES[0]).to_string_lossy().into_owned();
         // tccd can hold the database a while after the simulator boots: its lock is waited for.
-        let o = Command::new("sqlite3").args(["-cmd", ".timeout 5000", &db, &sql]).output().context("setting permissions needs sqlite3")?;
+        let o = crate::bounded::run("sqlite3", &["-cmd", ".timeout 5000", &db, &sql], 60).context("setting permissions needs sqlite3")?;
         if !o.status.success() {
             bail!("could not set permissions in {db}: {}", String::from_utf8_lossy(&o.stderr).trim());
         }
