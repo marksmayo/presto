@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+# cargo-fuzz builds the library with `--cfg fuzzing` (the entry points in the `fuzzing` modules).
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
 [lib]
 path = "src/lib.rs"
 

@@ -1,0 +1,1 @@
+console.log(1,{a:[1,2]});output.x=[1,2,3].map(n=>n*2)

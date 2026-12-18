@@ -185,6 +185,43 @@ impl Js {
     }
 }
 
+/// Entry point for the fuzz target (fuzz/): built only under cargo-fuzz's `--cfg fuzzing`.
+#[cfg(fuzzing)]
+pub mod fuzzing {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Runs `text` through every way a flow reaches the engine (`${...}` expansion, a condition,
+    /// a script, a variable's name and value). Memory and time are bounded: a script that loops
+    /// is cut off, as it would be a hang rather than a finding. Scripts that reach for the
+    /// network or the disk (`http`, `require`) are skipped.
+    pub fn exercise(text: &str) {
+        if text.contains("http") || text.contains("require") {
+            return;
+        }
+        let js = Js::new("android");
+        js.ctx();
+        let rt = &js.engine.get().expect("the engine started")._rt;
+        rt.set_memory_limit(32 << 20);
+        rt.set_max_stack_size(512 << 10);
+        let arm = || {
+            let deadline = Instant::now() + Duration::from_millis(200);
+            rt.set_interrupt_handler(Some(Box::new(move || Instant::now() > deadline)));
+        };
+        let (head, tail) = text.split_once('\n').unwrap_or((text, ""));
+        js.set_var("v", head);
+        arm();
+        let _ = js.expand(text);
+        arm();
+        let _ = js.expand(tail);
+        arm();
+        let _ = js.truthy(text);
+        arm();
+        let _ = js.run_script(text, &[(head.to_string(), tail.to_string()), ("v".to_string(), "${v}".to_string())]);
+        js.take_logs();
+    }
+}
+
 /// A QuickJS runtime with the prelude loaded.
 fn start_engine(platform: &str, sink: Rc<RefCell<Vec<String>>>, module_dirs: Rc<RefCell<Vec<PathBuf>>>) -> Engine {
     let rt = Runtime::new().expect("QuickJS runtime");
