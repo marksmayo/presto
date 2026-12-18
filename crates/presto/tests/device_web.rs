@@ -3763,3 +3763,103 @@ fn zz_probe_handled() {
     }
 }
 
+
+#[test]
+fn keys_answer_a_dialog_the_page_opened() {
+    use presto::device::Key;
+    // Chrome's dialogs are presto's own on the screen: a key is Enter (OK), Escape or Back
+    // (cancel), Backspace (erase what was typed), and nothing else.
+    if on_webdriver() {
+        return;
+    }
+    let Some(mut d) = opened("dialogs.html") else { return };
+    let (x, y) = centre(&mut d, "alert");
+    d.tap(x, y).unwrap();
+    d.screen().unwrap();
+    let e = d.evaluate("1").unwrap_err().to_string();
+    assert!(e.contains("dialog open"), "{e}");
+    d.press_key(Key::Tab).unwrap();
+    assert!(d.evaluate("1").is_err(), "a key that answers nothing leaves the dialog open");
+    d.press_key(Key::DpadCenter).unwrap();
+    wait_for(&mut d, "document.getElementById('out').textContent === 'Alert closed'");
+    for (key, said) in [(Key::Enter, "Confirmed"), (Key::Escape, "Cancelled"), (Key::Back, "Cancelled")] {
+        let (x, y) = centre(&mut d, "confirm");
+        d.tap(x, y).unwrap();
+        d.press_key(key).unwrap();
+        wait_for(&mut d, &format!("document.getElementById('out').textContent === '{said}'"));
+    }
+    let (x, y) = centre(&mut d, "prompt");
+    d.tap(x, y).unwrap();
+    d.input_text("Adax").unwrap();
+    d.press_key(Key::Backspace).unwrap();
+    d.erase_text(0).unwrap();
+    d.press_key(Key::Enter).unwrap();
+    wait_for(&mut d, "document.getElementById('out').textContent === 'Hello Ada'");
+}
+
+#[test]
+fn a_second_recording_is_refused_while_one_runs() {
+    if on_webdriver() {
+        return;
+    }
+    let Some(mut d) = opened("list.html") else { return };
+    let dir = tempfile::tempdir().unwrap();
+    d.start_recording(&dir.path().join("a.mp4")).unwrap();
+    let e = d.start_recording(&dir.path().join("b.mp4")).unwrap_err().to_string();
+    assert!(e.contains("already running"), "{e}");
+    let _ = d.stop_recording();
+}
+
+#[test]
+fn a_permission_reset_asks_again_and_dark_mode_none_goes_back_to_the_browsers_own() {
+    if on_webdriver() {
+        return;
+    }
+    let Some(mut d) = opened("device.html") else { return };
+    let origin = d.evaluate("location.origin").unwrap().as_str().unwrap().to_string();
+    d.set_permissions(&origin, &[("notifications".into(), "allow".into())]).unwrap();
+    assert_eq!(d.evaluate("permission('notifications')").unwrap(), json!("granted"));
+    d.set_permissions(&origin, &[("notifications".into(), "reset".into())]).unwrap();
+    assert_eq!(d.evaluate("permission('notifications')").unwrap(), json!("prompt"));
+    d.set_dark_mode(Some(true)).unwrap();
+    assert!(d.dark_mode().unwrap());
+    d.set_dark_mode(None).unwrap();
+    assert!(!d.dark_mode().unwrap());
+}
+
+#[test]
+fn clearing_the_state_of_a_site_with_no_page_open_opens_one() {
+    if on_webdriver() {
+        return;
+    }
+    let Some(mut d) = device() else { return };
+    let url = serve(PROBE);
+    launch(&mut d, &url, false);
+    d.stop_app(&url).unwrap();
+    assert!(d.evaluate("1").is_err(), "no page after stopApp");
+    d.clear_state(&url).unwrap();
+    assert_eq!(d.evaluate("1").unwrap(), json!(1), "a page to clear the site's data from");
+}
+
+#[test]
+fn a_phone_emulated_with_a_page_open_gives_that_page_the_phones_size() {
+    if !phones() || on_webdriver() {
+        return;
+    }
+    let Some(mut d) = opened("dialogs.html") else { return };
+    d.emulate(presto::web::emulation("pixel-7").unwrap()).unwrap();
+    let ua = d.evaluate("navigator.userAgent").unwrap().as_str().unwrap().to_string();
+    assert!(ua.contains("Pixel 7"), "{ua}");
+    assert_eq!(d.evaluate("matchMedia('(pointer: coarse)').matches").unwrap(), json!(true));
+}
+
+#[test]
+fn a_slow_navigation_still_opens_its_page() {
+    if on_webdriver() {
+        return;
+    }
+    let Some(mut d) = device() else { return };
+    let base = serve_fixtures();
+    launch(&mut d, &format!("{base}/slow?ms=1700"), false);
+    assert_eq!(d.evaluate("document.body.innerText").unwrap(), json!("ok"));
+}
