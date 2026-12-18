@@ -132,6 +132,8 @@ fn main() -> Result<()> {
         }
         // An A/B job's results (web-bench's ab_base): the PR's presto against the base's.
         Some("ab") => print!("{}", presto_bench::ab::command(&args[1..])?),
+        // presto's newest batch beside the batch it is scored on; fails when it is much slower.
+        Some("latest") => print!("{}", presto_bench::latest::command(&args[1..])?),
         Some("merge") => {
             // The results files of separate jobs (one per group of scenarios) as one; with --pool,
             // whole runs of one field, every run scored together as one batch.

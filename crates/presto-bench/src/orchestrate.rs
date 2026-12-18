@@ -5,7 +5,7 @@
 //! emulator over time spreads across all of them instead of landing on one.
 
 use crate::measure::{run, Measurement, Runner};
-use crate::metrics::{keeps_best, RunRecord, StaticInfo};
+use crate::metrics::{batch_order, RunRecord, StaticInfo};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -466,17 +466,43 @@ pub fn passed(scenario: &str, m: &Measurement) -> bool {
     }
 }
 
-/// `old` with `new` added: presto's runs of every (tool, scenario) in `new` replace its old ones; the
-/// competition's old runs stay unless they are of another version.
+/// The most batches `merge_runs` keeps of one tool and scenario, the rerun's included: above the
+/// 17 shards the widest field runs, so no published field loses a batch to it.
+pub const MAX_KEPT_BATCHES: usize = 20;
+
+/// `old` with `new` added, the same for every tool (presto included, all are scored on their best
+/// batch): the old runs of a (tool, scenario) rerun stay unless they are of another version, and
+/// of those at most `MAX_KEPT_BATCHES` batches stay, the rerun's own counted, the oldest going first.
 pub fn merge_runs(old: Vec<RunRecord>, new: Vec<RunRecord>) -> Vec<RunRecord> {
+    type Key = (String, String);
+    let key = |r: &RunRecord| -> Key { (r.tool.clone(), r.scenario.clone()) };
     // The new version of each tool and scenario rerun.
-    let rerun: std::collections::HashMap<(String, String), Option<String>> =
-        new.iter().map(|r| ((r.tool.clone(), r.scenario.clone()), r.version.clone())).collect();
-    old.into_iter()
-        .filter(|r| match rerun.get(&(r.tool.clone(), r.scenario.clone())) {
+    let rerun: std::collections::HashMap<Key, Option<String>> = new.iter().map(|r| (key(r), r.version.clone())).collect();
+    let kept: Vec<RunRecord> = old
+        .into_iter()
+        .filter(|r| match rerun.get(&key(r)) {
             None => true,
-            // The competition keeps earlier batches of the same version: it is scored on its best.
-            Some(version) => keeps_best(&r.tool) && (r.version.is_none() || version.is_none() || &r.version == version),
+            Some(version) => r.version.is_none() || version.is_none() || &r.version == version,
+        })
+        .collect();
+    // Each (tool, scenario)'s old batches, newest first, and how many the rerun uses.
+    let mut old_batches: std::collections::HashMap<Key, Vec<u64>> = std::collections::HashMap::new();
+    for r in &kept {
+        old_batches.entry(key(r)).or_default().push(batch_order(r));
+    }
+    for ids in old_batches.values_mut() {
+        ids.sort_unstable_by_key(|b| std::cmp::Reverse(*b));
+        ids.dedup();
+    }
+    let mut new_batches: std::collections::HashMap<Key, std::collections::HashSet<u64>> = std::collections::HashMap::new();
+    for r in &new {
+        new_batches.entry(key(r)).or_default().insert(batch_order(r));
+    }
+    kept.into_iter()
+        .filter(|r| {
+            let k = key(r);
+            let room = MAX_KEPT_BATCHES.saturating_sub(new_batches.get(&k).map_or(0, |b| b.len()));
+            old_batches[&k].iter().take(room).any(|b| *b == batch_order(r))
         })
         .chain(new)
         .collect()
@@ -808,7 +834,7 @@ pub fn combine_results(jobs: Vec<Results>) -> Results {
 
 /// Several benchmark runs of one field as one (`presto-bench merge --pool`): every run in a
 /// single batch, so each tool and scenario is scored on all of its runs together, the same for
-/// every tool (unpooled, presto is scored on its latest batch and the competition on its best).
+/// every tool (unpooled, each is scored on its best batch).
 /// The meta's iterations line gives the pooled count. A tool recorded at different versions in
 /// different inputs is an error: scoring would drop the runs of every version but one.
 pub fn pool_results(inputs: Vec<Results>) -> Result<Results> {

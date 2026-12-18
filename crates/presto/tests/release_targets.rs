@@ -112,7 +112,7 @@ fn the_arm64_runners_take_the_android_agent_from_one_that_has_the_sdk() {
     let yml = read(".github/workflows/release.yml");
     let agent = yml.split("\n  agent:\n").nth(1).expect("an `agent` job").split("\n  build:\n").next().unwrap();
     assert!(agent.contains("runs-on: ubuntu-latest") && agent.contains("presto-agent.jar") && agent.contains("upload-artifact"), "{agent}");
-    assert!(yml.contains("\n    needs: agent\n"), "the build job waits for the agent");
+    assert!(yml.contains("\n    needs: [agent, notices]\n"), "the build job waits for the agent (and the notices)");
     let used = yml.split("- name: The shared Android agent").nth(1).expect("a step that takes the shared agent").split("- name:").next().unwrap();
     assert!(used.contains("if: runner.arch == 'ARM64'") && used.contains("PRESTO_AGENT_JAR=") && used.contains("GITHUB_ENV"), "{used}");
 }
@@ -236,4 +236,13 @@ fn the_docs_name_every_target_and_say_which_are_only_smoke_tested() {
     assert!(release.contains("smoke test"), "docs/release.md says nothing of the smoke test");
     let supported = read("docs/supported-versions.md");
     assert!(supported.contains("smoke test only"), "docs/supported-versions.md does not say which platforms are only smoke tested");
+}
+
+#[test]
+fn getting_started_lists_every_release_target() {
+    let doc = read("docs/getting-started.md").replace("\r\n", "\n").replace('\n', " ");
+    for (_, _, target) in TARGETS {
+        assert!(doc.contains(target), "docs/getting-started.md does not name the release target {target}");
+    }
+    assert!(!doc.contains("Apple silicon)**") && !doc.contains("are `x86_64-unknown-linux-musl`, `aarch64-apple-darwin` and"), "the install section still says three targets");
 }
