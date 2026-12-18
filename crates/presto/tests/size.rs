@@ -79,8 +79,10 @@ fn the_embedded_agent_fits_its_budget() {
     // line (not in its command line): a measured bump, see the pull request.
     #[cfg(not(instrument))]
     const AGENT_BUDGET: usize = 16_600;
+    // Raised to 19_690, 2026-12-18, for the token the instrumentation makes and says on its ready
+    // line (not in its command line): the APK is 19_638 with it.
     #[cfg(instrument)]
-    const AGENT_BUDGET: usize = 19_600;
+    const AGENT_BUDGET: usize = 19_690;
     let n = presto::android::AGENT_JAR.len();
     assert!(n > 0 && n <= AGENT_BUDGET, "the agent jar is {n} bytes, over the budget of {AGENT_BUDGET}");
 }
