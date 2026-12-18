@@ -570,12 +570,13 @@ fn ready(child: &mut AgentShell, line: &str) -> Result<(Display, String)> {
 #[doc(hidden)]
 pub fn launch_ready(adb: &Adb, script: &str) -> Result<Option<(Display, String)>> {
     Ok(match launch(adb, script)? {
-        Launched::Missing => None,
         // The shell is shut down: the reader thread's copy of the stream would keep it open.
         Launched::Running(mut child, display, token) => {
             child.kill();
             Some((display, token))
         }
+        // Missing (and, in an instrument build, Refused): no agent started.
+        _ => None,
     })
 }
 
