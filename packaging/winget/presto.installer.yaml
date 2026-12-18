@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
-# The release's .zip holds presto.exe alone: winget unpacks it and links it as a portable app.
+# The release's .zip holds presto.exe, LICENSE and THIRD-PARTY-NOTICES: winget unpacks it and links it as a portable app.
 PackageIdentifier: marksmayo.presto
 PackageVersion: "@VERSION@"
 InstallerType: zip

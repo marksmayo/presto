@@ -119,8 +119,9 @@ jobs:
           # APKs are zip archives already.
           compression-level: 0
 
-  # presto's Linux build (static, for WSL) and the agent jar both presto builds carry: the
-  # benchmark refuses two builds with different agents.
+  # presto's Linux build (static, for WSL), its agent jar, and the agent APK the native Windows
+  # build embeds: Windows builds start the agent as an installed app's instrumentation, Linux
+  # builds as an app_process (the Linux binary is the one measured for install size).
   linux:
     runs-on: ubuntu-latest
     steps:
@@ -136,10 +137,14 @@ jobs:
           # whole leaves it out.
           touch crates/presto/build.rs
           mkdir -p out
-          sh bench/ci/build-linux.sh out/presto
+          # PRESTO_BUILD_APK: the APK too, built beside the jar (not embedded in this binary).
+          PRESTO_BUILD_APK=1 sh bench/ci/build-linux.sh out/presto
           jar=$(find target/x86_64-unknown-linux-musl -name presto-agent.jar -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2)
           if [ -z "$jar" ]; then echo "::error::no presto-agent.jar under target/x86_64-unknown-linux-musl"; exit 1; fi
           cp "$jar" out/
+          apk=$(find target/x86_64-unknown-linux-musl -name presto-agent.apk -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2)
+          if [ -z "$apk" ]; then echo "::error::no presto-agent.apk under target/x86_64-unknown-linux-musl"; exit 1; fi
+          cp "$apk" out/
       # A/B: the base ref's agent jar too (its Windows build embeds it), built in a worktree.
       - name: Build the A/B base's agent
         if: inputs.ab_base != ''
@@ -174,7 +179,7 @@ jobs:
           name: harness-linux
           path: bin
 
-  # presto for Windows (with the Linux build's agent), the harness, and maestro-runner (no
+  # presto for Windows (with the APK the Linux job built), the harness, and maestro-runner (no
   # Windows release), built once for every bench job: the same source, toolchain and agent give
   # the same binaries, and each job built them for minutes. The harness only starts and times
   # processes: the harness profile (no LTO); presto, which is measured, stays on release.
@@ -200,9 +205,10 @@ jobs:
         with:
           go-version: "1.26"
           cache: false
-      - name: presto for Windows, with the Linux build's agent, and the harness
+      - name: presto for Windows, with the Linux job's agent APK, and the harness
         shell: pwsh
         run: |
+          $env:PRESTO_AGENT_APK = "${{ github.workspace }}\linux\presto-agent.apk"
           $env:PRESTO_AGENT_JAR = "${{ github.workspace }}\linux\presto-agent.jar"
           cargo build --locked --release -p presto
           if ($LASTEXITCODE -ne 0) { throw "the presto build failed" }
