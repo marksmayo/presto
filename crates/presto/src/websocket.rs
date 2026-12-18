@@ -184,6 +184,9 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// The most a peer's frame, chunk or body may claim: more is an error, not an allocation.
+pub const MAX_PEER_BYTES: usize = 256 << 20;
+
 /// Entry point for the fuzz target (fuzz/): built only under cargo-fuzz's `--cfg fuzzing`.
 #[cfg(fuzzing)]
 pub mod fuzzing {
@@ -211,10 +214,13 @@ fn read_message<R: BufRead, W: Write>(r: &mut R, w: &mut W, mask: &mut u32) -> R
             127 => {
                 let mut b = [0u8; 8];
                 r.read_exact(&mut b)?;
-                u64::from_be_bytes(b) as usize
+                usize::try_from(u64::from_be_bytes(b)).unwrap_or(usize::MAX)
             }
             n => n as usize,
         };
+        if len > MAX_PEER_BYTES {
+            bail!("the browser sent a frame of {len} bytes (presto reads at most {MAX_PEER_BYTES})");
+        }
         let mut key = [0u8; 4];
         if masked {
             r.read_exact(&mut key)?;
@@ -281,6 +287,17 @@ mod tests {
             assert_eq!(base64_decode(&base64(b)), b, "{:?}", base64(b));
         }
         assert_eq!(base64_decode("aGVs\nbG8="), b"hello", "a line break skipped");
+    }
+
+    #[test]
+    fn a_frame_claiming_more_than_the_cap_is_refused_before_it_is_allocated() {
+        let mut huge = vec![0x81, 127];
+        huge.extend_from_slice(&(1u64 << 40).to_be_bytes());
+        let e = read_message(&mut Cursor::new(huge), &mut Vec::new(), &mut 0).unwrap_err();
+        assert!(e.to_string().contains("1099511627776 bytes"), "{e}");
+        let mut over = vec![0x81, 127];
+        over.extend_from_slice(&(MAX_PEER_BYTES as u64 + 1).to_be_bytes());
+        assert!(read_message(&mut Cursor::new(over), &mut Vec::new(), &mut 0).is_err());
     }
 
     #[test]
