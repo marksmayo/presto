@@ -51,9 +51,9 @@ fn adb_server() {
                                 return;
                             }
                             let said: &[u8] = match serial.as_str() {
-                                "serial-ok" => b"listening {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
+                                "serial-ok" => b"listening token=0123456789abcdef0123456789abcdef {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
                                 "serial-missing" if script.starts_with("p=$(pidof") => b"missing\n",
-                                "serial-missing" => b"listening {}\n",
+                                "serial-missing" => b"listening token=0123456789abcdef0123456789abcdef {}\n",
                                 _ => b"boom\n",
                             };
                             let _ = s.write_all(said);
