@@ -536,14 +536,8 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
                 child.kill();
                 return Ok(Launched::Refused);
             }
-            #[cfg(instrument)]
-            Ok(line) if ready_line(&line).is_some() => {
-                let (display, token) = ready(&mut child, ready_line(&line).unwrap_or_default())?;
-                return Ok(Launched::Running(child, display, token));
-            }
-            #[cfg(not(instrument))]
-            Ok(line) if line.starts_with("listening") => {
-                let (display, token) = ready(&mut child, &line)?;
+            Ok(line) if ready_text(&line).is_some() => {
+                let (display, token) = ready(&mut child, ready_text(&line).unwrap_or_default())?;
                 return Ok(Launched::Running(child, display, token));
             }
             Ok(line) => said.push(line),
@@ -553,6 +547,17 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
             }
         }
     }
+}
+
+/// The agent's ready line in a line of the start's output: as the agent prints it, or (an
+/// instrumentation) as `am` prints its status stream.
+#[cfg(instrument)]
+fn ready_text(line: &str) -> Option<&str> {
+    instrument::ready_line(line)
+}
+#[cfg(not(instrument))]
+fn ready_text(line: &str) -> Option<&str> {
+    line.starts_with("listening").then_some(line)
 }
 
 /// What an agent's ready line says: the display (empty when it gave none) and its token. An agent
