@@ -6,7 +6,8 @@
 # A dry run (`dry_run`) builds, attests and checks everything but never makes a release: the
 # version is checked against Cargo.toml, and the publish job is skipped.
 #
-# build -> archives and per-archive checksums; sbom -> a CycloneDX SBOM and its checksum;
+# notices -> THIRD-PARTY-NOTICES; build -> archives (binary, LICENSE, notices) and per-archive
+# checksums; sbom -> a CycloneDX SBOM and its checksum;
 # attest -> SHA256SUMS over all of them and a build-provenance attestation for each line;
 # publish -> the release, then a check of what was published (bench/ci/verify-release.sh).
 name: release
@@ -36,9 +37,47 @@ env:
   DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
 
 jobs:
+  # Nothing is built or published unless the commit may be released. A real release needs the
+  # commit on main, the tag's version to be Cargo.toml's, and the CI checks green on that exact
+  # commit. A dry run may start from any branch: it runs the same checks in report-only mode.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read # the check runs of the commit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # main's history, for the ancestry check
+          persist-credentials: false
+      - name: Gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail=0
+          problem() { echo "::error::$1"; fail=1; }
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            problem "$GITHUB_SHA is not on main"
+          fi
+          have=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f 2)
+          if [ "${TAG#v}" != "$have" ]; then
+            problem "the tag $TAG is not Cargo.toml's version $have"
+          fi
+          gh api --paginate "repos/${{ github.repository }}/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | "\(.id) \(.name) \(.conclusion)"' > runs.txt
+          for check in clippy coverage linux linux-size; do
+            result=$(awk -v n="$check" '$2 == n { print $1, $3 }' runs.txt | sort -n | tail -n 1 | cut -d ' ' -f 2)
+            echo "$check: ${result:-missing}"
+            if [ "$result" != success ]; then problem "the $check check is ${result:-missing} on $GITHUB_SHA"; fi
+          done
+          if [ "$fail" = 1 ]; then
+            if [ "$DRY_RUN" = true ]; then echo "A dry run: a real release would fail here."; else exit 1; fi
+          fi
+
   # The arm64 runner images carry no Android SDK, and without one build.rs embeds no agent. This
   # runner has the SDK: it builds the agent once and the arm64 legs embed that jar.
   agent:
+    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -62,7 +101,7 @@ jobs:
           path: agent-jar/presto-agent.jar
 
   build:
-    needs: agent
+    needs: [agent, notices]
     strategy:
       fail-fast: false
       matrix:
@@ -158,16 +197,23 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: bash
         run: PRESTO_EXE="$PWD/dist/presto.exe" cargo test --locked -p presto --test windows_imports_crt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: notices
+          path: dist
       - name: Archive
         shell: bash
         run: |
           cd dist
+          # The licences of the code in the binary travel with it.
+          cp ../LICENSE LICENSE
+          [ -s THIRD-PARTY-NOTICES ] || { echo "no THIRD-PARTY-NOTICES to archive"; exit 1; }
           name="presto-${{ matrix.target }}"
           if [ "${{ matrix.kind }}" = tar ]; then
-            tar -czf "$name.tar.gz" presto
+            tar -czf "$name.tar.gz" presto LICENSE THIRD-PARTY-NOTICES
             archive="$name.tar.gz"
           else
-            7z a -tzip "$name.zip" presto.exe
+            7z a -tzip "$name.zip" presto.exe LICENSE THIRD-PARTY-NOTICES
             archive="$name.zip"
           fi
           if command -v sha256sum >/dev/null; then sum=$(sha256sum "$archive" | cut -d ' ' -f 1); else sum=$(shasum -a 256 "$archive" | cut -d ' ' -f 1); fi
@@ -181,7 +227,27 @@ jobs:
             dist/presto-*.zip
             dist/presto-*.sha256
 
+  # The licence texts of every crate the binary is built from, plus QuickJS and the Datafaker
+  # word lists: each archive carries the result next to the binary.
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - name: THIRD-PARTY-NOTICES
+        run: |
+          cargo install --locked --features cli cargo-about@0.9.3
+          mkdir -p notices
+          sh bench/ci/third-party-notices.sh notices/THIRD-PARTY-NOTICES
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: notices
+          path: notices/THIRD-PARTY-NOTICES
+
   sbom:
+    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -256,9 +322,10 @@ jobs:
         run: sh bench/ci/verify-release.sh dist
 
   publish:
-    needs: [build, sbom, attest]
+    needs: [gate, build, sbom, attest]
     if: ${{ !inputs.dry_run }} # a dry run never makes a release
     runs-on: ubuntu-latest
+    environment: release # required reviewers approve before anything is published
     permissions:
       contents: write # gh release create
     steps:

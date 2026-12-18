@@ -9,9 +9,15 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// The agent, built by build.rs from agent/android.
+#[cfg(instrument)]
+mod instrument;
+#[cfg(instrument)]
+pub use instrument::*;
+
+/// The agent, built by build.rs from agent/android: a jar, or in a build that starts the agent as
+/// an instrumentation (`cfg(instrument)`: Windows) an APK, which app_process runs as a jar too.
 pub static AGENT_JAR: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/presto-agent.jar"));
-/// The agent jar's FNV-1a hash, in its file name on the device and in `--version`.
+/// The agent's FNV-1a hash (an APK's without its signature), in its file name on the device and in `--version`.
 pub const AGENT_HASH: &str = env!("PRESTO_AGENT_HASH");
 
 const AGENT_PORT: u16 = 7999;
@@ -248,6 +254,9 @@ pub struct AndroidAgent {
     display: Display,
     /// Already torn down: dropping it must not stop the agent that replaced it.
     stopped: bool,
+    /// Running as the instrumentation of its app, not as an app_process of the shell's.
+    #[cfg(instrument)]
+    instrumented: bool,
 }
 
 /// Windows sleeps in 15.6 ms ticks by default: a 10 ms poll would wait 15.6 ms. This asks for
@@ -333,7 +342,10 @@ impl AndroidAgent {
             bail!("this build of presto has no Android agent (built without a JDK or Android SDK)");
         }
         fine_timer();
+        #[cfg(not(instrument))]
         let remote = format!("/data/local/tmp/{AGENT_NAME}-{AGENT_HASH}.jar");
+        #[cfg(instrument)]
+        let remote = instrument::remote_path();
         let port = local_port_for(&adb.serial);
         let forward = {
             let adb = adb.clone();
@@ -346,26 +358,13 @@ impl AndroidAgent {
         let prep = animations_off_script();
         let side = if animations_off { crate::adb_wire::AdbWire::local().shell(&adb.serial, &prep).ok() } else { None };
         let animations = if animations_off && side.is_none() { format!("{prep};") } else { String::new() };
-        let script = agent_start_script(&remote, &animations, true);
-        let (child, display, token) = match launch(adb, &script)? {
-            Launched::Missing => {
-                // Straight from memory through the adb server; `adb push` of a temp file if not.
-                if crate::adb_wire::AdbWire::local().push(&adb.serial, AGENT_JAR, &remote, 0o644).is_err() {
-                    let tmp = std::env::temp_dir().join(format!("{AGENT_NAME}-{}.jar", std::process::id()));
-                    std::fs::write(&tmp, AGENT_JAR)?;
-                    let pushed = adb.run(&["push", &tmp.to_string_lossy(), &remote]);
-                    let _ = std::fs::remove_file(&tmp);
-                    pushed?;
-                }
-                // The first script stopped any agent already: not again.
-                match launch(adb, &agent_start_script(&remote, &animations, false))? {
-                    Launched::Running(child, display, token) => (child, display, token),
-                    Launched::Missing => bail!("the agent is still missing on the device after pushing it"),
-                }
-            }
-            Launched::Running(child, display, token) => (child, display, token),
-        };
-        steps.mark("agent listening (app_process up)");
+        // As the instrumentation of the agent's app; app_process from the same file where that cannot be.
+        #[cfg(instrument)]
+        let start = instrument::start;
+        #[cfg(not(instrument))]
+        let start = start_app_process;
+        let (child, display, token, instrumented) = start(adb, &remote, &animations)?;
+        steps.mark(if instrumented { "agent listening (instrumentation up)" } else { "agent listening (app_process up)" });
 
         if let Some(mut side) = side {
             // Its output to its end: the shell has exited, the settings are written.
@@ -383,7 +382,7 @@ impl AndroidAgent {
         let mut client = AgentClient::connect(addr, &token)?;
         steps.mark("agent socket connected");
         client.set_timeout(Some(Duration::from_secs(60)))?;
-        let mut agent = AndroidAgent { adb: adb.clone(), child, client, display, stopped: false };
+        let mut agent = AndroidAgent { adb: adb.clone(), child, client, display, stopped: false, #[cfg(instrument)] instrumented };
         if agent.display == Display::default() {
             // An agent that could not read the display at start-up.
             let info = agent.client.call(serde_json::json!({ "op": "info" })).context("the agent does not answer")?;
@@ -400,7 +399,7 @@ impl AndroidAgent {
     /// for tests, with no adb or device behind it.
     #[doc(hidden)]
     pub fn stand_in(client: AgentClient, display: Display) -> Self {
-        AndroidAgent { adb: Adb::new("stand-in"), child: AgentShell::Nothing, client, display, stopped: false }
+        AndroidAgent { adb: Adb::new("stand-in"), child: AgentShell::Nothing, client, display, stopped: false, #[cfg(instrument)] instrumented: false }
     }
 
     /// `stand_in`, restarted as the stand-in listening at `again`.
@@ -428,25 +427,67 @@ impl AndroidAgent {
     }
 }
 
+/// What the housekeeping's pattern ends with: this build's agent files are `.jar`; with the
+/// instrumentation's APK and its install marker beside it, every file of an old agent.
+#[cfg(not(instrument))]
+const KEEP_EXT: &str = ".jar";
+#[cfg(instrument)]
+const KEEP_EXT: &str = "";
 /// The script that starts the agent from the jar at `remote`: stops one already running (with
 /// `stop`), runs `animations`, and says `missing` (doing nothing more) when the jar is not on
 /// the device. The agent makes its own token and says it on its ready line (see
 /// `listening_token`): in the arguments it would show in `ps` on the device.
 pub fn agent_start_script(remote: &str, animations: &str, stop: bool) -> String {
     let stop = if stop { STOP_AGENT } else { "" };
+    // The instrumentation's install marker is spoiled when the app_process agent runs: that is
+    // when the instrumentation did not start, so the app may be gone or broken.
+    let stale = if cfg!(instrument) { format!("echo stale > {remote}.installed; ") } else { String::new() };
     format!(
         // Other builds' agents stay (two builds sharing a device would push over each other's
         // on every run) unless unused for a week; starting an agent marks it used. That
         // housekeeping runs alongside the start, not before it: this start does not need it.
         "{stop} [ -f {remote} ] || {{ echo missing; exit 0; }}; \
-         (touch {remote}; find /data/local/tmp -maxdepth 1 -name '{AGENT_NAME}-*.jar' -mtime +7 -delete) & {animations} \
-         CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT}"
+         (touch {remote}; find /data/local/tmp -maxdepth 1 -name '{AGENT_NAME}-*{KEEP_EXT}' -mtime +7 -delete) & {animations} \
+         {stale}CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT}"
     )
+}
+
+/// Runs a start script (`script_for(stop)`): when the agent file is not on the device it is
+/// pushed first (from memory through the adb server, else `adb push` of a temp file) and the
+/// script run again without the stop, which the first one did.
+fn run_start(adb: &Adb, remote: &str, script_for: &dyn Fn(bool) -> String) -> Result<Launched> {
+    match launch(adb, &script_for(true))? {
+        Launched::Missing => {
+            if crate::adb_wire::AdbWire::local().push(&adb.serial, AGENT_JAR, remote, 0o644).is_err() {
+                let ext = if cfg!(instrument) { "apk" } else { "jar" };
+                let tmp = std::env::temp_dir().join(format!("{AGENT_NAME}-{}.{ext}", std::process::id()));
+                std::fs::write(&tmp, AGENT_JAR)?;
+                let pushed = adb.run(&["push", &tmp.to_string_lossy(), remote]);
+                let _ = std::fs::remove_file(&tmp);
+                pushed?;
+            }
+            match launch(adb, &script_for(false))? {
+                Launched::Missing => bail!("the agent is still missing on the device after pushing it"),
+                started => Ok(started),
+            }
+        }
+        started => Ok(started),
+    }
+}
+
+/// Starts the agent as an app_process from the file at `remote`: the shell it runs in, what it says
+/// of the display, and `false`: not an instrumentation.
+fn start_app_process(adb: &Adb, remote: &str, animations: &str) -> Result<(AgentShell, Display, String, bool)> {
+    let Launched::Running(child, display, token) = run_start(adb, remote, &|stop| agent_start_script(remote, animations, stop))? else { bail!("the agent did not start") };
+    Ok((child, display, token, false))
 }
 
 enum Launched {
     /// The jar is not on the device yet.
     Missing,
+    /// The device refused to install the agent's app.
+    #[cfg(instrument)]
+    Refused,
     Running(AgentShell, Display, String),
 }
 
@@ -490,13 +531,20 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
                 child.kill();
                 return Ok(Launched::Missing);
             }
+            #[cfg(instrument)]
+            Ok(line) if line.trim() == "install-failed" => {
+                child.kill();
+                return Ok(Launched::Refused);
+            }
+            #[cfg(instrument)]
+            Ok(line) if ready_line(&line).is_some() => {
+                let (display, token) = ready(&mut child, ready_line(&line).unwrap_or_default())?;
+                return Ok(Launched::Running(child, display, token));
+            }
+            #[cfg(not(instrument))]
             Ok(line) if line.starts_with("listening") => {
-                let display = line.find('{').and_then(|i| serde_json::from_str::<serde_json::Value>(&line[i..]).ok()).map(|v| display_from(&v)).unwrap_or_default();
-                let Some(token) = listening_token(&line) else {
-                    child.kill();
-                    bail!("the agent did not say a token on its ready line");
-                };
-                return Ok(Launched::Running(child, display, token.to_string()));
+                let (display, token) = ready(&mut child, &line)?;
+                return Ok(Launched::Running(child, display, token));
             }
             Ok(line) => said.push(line),
             Err(_) => {
@@ -505,6 +553,17 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
             }
         }
     }
+}
+
+/// What an agent's ready line says: the display (empty when it gave none) and its token. An agent
+/// that says no token cannot be reached: it is stopped.
+fn ready(child: &mut AgentShell, line: &str) -> Result<(Display, String)> {
+    let display = line.find('{').and_then(|i| serde_json::from_str::<serde_json::Value>(&line[i..]).ok()).map(|v| display_from(&v)).unwrap_or_default();
+    let Some(token) = listening_token(line) else {
+        child.kill();
+        bail!("the agent did not say a token on its ready line");
+    };
+    Ok((display, token.to_string()))
 }
 
 /// `launch` for tests: the display and token of the agent `script` starts, or what went wrong.
@@ -534,6 +593,8 @@ impl Drop for AndroidAgent {
         // for the next run, which rebinds it.
         self.client.quit();
         self.child.kill();
+        #[cfg(instrument)]
+        instrument::after_quit(&self.adb, self.instrumented);
     }
 }
 

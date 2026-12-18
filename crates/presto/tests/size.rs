@@ -72,9 +72,15 @@ fn the_embedded_agent_fits_its_budget() {
     // lost agent goes on from what the field shows): the jar is 16_346 with both.
     // Raised again, 2026-11-28, for the deep-link settle (M035: a link's settle ends 100 ms after
     // the app's last event): the jar is 16_450 with it.
-    // Raised again, 2026-12-18, for the token the agent makes and says on its ready line (not in its
-    // command line): the jar is 16_529 with it. #322 grows the jar too: the second to land may need more.
-    const AGENT_BUDGET: usize = 16_580;
+    // The APK of the builds that start the agent as an instrumentation (Windows: the Linux and
+    // macOS builds embed the jar, unchanged), 2026-12-17: a manifest, a signing block, and the
+    // instrumentation class: 19_507 signed by build.rs with no gap before the signing block.
+    // Raised for the non-instrument jar, 2026-12-18, for the token the agent makes and says on its ready
+    // line (not in its command line): a measured bump, see the pull request.
+    #[cfg(not(instrument))]
+    const AGENT_BUDGET: usize = 16_600;
+    #[cfg(instrument)]
+    const AGENT_BUDGET: usize = 19_600;
     let n = presto::android::AGENT_JAR.len();
     assert!(n > 0 && n <= AGENT_BUDGET, "the agent jar is {n} bytes, over the budget of {AGENT_BUDGET}");
 }
