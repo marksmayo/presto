@@ -614,6 +614,30 @@ impl Plan<'_> {
     }
 }
 
+/// The folder a failed Android run's captures go to (capture_failure), when set; off otherwise.
+pub const FAILURE_CAPTURES_VAR: &str = "PRESTO_BENCH_FAILURE_CAPTURES";
+
+/// What the device shows right after a failed run, for why it failed, into `dir`: the input
+/// state (a pointer still down), the frames the benchmark app drew, the focused window, and two
+/// screenshots `pause` apart (`shots.txt` says whether their bytes are the same, a frozen screen).
+/// Each is what adb answered, empty when it could not be run.
+pub fn capture_failure(adb: &std::path::Path, serial: &str, dir: &std::path::Path, pause: Duration) {
+    let ask = |args: &[&str]| Command::new(adb).args(["-s", serial]).args(args).stdin(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+    let _ = std::fs::create_dir_all(dir);
+    let save = |name: &str, bytes: &[u8]| {
+        let _ = std::fs::write(dir.join(name), bytes);
+    };
+    save("input.txt", &ask(&["shell", "dumpsys", "input"]));
+    save("gfxinfo.txt", &ask(&["shell", "dumpsys", "gfxinfo", "dev.speedrun.bench", "framestats"]));
+    save("window.txt", &ask(&["shell", "dumpsys", "window", "windows"]));
+    let first = ask(&["exec-out", "screencap", "-p"]);
+    std::thread::sleep(pause);
+    let second = ask(&["exec-out", "screencap", "-p"]);
+    save("shot1.png", &first);
+    save("shot2.png", &second);
+    save("shots.txt", if first == second { b"identical\n" } else { b"different\n" });
+}
+
 pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
     let mut runs = Vec::new();
     let tools: Vec<Tool> = plan.tools.iter().map(|t| t.on_device(plan.serial)).collect();
@@ -697,6 +721,13 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                     let ok = passed(scenario, &m);
                     failed = !ok;
                     plan.keep(scenario, &format!("{}-{i}", tool.name), &m);
+                    // After the timed run, before the next reset: the device is as the failure left it.
+                    if android && !ok {
+                        if let Some(dir) = std::env::var_os(FAILURE_CAPTURES_VAR) {
+                            let dir = std::path::Path::new(&dir).join(format!("{}-{}-{i}", scenario.replace('/', "_"), tool.name));
+                            capture_failure(std::path::Path::new("adb"), plan.serial, &dir, Duration::from_secs(1));
+                        }
+                    }
                     (plan.progress)(&format!(
                         "{scenario:<11} {:<16} #{i} {:>8.0} ms  {}{}",
                         tool.name,

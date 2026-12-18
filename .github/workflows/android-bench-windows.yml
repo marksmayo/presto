@@ -360,6 +360,10 @@ jobs:
         run: ./bench/ci/setup-windows.ps1
       - name: Run
         shell: pwsh
+        env:
+          # After a failed run the harness saves what the device shows here (input, frames,
+          # screenshots); the debug artifact carries it.
+          PRESTO_BENCH_FAILURE_CAPTURES: ${{ runner.temp }}\failure-captures
         # A/B: this ref's native build and the base's (presto-base) take turns run by run on
         # this emulator, the harness alternating who goes first by round.
         run: |
@@ -397,6 +401,8 @@ jobs:
         if: always()
         continue-on-error: true
         shell: pwsh
+        env:
+          PRESTO_BENCH_FAILURE_CAPTURES: ${{ runner.temp }}\failure-captures
         run: ./bench/ci/debug-windows.ps1 -Out presto-debug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
