@@ -42,7 +42,8 @@ and `musl-gcc`, a static binary like the x86_64 one). Each job then:
 - runs a smoke test on the runner that built it (`presto --version`, `presto --help` and
   `presto doctor`, which needs no device and must run its checks);
 - records the binary's size in the job summary;
-- archives the binary and writes a SHA-256 checksum file next to it.
+- archives the binary with `LICENSE` and `THIRD-PARTY-NOTICES` and writes a SHA-256 checksum
+  file next to it.
 
 The arm64 Linux and Windows and the Intel macOS builds get that smoke test and nothing more;
 `docs/supported-versions.md` says so.
@@ -54,6 +55,10 @@ table, `install.sh`, the packaging templates and these docs disagree.
 
 The rest of the workflow, in order:
 
+- `notices` installs `cargo-about` (a pinned version, `--locked`) and runs
+  `bench/ci/third-party-notices.sh`: the licence text of every crate in `Cargo.lock` (configured
+  by `about.toml`, which accepts the same licences as `deny.toml`), then QuickJS and the Datafaker
+  licences (`packaging/third-party-assets.md`). `build` puts the file in every archive.
 - `sbom` installs `cargo-cyclonedx` (a pinned version, `--locked`) and writes the SBOM:
   `presto-<version>.cdx.json`, a CycloneDX 1.5 list of every crate the `presto` binary is built
   from (taken from `Cargo.lock`), with its own `.sha256`.

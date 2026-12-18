@@ -379,6 +379,166 @@ fn the_release_smoke_test_cannot_hang() {
     assert!(step.contains("timeout-minutes:"), "the Smoke test step needs a timeout-minutes");
 }
 
+// ---- The release gate: a release is main's commit, tagged for Cargo.toml's version, with green CI. ----
+
+/// The jobs a job's `needs:` names (`needs: a` or `needs: [a, b]`).
+fn needs_of(job: &str) -> Vec<String> {
+    for l in job.lines() {
+        if let Some(rest) = l.trim().strip_prefix("needs:") {
+            return rest.trim().trim_matches(|c| c == '[' || c == ']').split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        }
+    }
+    Vec::new()
+}
+
+/// The names of a workflow's jobs, in order.
+fn job_names(text: &str) -> Vec<String> {
+    let jobs_at = text.lines().position(|l| l.trim_end() == "jobs:").expect("a jobs: block");
+    text.lines()
+        .skip(jobs_at + 1)
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   ") && l.trim_end().ends_with(':') && !l.trim_start().starts_with('#'))
+        .map(|l| l.trim().trim_end_matches(':').to_string())
+        .collect()
+}
+
+/// Whether `job` waits for `target`, directly or through the jobs it needs.
+fn waits_for(text: &str, job: &str, target: &str) -> bool {
+    let mut seen = vec![job.to_string()];
+    let mut todo = vec![job.to_string()];
+    while let Some(j) = todo.pop() {
+        for n in needs_of(&job_text(text, &j).unwrap_or_default()) {
+            if n == target {
+                return true;
+            }
+            if !seen.contains(&n) {
+                seen.push(n.clone());
+                todo.push(n);
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn the_needs_readers_read_needs() {
+    let wf = "jobs:\n  a:\n    steps: []\n  b:\n    needs: a\n  c:\n    needs: [a, b]\n  d:\n    needs: c\n";
+    assert_eq!(job_names(wf), ["a", "b", "c", "d"]);
+    assert_eq!(needs_of(&job_text(wf, "a").unwrap()), Vec::<String>::new());
+    assert_eq!(needs_of(&job_text(wf, "b").unwrap()), ["a"]);
+    assert_eq!(needs_of(&job_text(wf, "c").unwrap()), ["a", "b"]);
+    assert!(waits_for(wf, "d", "a"));
+    assert!(!waits_for(wf, "a", "d"));
+    assert!(!waits_for(wf, "b", "c"));
+}
+
+#[test]
+fn every_release_job_waits_for_the_gate() {
+    let wf = repo_file(".github/workflows/release.yml");
+    assert!(job_text(&wf, "gate").is_some(), "release.yml has a `gate` job");
+    for job in job_names(&wf) {
+        if job != "gate" {
+            assert!(waits_for(&wf, &job, "gate"), "the `{job}` job must wait for the gate");
+        }
+    }
+    // The jobs that start the work and the one that publishes name it themselves.
+    for job in ["agent", "sbom", "publish"] {
+        assert!(needs_of(&job_text(&wf, job).unwrap()).contains(&"gate".to_string()), "`{job}` needs the gate directly");
+    }
+    assert!(needs_of(&job_text(&wf, "gate").unwrap()).is_empty(), "the gate is first");
+}
+
+#[test]
+fn the_gate_checks_main_the_version_and_ci() {
+    let wf = repo_file(".github/workflows/release.yml");
+    let gate = job_text(&wf, "gate").expect("a gate job");
+    assert!(gate.contains("git merge-base --is-ancestor"), "the commit must be reachable from main");
+    assert!(gate.contains("origin/main"));
+    assert!(gate.contains("fetch-depth: 0"), "the checkout has main's history");
+    assert!(gate.contains("persist-credentials: false"));
+    assert!(gate.contains("Cargo.toml") && gate.contains("TAG"), "the tag's version is Cargo.toml's");
+    assert!(gate.contains("commits/$GITHUB_SHA/check-runs") || gate.contains("commits/${{ github.sha }}/check-runs"), "the check runs of that exact commit");
+    assert!(gate.contains("${{ github.repository }}"));
+    assert!(gate.contains("clippy coverage linux linux-size"), "the gate requires exactly the clippy, coverage, linux and linux-size checks");
+    // A dry run reports and never fails; a real release fails.
+    assert!(gate.contains("DRY_RUN"), "the gate reads the dry-run flag");
+    assert!(gate.contains("would fail"), "a dry run prints what would fail");
+    assert!(gate.contains("exit 1"), "a real release fails the job");
+    assert!(!gate.contains("continue-on-error"), "the gate is not allowed to be skipped over");
+    assert!(!gate.contains("gh release"), "the gate touches no release");
+}
+
+#[test]
+fn the_gate_alone_reads_checks() {
+    let wf = repo_file(".github/workflows/release.yml");
+    let gate = job_text(&wf, "gate").expect("a gate job");
+    assert!(gate.contains("checks: read"), "the gate reads check runs");
+    assert!(gate.contains("contents: read"));
+    assert!(!gate.contains(": write"), "the gate writes nothing");
+    for job in job_names(&wf) {
+        if job != "gate" {
+            assert!(!job_text(&wf, &job).unwrap().contains("checks:"), "`{job}` has no checks permission");
+        }
+    }
+    // The top-level default stays read-only (the other guard).
+    assert!(!wf.contains("checks: write"));
+}
+
+#[test]
+fn publish_waits_for_a_reviewed_release_environment() {
+    let wf = repo_file(".github/workflows/release.yml");
+    let publish = job_text(&wf, "publish").expect("a publish job");
+    assert!(publish.lines().any(|l| l.split('#').next().unwrap().trim_end() == "    environment: release"), "publish runs in the `release` environment (required reviewers)");
+    for job in job_names(&wf) {
+        if job != "publish" {
+            assert!(!job_text(&wf, &job).unwrap().contains("environment:"), "only publish uses an environment");
+        }
+    }
+}
+
+#[test]
+fn every_release_archive_carries_the_licence_and_the_third_party_notices() {
+    let wf = repo_file(".github/workflows/release.yml");
+    // The notices are generated once, by a pinned cargo-about, and handed to every build leg.
+    let notices = job_text(&wf, "notices").expect("release.yml has a `notices` job");
+    assert!(notices.contains("cargo install --locked") && notices.contains("cargo-about@"), "a pinned, locked cargo-about");
+    assert!(notices.contains("bench/ci/third-party-notices.sh"), "generated by the script");
+    assert!(notices.contains("name: notices") && notices.contains("actions/upload-artifact@"), "and uploaded");
+    let build = job_text(&wf, "build").expect("a build job");
+    assert!(build.contains("notices"), "build waits for and downloads the notices");
+    // The Archive step copies both files next to the binary, for the tar and the zip.
+    let at = build.find("- name: Archive").expect("an Archive step");
+    let archive = &build[at..];
+    let archive = &archive[..archive.find("- uses:").unwrap_or(archive.len())];
+    assert!(archive.contains("cp ../LICENSE") && archive.contains("THIRD-PARTY-NOTICES"), "Archive copies both files");
+    assert!(archive.contains("tar -czf \"$name.tar.gz\" presto LICENSE THIRD-PARTY-NOTICES"), "the tar holds them");
+    assert!(archive.contains("presto.exe LICENSE THIRD-PARTY-NOTICES"), "the zip holds them");
+    // And the release-time check lists the archives and fails when either is missing.
+    let script = repo_file("bench/ci/verify-release.sh");
+    assert!(script.contains("== archive contents"), "verify-release.sh checks the archive contents");
+    assert!(script.contains("tar -tzf") && script.contains("unzip -Z1"), "by listing tarballs and zips");
+    assert!(script.contains("LICENSE") && script.contains("THIRD-PARTY-NOTICES"), "for both files");
+}
+
+#[test]
+fn the_notices_generator_is_configured_like_cargo_deny() {
+    let about = repo_file("about.toml");
+    let deny = repo_file("deny.toml");
+    for lic in ["MIT", "Apache-2.0", "Unicode-3.0", "BSD-3-Clause", "ISC"] {
+        let quoted = format!("\"{lic}\"");
+        assert!(about.contains(&quoted) && deny.contains(&quoted), "{lic} is accepted by both about.toml and deny.toml");
+    }
+    for target in ["x86_64-unknown-linux-musl", "aarch64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
+        assert!(about.contains(target), "about.toml covers {target}");
+    }
+    // What no crate carries: QuickJS and the Datafaker word lists.
+    let assets = repo_file("packaging/third-party-assets.md");
+    assert!(assets.contains("Fabrice Bellard") && assets.contains("QuickJS"));
+    assert!(assets.contains("Datafaker") && assets.contains("Apache License"));
+    let script = repo_file("bench/ci/third-party-notices.sh");
+    assert!(script.contains("cargo about generate --locked"), "generated from Cargo.lock");
+    assert!(script.contains("packaging/third-party-assets.md") && script.contains("datafaker/LICENSE"));
+}
+
 #[test]
 fn security_md_warns_that_mcp_and_do_run_host_code() {
     // The MCP `run` tool and `presto do` take flow YAML, and a flow can run host commands.

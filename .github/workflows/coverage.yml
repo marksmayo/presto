@@ -59,7 +59,9 @@ jobs:
         # `cargo test --release -p presto --test size`). Nor a test of how fast a decode is:
         # instrumented code is slower (the plain test jobs time it).
         run: |
-          cargo llvm-cov --locked --no-report --release --workspace -- --exact \
+          # presto/instrument: the agent's start as an installed app's instrumentation, which
+          # Windows builds always have and the Linux and macOS builds leave out (their size).
+          cargo llvm-cov --locked --no-report --release --workspace --features presto/instrument -- --exact \
             --skip release::the_binary_fits_its_budget --skip release::no_name_resolver_is_linked \
             --skip linux::unwind_tables_are_stripped --skip linux::no_notes_comments_or_build_id \
             --skip linux::panic_messages_carry_no_build_paths --skip linux::the_release_is_static \
