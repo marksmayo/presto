@@ -97,6 +97,11 @@ Installs the presto skill for AI coding agents as `SKILL.md` in `DIR` (default
 Serves the Model Context Protocol (JSON-RPC, one message per line) on stdin and stdout, for AI
 agents. The device is connected when a tool first needs it: `--device`, or the first one found.
 
+**Security:** the MCP `run` tool takes flow YAML, and a flow can run host code (`runShell`,
+`runScript`, `http`). Connect only MCP clients you trust, and run an agent in a sandbox. See
+[SECURITY.md](../SECURITY.md) for the threat model (a prompt-injected agent) and how to reduce
+the risk. The same applies to `presto do`.
+
 ### Sessions: `presto session`, `look`, `do`
 
 A session keeps one device connected so you can drive an app a command at a time.
