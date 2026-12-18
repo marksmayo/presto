@@ -75,6 +75,11 @@ fn a_hung_tool_is_stopped_and_a_working_one_passes_through() {
     let e = presto::ios::IosDevice::connect(&udid).map(|_| ()).unwrap_err();
     assert!(format!("{e:#}").contains(".xctestrun"), "{e:#}");
     assert!(std::fs::read_to_string(find_log(&home)).unwrap().contains("built"));
+    // A program run with arguments (sqlite3's way): its output, or the limit.
+    let o = presto::bounded::run("sh", &["-c", "echo hi"], 5).unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "hi");
+    let e = quickly(|| presto::bounded::run("sleep", &["60"], 5)).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
     let _ = std::fs::remove_dir_all(&root);
 }
 
