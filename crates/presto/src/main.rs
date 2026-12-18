@@ -189,9 +189,12 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     Ok(0)
 }
 
+/// The most the session's answer line may be (its log or flow): a longer one is an error.
+const MAX_REPLY_LINE: u64 = 16 << 20;
+
 /// Sends a request to the running session; the reply's text and exit status.
 fn session_request(mut req: serde_json::Value) -> Result<(u8, String)> {
-    use std::io::BufRead;
+    use std::io::{BufRead, Read};
     let file = session_file();
     let state: serde_json::Value = std::fs::read_to_string(&file)
         .ok()
@@ -205,7 +208,10 @@ fn session_request(mut req: serde_json::Value) -> Result<(u8, String)> {
     })?;
     writeln!(stream, "{req}")?;
     let mut line = String::new();
-    std::io::BufReader::new(&stream).read_line(&mut line)?;
+    std::io::BufReader::new(&stream).take(MAX_REPLY_LINE).read_line(&mut line)?;
+    if line.len() as u64 >= MAX_REPLY_LINE && !line.ends_with('\n') {
+        bail!("the session's answer is over {MAX_REPLY_LINE} bytes");
+    }
     let reply: serde_json::Value = serde_json::from_str(&line).map_err(|_| anyhow!("the session ended without an answer"))?;
     Ok((reply["code"].as_u64().unwrap_or(2) as u8, reply["text"].as_str().unwrap_or("").to_string()))
 }
