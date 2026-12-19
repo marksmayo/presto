@@ -65,7 +65,7 @@ REWRITES = {
         ("- assertNotVisible:\n    id: chat-panel\n", "- assertNotVisible: Hi! How can we help?\n"),
     ],
     "otp_auto_advance": [
-        ("- tapOn:\n    id: otp-input-0\n", "- tapOn: Enter code\n"),
+        ("- tapOn:\n    id: otp-input-0\n", "- tapOn:\n    point: 18%,30%\n"),
         ("- assertVisible:\n    id: otp-input-1\n    focused: true\n", ""),
         ("- assertVisible:\n    id: otp-input-5\n    focused: true\n", ""),
     ],
@@ -84,6 +84,13 @@ REWRITES = {
 }
 
 
+# A sheet with a "Not Now" button can be in front of the page when a flow starts (3 of 5 login_form
+# runs: the Email tap took 20 s and the typed email was lost to the sheet). Each is (the step, the
+# optional dismissal put before it); a run with no sheet waits only a moment on the tap.
+SHEET_FIRST = {
+    "login_form": ("- tapOn: Email\n", "- tapOn:\n    text: Not Now\n    optional: true\n"),
+}
+
 
 def translate(name):
     text = open(os.path.join(SOURCE, f"{name}.yaml"), encoding="utf8", newline="").read().replace("\r\n", "\n")
@@ -94,6 +101,10 @@ def translate(name):
     for old, new in REWRITES.get(name, []):
         assert old in steps, f"{name}: {old!r} is not in its steps"
         steps = steps.replace(old, new)
+    for name_, (step, sheet) in SHEET_FIRST.items():
+        if name_ == name:
+            assert step in steps, f"{name}: {step!r} is not in its steps"
+            steps = steps.replace(step, sheet + step, 1)
     head = f"# {title.group(1).strip()} in the simulator's Safari: the flow of bench/web-flows/{name}.yaml, translated by bench/ci/safari-ios-flows.py.\n" if title else ""
     return f"{head}appId: com.apple.mobilesafari\n---\n- launchApp:\n    stopApp: false\n- openLink: {url}\n{steps}"
 
