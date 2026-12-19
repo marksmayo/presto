@@ -15,6 +15,10 @@ on:
       tools:
         description: "Tools to run (comma-separated); empty for all"
         default: ""
+      animations:
+        description: "Leave the device's animation scales at 1.0 for the whole run (presto otherwise turns them off while it runs)"
+        type: boolean
+        default: false
       ab_base:
         description: "A/B: a ref whose native Windows presto each job runs in turn with this one's, run by run on the same emulator (presto-windows alone; results per side as presto-windows and presto-base)"
         default: ""
@@ -269,6 +273,7 @@ jobs:
       PRESTO_LINUX_DIR: ${{ github.workspace }}\linux
       # The tools to set up (setup-windows.ps1): those of the tools input; all when empty.
       BENCH_TOOLS: ${{ inputs.tools }}
+      PRESTO_BENCH_KEEP_ANIMATIONS: ${{ inputs.animations }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The emulator first: it cold-boots for minutes, and everything below is set up while it
