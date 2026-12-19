@@ -2,8 +2,10 @@
 //! device's screen and drive the app with flow commands, one call at a time. The device stays
 //! connected between calls; it is connected on the first call that needs it.
 //!
-//! Tools: `look` (what is on screen, a line per element), `run` (flow commands as YAML, then
-//! each step's result and the screen after), `screenshot` (a PNG).
+//! Tools: `look` (what is on screen, a line per element), `screenshot` (a PNG), and `run` (flow
+//! commands as YAML, then each step's result and the screen after). `run` changes the device
+//! (and a flow can run host code), so it is listed and callable only when the server is started
+//! with `--allow-control`.
 
 use crate::device::Device;
 use crate::flow::parse_flow;
@@ -19,13 +21,14 @@ pub struct McpServer {
     connect: DeviceFactory,
     device: Option<Box<dyn Device>>,
     app_id: Option<String>,
+    allow_control: bool,
 }
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 
 impl McpServer {
-    pub fn new(connect: DeviceFactory) -> Self {
-        McpServer { connect, device: None, app_id: None }
+    pub fn new(connect: DeviceFactory, allow_control: bool) -> Self {
+        McpServer { connect, device: None, app_id: None, allow_control }
     }
 
     /// The reply to one JSON-RPC message; notifications get none.
@@ -43,7 +46,13 @@ impl McpServer {
                 ]))
             }
             "ping" => Ok(fixed("{}")),
-            "tools/list" => Ok(fixed(TOOLS)),
+            "tools/list" => {
+                let mut tools = fixed(TOOLS);
+                if !self.allow_control {
+                    tools["tools"].as_array_mut().expect("a list").retain(|t| t["name"] != "run");
+                }
+                Ok(tools)
+            }
             "tools/call" => Ok(self.call_tool(&msg["params"])),
             _ => Err((-32601, format!("method {method} is not supported"))),
         };
@@ -64,6 +73,7 @@ impl McpServer {
         let args = &params["arguments"];
         let outcome = match params["name"].as_str().unwrap_or("") {
             "look" => self.device().and_then(|d| d.screen()).map(|s| (describe_screen(&s), false)),
+            "run" if !self.allow_control => Ok(("run is off: presto mcp was started without --allow-control, so it only looks. Restart it with `presto mcp --allow-control` to let this client drive the device".into(), true)),
             "run" => self.run(args),
             "screenshot" => {
                 return match self.device().and_then(|d| d.screenshot()) {
@@ -138,7 +148,7 @@ pub fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
     Value::Object(m)
 }
 
-const INSTRUCTIONS: &str = "Drive an app (Android, iOS) or a web page: `look` to see the screen, `run` to execute Maestro flow commands (tapOn, inputText, assertVisible, swipe...), `screenshot` for a picture.";
+const INSTRUCTIONS: &str = "Drive an app (Android, iOS) or a web page: `look` to see the screen, `screenshot` for a picture, and, only when presto mcp was started with --allow-control, `run` to execute Maestro flow commands (tapOn, inputText, assertVisible, swipe...).";
 
 const TOOLS: &str = r#"{"tools": [
     {

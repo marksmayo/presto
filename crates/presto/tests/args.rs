@@ -94,7 +94,8 @@ fn test_options_have_maestros_defaults_and_its_no_op_flags() {
 fn every_command_parses() {
     assert!(matches!(ok(&["lint", "a.yaml", "b", "--headless"]).command, Command::Lint(l) if l.paths.len() == 2));
     assert!(matches!(ok(&["devices"]).command, Command::Devices));
-    assert!(matches!(ok(&["mcp"]).command, Command::Mcp));
+    assert!(matches!(ok(&["mcp"]).command, Command::Mcp { allow_control: false }));
+    assert!(matches!(ok(&["mcp", "--allow-control"]).command, Command::Mcp { allow_control: true }));
     assert!(matches!(ok(&["doctor"]).command, Command::Doctor));
     assert!(matches!(ok(&["screenshot"]).command, Command::Screenshot { path: None }));
     assert!(matches!(ok(&["screenshot", "s.png"]).command, Command::Screenshot { path: Some(p) } if p.as_os_str() == "s.png"));

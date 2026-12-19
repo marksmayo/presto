@@ -49,7 +49,7 @@ fn main() -> ExitCode {
         Command::Lint(a) => lint(a),
         Command::Devices => list_devices(&cli.platform),
         Command::Hierarchy { all } => hierarchy(&cli, *all),
-        Command::Mcp => mcp(&cli),
+        Command::Mcp { allow_control } => mcp(&cli, *allow_control),
         Command::Skills { dir, print } => skills(dir.clone(), *print),
         Command::Doctor => doctor(&cli.platform),
         Command::Update { check } => presto::update::run(*check),
@@ -440,7 +440,7 @@ fn pick_devices(cli: &Cli, want: usize) -> Result<Vec<String>> {
     Ok(chosen)
 }
 
-fn mcp(cli: &Cli) -> Result<u8> {
+fn mcp(cli: &Cli, allow_control: bool) -> Result<u8> {
     use std::io::BufRead;
     let device = cli.device.clone();
     let platform = cli.platform.clone();
@@ -455,7 +455,7 @@ fn mcp(cli: &Cli) -> Result<u8> {
             }
         };
         connect(&platform, &serial, true)
-    }));
+    }), allow_control);
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();
     for line in stdin.lock().lines() {

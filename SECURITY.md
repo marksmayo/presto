@@ -37,8 +37,8 @@ machine to whatever address the script gives. The `output`, environment variable
 `maestro` globals are visible to scripts. Treat a flow from someone else as you would a shell
 script: read it before you run it. The JavaScript engine is not a security sandbox.
 
-**MCP and `presto do` run host code for whoever can call them.** `presto mcp` (the MCP `run`
-tool) and `presto do` (through a session) take flow commands as YAML text and run them with the
+**MCP and `presto do` run host code for whoever can call them.** `presto mcp --allow-control`
+(the MCP `run` tool, which is off unless that flag is given) and `presto do` (through a session) take flow commands as YAML text and run them with the
 same runner as a flow file. That includes `runShell` (a shell command on your machine),
 `runScript` and `evalScript` (JavaScript that can `require()` files and call `http`), `runFlow`
 paths, and `http`. There is no allow-list and no confirmation. Whoever can send a request to
