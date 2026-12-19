@@ -69,21 +69,17 @@ mod unix {
                 unsafe { libc::kill(*pid as libc::pid_t, libc::SIGKILL) };
             }
         }
+        // The processes just killed may hold files a moment longer.
+        std::thread::sleep(Duration::from_millis(50));
         for item in &all {
             if let Item::Path(p) = item {
-                // The processes just killed may hold files a moment longer.
-                for _ in 0..50 {
-                    if std::fs::remove_dir_all(p).is_ok() || !p.exists() {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
+                let _ = std::fs::remove_dir_all(p);
             }
         }
     }
 
     /// Ends the process with `sig`, as it would have ended without a handler.
-    fn reraise(sig: libc::c_int) {
+    pub fn reraise(sig: libc::c_int) {
         // SAFETY: restoring the default action and raising the signal again.
         unsafe {
             libc::signal(sig, libc::SIG_DFL);
@@ -111,9 +107,7 @@ mod unix {
         // SAFETY: pipe fills the two descriptors; fcntl and sigaction are plain calls on them
         // and on zeroed, then filled, structs.
         unsafe {
-            if libc::pipe(fds.as_mut_ptr()) != 0 {
-                return;
-            }
+            if libc::pipe(fds.as_mut_ptr()) != 0 { return; }
             // Not handed on to the browsers and adb this run starts.
             for fd in fds {
                 libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
@@ -125,10 +119,8 @@ mod unix {
                 act.sa_flags = libc::SA_RESTART;
                 libc::sigemptyset(&mut act.sa_mask);
                 let mut old: libc::sigaction = std::mem::zeroed();
-                if libc::sigaction(sig, &act, &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
-                    // Ignored by whoever started presto (nohup, a background job): stays so.
-                    libc::sigaction(sig, &old, std::ptr::null_mut());
-                }
+                // Ignored by whoever started presto (nohup, a background job): stays so.
+                if libc::sigaction(sig, &act, &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN { libc::sigaction(sig, &old, std::ptr::null_mut()); }
             }
         }
         let read = fds[0];
@@ -138,16 +130,14 @@ mod unix {
             if unsafe { libc::read(read, (&raw mut byte).cast(), 1) } == 1 {
                 run();
                 LAST.store(i32::from(byte), Ordering::SeqCst);
-                if !HOLD.load(Ordering::SeqCst) {
-                    reraise(i32::from(byte));
-                }
+                if !HOLD.load(Ordering::SeqCst) { reraise(i32::from(byte)); }
             }
         });
     }
 }
 
 #[cfg(unix)]
-pub use unix::{hold_exit, last_signal};
+pub use unix::{hold_exit, last_signal, reraise};
 
 /// Notes a process this run started (and with `tree` the processes under it): a signal kills it.
 pub fn watch_pid(pid: u32, tree: bool) {

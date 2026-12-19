@@ -31,6 +31,8 @@ fn a_signal_kills_what_is_noted_removes_the_folders_and_ends_the_run() {
     cleanup::forget_pid(kept.id());
     let mut doomed = sleeper();
     cleanup::watch_pid(doomed.id(), true);
+    let mut plain = sleeper();
+    cleanup::watch_pid(plain.id(), false);
     let dir = tempfile::tempdir().unwrap();
     let (taken, spared) = (dir.path().join("profile"), dir.path().join("kept"));
     for d in [&taken, &spared] {
@@ -50,6 +52,7 @@ fn a_signal_kills_what_is_noted_removes_the_folders_and_ends_the_run() {
     }
     assert_eq!(cleanup::last_signal(), libc::SIGTERM);
     assert_eq!(doomed.wait().unwrap().signal(), Some(libc::SIGKILL));
+    assert_eq!(plain.wait().unwrap().signal(), Some(libc::SIGKILL));
     assert!(!taken.exists());
     assert!(spared.exists());
     assert!(kept.try_wait().unwrap().is_none());
@@ -122,4 +125,23 @@ fn an_ignored_sigint_stays_ignored() {
 #[test]
 fn sigint_ends_the_run_after_its_teardown() {
     interrupted_by(libc::SIGINT);
+}
+
+/// What ends the process: the signal again with its default action. Blocked here, it stays
+/// pending, so the test goes on.
+#[test]
+fn the_end_raises_the_signal_with_its_default_action() {
+    // SAFETY: a mask for this thread only; the signal is left pending and dies with the thread.
+    unsafe {
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, libc::SIGUSR2);
+        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
+        libc::signal(libc::SIGUSR2, libc::SIG_IGN);
+    }
+    cleanup::reraise(libc::SIGUSR2);
+    // SAFETY: reading back this thread's action for the signal.
+    let mut now: libc::sigaction = unsafe { std::mem::zeroed() };
+    unsafe { libc::sigaction(libc::SIGUSR2, std::ptr::null(), &mut now) };
+    assert_eq!(now.sa_sigaction, libc::SIG_DFL);
 }
