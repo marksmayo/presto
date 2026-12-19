@@ -640,29 +640,24 @@ mod macos {
 
 #[cfg(windows)]
 mod win {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Foundation::{CloseHandle, DuplicateHandle, DUPLICATE_SAME_ACCESS, FILETIME, HANDLE};
+    use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::{FILETIME, HANDLE};
     use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    use windows_sys::Win32::System::Threading::GetProcessTimes;
 
-    /// A duplicate of a child's process handle, valid after the child exits.
-    pub struct Handle(HANDLE);
+    /// A duplicate of a child's process handle, valid after the child exits; closed on drop.
+    pub struct Handle(OwnedHandle);
 
     impl Handle {
         pub fn of(child: &std::process::Child) -> Option<Handle> {
-            let mut dup: HANDLE = std::ptr::null_mut();
-            // SAFETY: the source handle is the live child's; the duplicate is closed in Drop.
-            let ok = unsafe {
-                DuplicateHandle(GetCurrentProcess(), child.as_raw_handle() as HANDLE, GetCurrentProcess(), &mut dup, 0, 0, DUPLICATE_SAME_ACCESS)
-            };
-            (ok != 0).then_some(Handle(dup))
+            child.as_handle().try_clone_to_owned().ok().map(Handle)
         }
 
         pub fn peak_working_set_kb(&self) -> Option<f64> {
             let mut c: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
             c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
             // SAFETY: c is a properly sized PROCESS_MEMORY_COUNTERS.
-            let ok = unsafe { GetProcessMemoryInfo(self.0, &mut c, c.cb) };
+            let ok = unsafe { GetProcessMemoryInfo(self.0.as_raw_handle() as HANDLE, &mut c, c.cb) };
             (ok != 0).then(|| c.PeakWorkingSetSize as f64 / 1024.0)
         }
 
@@ -670,14 +665,14 @@ mod win {
             let z = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
             let (mut a, mut b, mut k, mut u) = (z, z, z, z);
             // SAFETY: all four out-pointers are valid FILETIMEs.
-            let ok = unsafe { GetProcessTimes(self.0, &mut a, &mut b, &mut k, &mut u) };
+            let ok = unsafe { GetProcessTimes(self.0.as_raw_handle() as HANDLE, &mut a, &mut b, &mut k, &mut u) };
             let t = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) as f64 / 10_000.0;
             (ok != 0).then(|| t(k) + t(u))
         }
     }
 
     /// A job object holding the tool and everything it starts.
-    pub struct Job(HANDLE);
+    pub struct Job(OwnedHandle);
 
     impl Job {
         pub fn around(child: &std::process::Child) -> Option<Job> {
@@ -688,17 +683,14 @@ mod win {
                 if job.is_null() {
                     return None;
                 }
-                if AssignProcessToJobObject(job, child.as_raw_handle() as HANDLE) == 0 {
-                    CloseHandle(job);
-                    return None;
-                }
-                Some(Job(job))
+                let job = OwnedHandle::from_raw_handle(job);
+                (AssignProcessToJobObject(job.as_raw_handle() as HANDLE, child.as_raw_handle() as HANDLE) != 0).then_some(Job(job))
             }
         }
 
         /// The handle as a plain value, for the watchdog's thread.
         pub fn raw(&self) -> usize {
-            self.0 as usize
+            self.0.as_raw_handle() as usize
         }
 
         pub fn cpu_ms(&self) -> Option<f64> {
@@ -715,7 +707,7 @@ mod win {
             // SAFETY: info is the struct this information class fills.
             let ok = unsafe {
                 QueryInformationJobObject(
-                    self.0,
+                    self.0.as_raw_handle() as HANDLE,
                     JobObjectBasicAccountingInformation,
                     &mut info as *mut _ as *mut _,
                     std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
@@ -736,20 +728,6 @@ mod win {
             None => {
                 let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output();
             }
-        }
-    }
-
-    impl Drop for Job {
-        fn drop(&mut self) {
-            // SAFETY: we own the job handle.
-            unsafe { CloseHandle(self.0) };
-        }
-    }
-
-    impl Drop for Handle {
-        fn drop(&mut self) {
-            // SAFETY: we own this duplicated handle.
-            unsafe { CloseHandle(self.0) };
         }
     }
 }
