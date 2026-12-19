@@ -2520,8 +2520,9 @@ impl Device for WebDevice {
         if self.recording.is_some() {
             bail!("a recording is already running");
         }
-        let frames = std::env::temp_dir().join(format!("presto-frames-{}-{}", std::process::id(), Instant::now().elapsed().as_nanos()));
-        std::fs::create_dir_all(&frames)?;
+        // An unguessable name, made exclusively and for its owner only: not a pid and a clock.
+        let frames = std::env::temp_dir().join(format!("presto-frames-{}", crate::secure::token()));
+        crate::secure::private_dir(&frames)?;
         self.recording = Some(Recording { path: path.to_path_buf(), frames, count: 0, started: Instant::now() });
         self.page_call("Page.startScreencast", json!({"format": "jpeg", "quality": 70}))?;
         Ok(())

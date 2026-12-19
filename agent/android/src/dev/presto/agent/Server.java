@@ -59,7 +59,7 @@ final class Server {
         } catch (Exception e) {
             // the host asks for `info` itself
         }
-        System.out.println("listening on 127.0.0.1:" + port + " " + display.close());
+        System.out.println("listening on 127.0.0.1:" + port + " token=" + new String(token, StandardCharsets.UTF_8) + " " + display.close());
         System.out.flush();
         Thread keys = new Thread(input, "presto-keys");
         keys.setDaemon(true);

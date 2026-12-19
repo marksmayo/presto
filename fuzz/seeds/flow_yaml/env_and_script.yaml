@@ -1,0 +1,11 @@
+appId: com.example.app
+env:
+  USER: alice
+---
+- inputText: ${USER}
+- runScript:
+    file: a.js
+    env:
+      X: ${1+1}
+- evalScript: ${output.n = 1}
+- assertTrue: ${output.n == 1}

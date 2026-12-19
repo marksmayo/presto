@@ -55,6 +55,18 @@ fn http_is_for_http_and_https_only_and_a_failed_curl_says_so() {
     assert_eq!(js.expand("${output.down.ok} ${output.down.status} ${output.down.error}").unwrap(), "false 0 curl failed");
 }
 
+#[test]
+fn a_body_that_starts_with_at_is_sent_as_text_not_read_from_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("secret.txt"), "TOPSECRET").unwrap();
+    let (port, server) = capture_one_request();
+    let js = Js::new("android");
+    js.set_var("FILE", &dir.path().join("secret.txt").to_string_lossy().replace('\\', "/"));
+    js.run_script(&format!("output.r = http.post('http://127.0.0.1:{port}/p', {{ body: '@' + FILE }});"), &[]).unwrap();
+    let req = server.join().unwrap();
+    assert!(req.contains("secret.txt") && !req.contains("TOPSECRET"), "{req}");
+}
+
 /// A one-request HTTP server: returns the raw request it received.
 fn capture_one_request() -> (u16, std::thread::JoinHandle<String>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

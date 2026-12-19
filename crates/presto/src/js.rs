@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Result};
 use rquickjs::{CatchResultExt, Context, Function, Runtime};
 use std::cell::RefCell;
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
 use std::rc::Rc;
 
 // PRELUDE, and FAKER_DATA: Datafaker's English word lists (Apache 2.0, datafaker/LICENSE),
@@ -185,6 +186,43 @@ impl Js {
     }
 }
 
+/// Entry point for the fuzz target (fuzz/): built only under cargo-fuzz's `--cfg fuzzing`.
+#[cfg(fuzzing)]
+pub mod fuzzing {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Runs `text` through every way a flow reaches the engine (`${...}` expansion, a condition,
+    /// a script, a variable's name and value). Memory and time are bounded: a script that loops
+    /// is cut off, as it would be a hang rather than a finding. Scripts that reach for the
+    /// network or the disk (`http`, `require`) are skipped.
+    pub fn exercise(text: &str) {
+        if text.contains("http") || text.contains("require") {
+            return;
+        }
+        let js = Js::new("android");
+        js.ctx();
+        let rt = &js.engine.get().expect("the engine started")._rt;
+        rt.set_memory_limit(32 << 20);
+        rt.set_max_stack_size(512 << 10);
+        let arm = || {
+            let deadline = Instant::now() + Duration::from_millis(200);
+            rt.set_interrupt_handler(Some(Box::new(move || Instant::now() > deadline)));
+        };
+        let (head, tail) = text.split_once('\n').unwrap_or((text, ""));
+        js.set_var("v", head);
+        arm();
+        let _ = js.expand(text);
+        arm();
+        let _ = js.expand(tail);
+        arm();
+        let _ = js.truthy(text);
+        arm();
+        let _ = js.run_script(text, &[(head.to_string(), tail.to_string()), ("v".to_string(), "${v}".to_string())]);
+        js.take_logs();
+    }
+}
+
 /// A QuickJS runtime with the prelude loaded.
 fn start_engine(platform: &str, sink: Rc<RefCell<Vec<String>>>, module_dirs: Rc<RefCell<Vec<PathBuf>>>) -> Engine {
     let rt = Runtime::new().expect("QuickJS runtime");
@@ -274,14 +312,16 @@ fn http(method: String, url: String, headers: String, body: Option<String>, form
         return reply(0, "", Some("only http and https URLs"));
     }
     let mut c = Command::new("curl");
-    c.args(["-sS", "-L", "--proto", "=http,https", "-X", &method, "-w", "\n%{http_code}"]);
+    c.args(["-sS", "-L", "--proto", "=http,https", "--max-time", "300", "-X", &method, "-w", "\n%{http_code}"]);
     if let Ok(serde_json::Value::Object(h)) = serde_json::from_str::<serde_json::Value>(&headers) {
         for (k, v) in h {
             c.arg("-H").arg(format!("{k}: {}", v.as_str().map(str::to_string).unwrap_or(v.to_string())));
         }
     }
-    if let Some(b) = body {
-        c.arg("--data-binary").arg(b);
+    // The body goes in on stdin: as an argument, a leading @ would make curl read that file.
+    c.stdin(if body.is_some() { Stdio::piped() } else { Stdio::null() });
+    if body.is_some() {
+        c.args(["--data-binary", "@-"]);
     }
     // multipartForm: {field: "text"} or {field: {filePath, mediaType}}.
     if let Some(serde_json::Value::Object(fields)) = form.as_deref().and_then(|f| serde_json::from_str(f).ok()) {
@@ -302,7 +342,13 @@ fn http(method: String, url: String, headers: String, body: Option<String>, form
         }
     }
     c.arg(&url);
-    match c.output() {
+    let sent = c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().and_then(|mut child| {
+        if let (Some(b), Some(mut stdin)) = (body, child.stdin.take()) {
+            let _ = stdin.write_all(b.as_bytes());
+        }
+        child.wait_with_output()
+    });
+    match sent {
         Ok(out) => {
             let text = String::from_utf8_lossy(&out.stdout).to_string();
             let (body, code) = text.rsplit_once('\n').unwrap_or(("", &text));

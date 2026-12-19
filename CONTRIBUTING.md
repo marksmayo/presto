@@ -51,6 +51,10 @@ cargo llvm-cov --workspace
 PRESTO_WEB=1 cargo llvm-cov -p presto --test device_web
 ```
 
+## Fuzzing
+
+The parsers of untrusted input have fuzz targets, run weekly in CI: see [docs/fuzzing.md](docs/fuzzing.md).
+
 ## The benchmark is separate
 
 `crates/presto-bench` and `bench/` compare presto with other tools and produce the README's
