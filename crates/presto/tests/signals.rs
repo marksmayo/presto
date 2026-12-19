@@ -25,61 +25,39 @@ fn gone(pid: u32) -> bool {
 
 /// The in-process half: one test, as the teardown acts on what the whole process has noted.
 #[test]
-fn a_signal_kills_what_is_noted_removes_the_folders_and_ends_the_run() {
+fn a_signal_kills_what_is_noted_and_only_that() {
     let mut kept = sleeper();
-    cleanup::watch_pid(kept.id(), false);
+    cleanup::watch_pid(kept.id());
     cleanup::forget_pid(kept.id());
     let mut doomed = sleeper();
-    cleanup::watch_pid(doomed.id(), true);
-    let mut plain = sleeper();
-    cleanup::watch_pid(plain.id(), false);
-    let dir = tempfile::tempdir().unwrap();
-    let (taken, spared) = (dir.path().join("profile"), dir.path().join("kept"));
-    for d in [&taken, &spared] {
-        std::fs::create_dir_all(d.join("sub")).unwrap();
-        std::fs::write(d.join("sub").join("f"), b"x").unwrap();
-    }
-    cleanup::watch_path(&taken);
-    cleanup::watch_path(&spared);
-    cleanup::forget_path(&spared);
-
+    cleanup::watch_pid(doomed.id());
     cleanup::hold_exit();
-    // SAFETY: the handler cleanup installed on the first note takes it.
+    // SAFETY: the handler cleanup installed on the first note takes it, on this thread.
     unsafe { libc::raise(libc::SIGTERM) };
-    let end = Instant::now() + Duration::from_secs(10);
-    while cleanup::last_signal() == 0 && Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert_eq!(cleanup::last_signal(), libc::SIGTERM);
     assert_eq!(doomed.wait().unwrap().signal(), Some(libc::SIGKILL));
-    assert_eq!(plain.wait().unwrap().signal(), Some(libc::SIGKILL));
-    assert!(!taken.exists());
-    assert!(spared.exists());
     assert!(kept.try_wait().unwrap().is_none());
     kept.kill().unwrap();
     // Nothing left noted: a second teardown does nothing.
     cleanup::run();
 }
 
-/// The other half's child: notes a sleeper and a folder and waits to be signalled.
+/// The other half's child: notes a sleeper and waits to be signalled.
 #[test]
 #[allow(clippy::zombie_processes)]
 fn signal_child() {
-    let Ok(dir) = std::env::var("PRESTO_SIGNAL_DIR") else { return };
+    if std::env::var("PRESTO_SIGNAL_CHILD").is_err() {
+        return;
+    }
     let s = sleeper();
-    cleanup::watch_pid(s.id(), false);
-    cleanup::watch_path(std::path::Path::new(&dir));
+    cleanup::watch_pid(s.id());
     println!("ready {}", s.id());
     std::thread::sleep(Duration::from_secs(60));
 }
 
 fn interrupted_by(sig: libc::c_int) {
-    let dir = tempfile::tempdir().unwrap();
-    let held = dir.path().join("profile");
-    std::fs::create_dir_all(&held).unwrap();
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "signal_child", "--nocapture", "--test-threads=1"])
-        .env("PRESTO_SIGNAL_DIR", &held)
+        .env("PRESTO_SIGNAL_CHILD", "1")
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -90,7 +68,6 @@ fn interrupted_by(sig: libc::c_int) {
     // Ended the way the signal would have ended it: a shell reads 128 plus its number.
     assert_eq!(child.wait().unwrap().signal(), Some(sig));
     assert!(gone(pid), "the process it started is still running");
-    assert!(!held.exists());
 }
 
 #[test]
@@ -101,14 +78,11 @@ fn sigterm_ends_the_run_after_its_teardown() {
 /// SIGINT ignored by whoever started presto (nohup, a background job) stays ignored.
 #[test]
 fn an_ignored_sigint_stays_ignored() {
-    let dir = tempfile::tempdir().unwrap();
-    let held = dir.path().join("profile");
-    std::fs::create_dir_all(&held).unwrap();
     let exe = std::env::current_exe().unwrap();
     let mut child = Command::new("sh")
         .args(["-c", "trap '' INT; exec \"$0\" --exact signal_child --nocapture --test-threads=1"])
         .arg(exe)
-        .env("PRESTO_SIGNAL_DIR", &held)
+        .env("PRESTO_SIGNAL_CHILD", "1")
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();

@@ -463,8 +463,7 @@ impl Browser {
             }
         };
         let spawned = Instant::now();
-        crate::cleanup::watch_pid(child.id(), true);
-        crate::cleanup::watch_path(&profile);
+        crate::cleanup::watch_pid(child.id());
         // In a job of its own before it starts its other processes (they join it as it does).
         #[cfg(windows)]
         let tree = tree::Tree::of(&child);
@@ -809,7 +808,6 @@ fn open_profiles() -> std::sync::MutexGuard<'static, Vec<PathBuf>> {
 }
 
 pub(crate) fn closed(p: &Path) {
-    crate::cleanup::forget_path(p);
     open_profiles().retain(|o| o != p);
 }
 

@@ -535,7 +535,7 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
                 .spawn()
                 .context("starting the agent")?;
             let stdout = child.stdout.take().unwrap();
-            crate::cleanup::watch_pid(child.id(), false);
+            crate::cleanup::watch_pid(child.id());
             (AgentShell::Process(child), Box::new(stdout))
         }
     };

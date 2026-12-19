@@ -1767,7 +1767,7 @@ impl Device for IosDevice {
             .stderr(Stdio::null())
             .spawn()
             .context("starting simctl recordVideo")?;
-        crate::cleanup::watch_pid(child.id(), false);
+        crate::cleanup::watch_pid(child.id());
         self.recording = Some(child);
         // simctl starts recording a moment after it starts: the file shows when it has. A look
         // costs microseconds: looked for often.
