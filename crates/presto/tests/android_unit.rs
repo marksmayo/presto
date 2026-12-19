@@ -234,7 +234,7 @@ fn a_first_launch_finds_the_apps_launcher_activity_in_the_same_script() {
 #[test]
 fn the_agent_starts_without_waiting_on_the_old_jars_cleanup() {
     // touch and find (~20 ms on the emulator) only keep other builds' jars from piling up.
-    let script = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.jar", "", "tok", true);
+    let script = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.jar", "", true);
     let missing = script.find("[ -f /data/local/tmp/presto-agent-1.jar ] || { echo missing; exit 0; }; ").unwrap_or_else(|| panic!("{script}"));
     // This build's jar is touched before find can take it for an old one.
     // With the instrumentation's APK and install marker beside it, every file of an old agent.
@@ -250,7 +250,7 @@ fn the_agent_starts_without_waiting_on_the_old_jars_cleanup() {
 /// that exits `term_polls` polls after a SIGTERM (never, with None), and at once on a SIGKILL.
 /// What the script printed, and the calls it made, one a line.
 fn run_stop(term_polls: Option<u32>) -> Option<String> {
-    let script = presto::android::agent_start_script("/nonexistent/presto-agent-1.jar", "", "tok", true);
+    let script = presto::android::agent_start_script("/nonexistent/presto-agent-1.jar", "", true);
     let after_term = term_polls.map_or("1000000".to_string(), |n| n.to_string());
     let fakes = format!(
         "alive=1; termed=; polls=0; \
@@ -286,7 +286,7 @@ fn an_old_agent_that_exits_on_sigterm_is_not_killed_hard_or_waited_for_longer() 
 
 #[test]
 fn with_no_old_agent_the_stop_costs_one_pidof() {
-    let script = presto::android::agent_start_script("/nonexistent/presto-agent-1.jar", "", "tok", true);
+    let script = presto::android::agent_start_script("/nonexistent/presto-agent-1.jar", "", true);
     let fakes = "pidof() { echo pidof >&2; return 1; }; kill() { echo kill; }; sleep() { echo sleep; }; ";
     let Ok(out) = std::process::Command::new("sh").arg("-c").arg(format!("{fakes}{script}")).output() else { return };
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "missing");
@@ -317,9 +317,9 @@ fn the_host_waits_for_the_agent_longer_than_the_agent_waits_for_its_uiautomation
 fn after_pushing_the_agent_it_starts_without_stopping_one_again() {
     // The first script stopped any agent (a pidof, ~30-50 ms on the emulator) before it said
     // the jar was missing: nothing can have started one since.
-    let first = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.jar", "", "tok", true);
+    let first = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.jar", "", true);
     assert!(first.contains("pidof presto-agent"), "{first}");
-    let second = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.jar", "", "tok", false);
+    let second = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.jar", "", false);
     assert!(!second.contains("pidof") && !second.contains("kill"), "{second}");
     // The first exited before its housekeeping: this one does it.
     assert!(second.contains("find /data/local/tmp") && second.contains("exec app_process"), "{second}");
@@ -334,7 +334,7 @@ mod instrumentation {
     /// marker), `sdk` the device's. What the script said, then the calls it made, one a line, then
     /// `marker=` and what the marker held when it ended (when there was one).
     fn run_instrument(marker: Option<&str>, sdk: &str, stop: bool) -> Option<String> {
-        let script = presto::android::instrument_start_script("/data/local/tmp/presto-agent-1.apk", "123", "anim;", "tok", stop);
+        let script = presto::android::instrument_start_script("/data/local/tmp/presto-agent-1.apk", "123", "anim;", stop);
         // Calls are logged to a file: the script sends `pm`'s own output elsewhere.
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -371,7 +371,7 @@ mod instrumentation {
     fn the_agent_is_started_as_an_instrumentation_of_the_installed_app() {
         let Some(out) = run_instrument(Some("123"), "36", true) else { return };
         let start = out.lines().find(|l| l.starts_with("am instrument")).unwrap_or_else(|| panic!("{out}"));
-        assert_eq!(start, "am instrument -w -e port 7999 -e token tok --no-hidden-api-checks dev.presto.agent/.Instr", "{out}");
+        assert_eq!(start, "am instrument -w -e port 7999 --no-hidden-api-checks dev.presto.agent/.Instr", "{out}");
     }
 
     #[test]
@@ -401,21 +401,21 @@ mod instrumentation {
     fn hidden_api_checks_are_switched_off_only_where_the_flag_exists() {
         // Android 9 (28) brought both the checks and the flag; before it `am` would refuse the flag.
         let Some(old) = run_instrument(Some("123"), "27", true) else { return };
-        assert!(old.contains("am instrument -w -e port 7999 -e token tok dev.presto.agent/.Instr"), "{old}");
+        assert!(old.contains("am instrument -w -e port 7999 dev.presto.agent/.Instr"), "{old}");
         let Some(new) = run_instrument(Some("123"), "28", true) else { return };
         assert!(new.contains("--no-hidden-api-checks"), "{new}");
     }
 
     #[test]
     fn an_agent_missing_from_the_device_is_said_before_anything_is_installed() {
-        let script = presto::android::instrument_start_script("/nonexistent/presto-agent-1.apk", "123", "", "tok", true);
+        let script = presto::android::instrument_start_script("/nonexistent/presto-agent-1.apk", "123", "", true);
         let Ok(out) = std::process::Command::new("sh").arg("-c").arg(format!("pm() {{ echo pm; }}; am() {{ echo am; }}; pidof() {{ return 1; }}; {script}")).output() else { return };
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "missing");
     }
 
     #[test]
     fn a_refused_install_is_said_so_the_host_can_fall_back() {
-        let script = presto::android::instrument_start_script("/nonexistent/x.apk", "123", "", "tok", false).replace("[ -f /nonexistent/x.apk ] || { echo missing; exit 0; }; ", "");
+        let script = presto::android::instrument_start_script("/nonexistent/x.apk", "123", "", false).replace("[ -f /nonexistent/x.apk ] || { echo missing; exit 0; }; ", "");
         let fakes = "pm() { case \"$1\" in install) echo 'Failure [INSTALL_FAILED_USER_RESTRICTED]' >&2; return 1;; esac; }; am() { echo AM-RAN; }; getprop() { echo 36; }; pidof() { return 1; }; rm() { :; }; ";
         let Ok(out) = std::process::Command::new("sh").arg("-c").arg(format!("{fakes}{script}")).output() else { return };
         let said = String::from_utf8_lossy(&out.stdout);
@@ -424,7 +424,7 @@ mod instrumentation {
 
     #[test]
     fn stopping_the_instrumentation_force_stops_its_app_and_waits_for_its_process() {
-        let script = presto::android::instrument_start_script("/nonexistent/presto-agent-1.apk", "123", "", "tok", true);
+        let script = presto::android::instrument_start_script("/nonexistent/presto-agent-1.apk", "123", "", true);
         // Both agents are stopped: the app_process one by pid, the instrumentation's app by name.
         assert!(script.contains("pidof presto-agent") && script.contains("am force-stop dev.presto.agent"), "{script}");
         let fakes = "alive=1; pidof() { case \"$*\" in *dev.presto.agent) [ $alive = 1 ] && { echo 9; return 0; }; return 1;; *) return 1;; esac; }; \
@@ -462,7 +462,7 @@ mod instrumentation {
     #[test]
     fn the_app_process_agent_leaves_the_install_marker_stale_so_the_next_start_installs_again() {
         // It runs when the instrumentation did not start: the app may be gone or broken.
-        let script = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.apk", "", "tok", false);
+        let script = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.apk", "", false);
         assert!(script.contains("echo stale > /data/local/tmp/presto-agent-1.apk.installed"), "{script}");
     }
 
@@ -519,4 +519,44 @@ fn output_bounded_kills_a_command_that_runs_too_long() {
 fn output_bounded_reports_a_command_that_cannot_start() {
     let c = std::process::Command::new("presto-no-such-program");
     assert!(presto::android::output_bounded(c, std::time::Duration::from_secs(5)).is_err());
+}
+
+#[test]
+fn the_agent_token_is_not_in_the_start_script() {
+    // The script is the command line `app_process` runs with (`ps` shows it): the agent makes
+    // the token and says it on its ready line, so the port is the last argument.
+    for stop in [true, false] {
+        let script = presto::android::agent_start_script("/data/local/tmp/presto-agent-1.jar", "", stop);
+        assert!(script.trim_end().ends_with("dev.presto.agent.Main 7999"), "{script}");
+    }
+}
+
+#[test]
+fn the_token_is_read_from_the_ready_line() {
+    let t = "0123456789abcdef0123456789abcdef";
+    let line = format!("listening on 127.0.0.1:38301 token={t} {{\"width\":1080,\"height\":2400}}");
+    assert_eq!(presto::android::listening_token(&line), Some(t));
+    // No token, or one too short to be the agent's: none.
+    assert_eq!(presto::android::listening_token("listening on 127.0.0.1:38301 {\"width\":1}"), None);
+    assert_eq!(presto::android::listening_token("listening on 127.0.0.1:38301 token=abc {}"), None);
+    assert_eq!(presto::android::listening_token("listening on 127.0.0.1:38301 token="), None);
+}
+
+#[test]
+fn the_agent_says_its_token_and_takes_none_in_its_arguments() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../agent/android/src/dev/presto/agent/");
+    let main = std::fs::read_to_string(format!("{dir}Main.java")).unwrap();
+    let server = std::fs::read_to_string(format!("{dir}Server.java")).unwrap();
+    assert!(main.contains("args.length > 1 ? args[1] : new java.math.BigInteger(128, new java.security.SecureRandom())"), "the agent makes a token when given none");
+    assert!(server.contains("\" token=\" + new String(token"), "the ready line carries the token");
+}
+
+#[test]
+fn the_instrumentation_makes_its_token_when_given_none_and_says_it_on_its_ready_line() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../agent/android/instr/dev/presto/agent/");
+    let read = |f: &str| std::fs::read_to_string(format!("{dir}{f}")).unwrap();
+    let (instr, main, server) = (read("Instr.java"), read("Main.java"), read("Server.java"));
+    assert!(instr.contains("if (token.length() == 0) token = Main.newToken();"), "an Instr with no token makes one");
+    assert!(main.contains("args.length > 1 ? args[1] : newToken()") && main.contains("new java.security.SecureRandom()"));
+    assert!(server.contains("\" token=\" + new String(token"), "the ready line carries the token");
 }

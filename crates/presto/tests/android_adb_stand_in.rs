@@ -54,9 +54,9 @@ fn adb_server() {
                             // after a push does not.
                             let first_start = script.contains("pidof presto-agent");
                             let said: &[u8] = match serial.as_str() {
-                                "serial-ok" => b"listening on 7999 {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
+                                "serial-ok" => b"listening on 7999 token=0123456789abcdef0123456789abcdef {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
                                 "serial-missing" if first_start => b"missing\n",
-                                "serial-missing" => b"listening on 7999 {}\n",
+                                "serial-missing" => b"listening on 7999 token=0123456789abcdef0123456789abcdef {}\n",
                                 _ => b"boom\n",
                             };
                             let _ = s.write_all(said);

@@ -7,7 +7,10 @@ import android.os.Bundle;
 /**
  * The agent as an instrumentation, started by the host with
  *
- *   am instrument -w -e port P -e token T dev.presto.agent/.Instr
+ *   am instrument -w -e port P dev.presto.agent/.Instr
+ *
+ * The agent makes its own token and says it on its ready line (a token in the arguments would
+ * show in `ps`); `-e token T` is still used when given.
  *
  * Forked from the zygote like any app, it shares the system's boot image where an app_process
  * the shell starts (Main) maps its own copy of every image: ~40 MB less of the device's memory.
@@ -30,11 +33,12 @@ public final class Instr extends Instrumentation {
         try {
             int port = Integer.parseInt(args.getString("port", "0"));
             String token = args.getString("token", "");
-            if (port == 0 || token.length() < 16) {
-                say("usage: instrument -e port <port> -e token <token>");
+            if (port == 0 || (token.length() > 0 && token.length() < 16)) {
+                say("usage: instrument -e port <port> [-e token <token>]");
                 finish(2, new Bundle());
                 return;
             }
+            if (token.length() == 0) token = Main.newToken();
             Thread warm = new Thread(new Warm(), "presto-warm");
             warm.start();
             UiAutomation ua = getUiAutomation();
