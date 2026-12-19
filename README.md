@@ -187,7 +187,7 @@ shows it.
 
 ### Latest results
 
-Medals are awarded within 2% of the leader. Presto is scored on its latest batch and the other tools on their best: see [the methodology](docs/benchmark-methodology.md#which-batch-is-scored). Events Presto does not win, and how to recount them, are in [what the tables do not show](docs/benchmark-methodology.md#what-the-tables-do-not-show).
+Medals are awarded within 2% of the leader. Every tool, Presto included, is scored on its best batch: see [the methodology](docs/benchmark-methodology.md#which-batch-is-scored). Events Presto does not win, and how to recount them, are in [what the tables do not show](docs/benchmark-methodology.md#what-the-tables-do-not-show).
 
 <!-- benchmark:start -->
 Each of the 182 performance events and 53 features is a medal event. A performance metric is an event of its own on each platform and host (Android (Linux runner), Android (Windows runner), iOS (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
