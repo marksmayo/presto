@@ -940,7 +940,9 @@ mod tests {
             ("POST", "/actions") => Err(WdError::new("no such window", "")),
             _ => Ok(Value::Null),
         });
-        typed(&mut c, "ab");
+        let k = "Input.dispatchKeyEvent";
+        let calls = [(k, json!({"type": "keyDown", "key": "a"})), (k, json!({"type": "keyUp", "key": "a"})), (k, json!({"type": "keyDown", "key": "b"})), (k, json!({"type": "keyUp", "key": "b"}))];
+        assert!(c.calls(Some("tab-1"), &calls, &|_| false).is_err());
         assert_eq!(sent(&c).iter().filter(|s| s.1 == "/actions").count(), 1);
     }
 
