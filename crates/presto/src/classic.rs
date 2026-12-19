@@ -84,6 +84,9 @@ pub struct Classic<D: Driver> {
     pub watch_until: Option<Instant>,
     /// The tabs input opened whose pages have not yet been seen loaded, and since when.
     pub opening: Vec<(String, Instant)>,
+    /// Whether typed runs go as several key sources (until safaridriver turns that down).
+    #[cfg(any(test, target_os = "macos"))]
+    spread: bool,
 }
 
 /// How long a tab input opened is looked at for its page's load (as the web device waits for an
@@ -120,7 +123,7 @@ type Answered = std::result::Result<Value, String>;
 
 impl<D: Driver> Classic<D> {
     pub fn new(driver: D, product: &str) -> Classic<D> {
-        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new() }
+        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new(), #[cfg(any(test, target_os = "macos"))] spread: true }
     }
 
     /// A command on the tab `ctx`: its window made the current one first, if it is not.
@@ -355,12 +358,42 @@ impl<D: Driver> Classic<D> {
     /// One source's input, gathered: its sequence of actions sent, and each call answered.
     fn flush(&mut self, g: Group, answers: &mut Vec<String>) {
         let mut source = g.source;
+        let spread = self.spread_sources(&source, &g.actions);
         source["actions"] = json!(g.actions);
-        let answered = self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": [source]}))).map(|_| json!({})).map_err(|e| e.to_string());
+        let mut answered = match spread {
+            Some(sources) => self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": sources}))),
+            None => self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": [&source]}))),
+        };
+        // Several key sources turned down before a key was sent: the one source, for good.
+        if matches!(&answered, Err(e) if self.turned_down(e)) {
+            answered = self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": [&source]})));
+        }
+        let answered = answered.map(|_| json!({})).map_err(|e| e.to_string());
         for id in g.ids {
             answers.push(answer(id, answered.clone()));
         }
     }
+
+    /// A typed run as key sources, on the Mac (where Safari is), unless safaridriver has turned
+    /// that down.
+    #[cfg(any(test, target_os = "macos"))]
+    fn spread_sources(&self, source: &Value, actions: &[Value]) -> Option<Vec<Value>> {
+        if self.spread && source["id"] == "keyboard" { spread_keys(actions) } else { None }
+    }
+
+    #[cfg(not(any(test, target_os = "macos")))]
+    fn spread_sources(&self, _: &Value, _: &[Value]) -> Option<Vec<Value>> { None }
+
+    /// Whether an error is safaridriver turning several key sources down (then not tried again).
+    #[cfg(any(test, target_os = "macos"))]
+    fn turned_down(&mut self, e: &WdError) -> bool {
+        let down = self.spread && e.error == "invalid argument";
+        self.spread &= !down;
+        down
+    }
+
+    #[cfg(not(any(test, target_os = "macos")))]
+    fn turned_down(&mut self, _: &WdError) -> bool { false }
 
     /// Whether input opened tabs, or closed them (window.open, a link to a new tab,
     /// window.close()): each told of, as Chrome tells of its targets.
@@ -440,6 +473,29 @@ fn input_actions(method: &str, params: &Value, ctx: Option<&str>, pointers: &mut
         }
         _ => None,
     }
+}
+
+#[cfg(any(test, target_os = "macos"))]
+/// A typed run (each key down, then up) as key sources, so that one key's up and the next key's
+/// down share a tick (a tick is about 10 ms): in each run of 4 keys, key j on source j, down at
+/// tick j and up at tick j+1, so that 4 keys take 5 ticks and not 8. A source's ids are
+/// listed in order, so that an up comes before the down it shares a tick with. None for what is
+/// not a run of two keys or more (or that has a key held across another).
+fn spread_keys(actions: &[Value]) -> Option<Vec<Value>> {
+    const K: usize = 4;
+    let keys = actions.chunks(2).map(|p| match p {
+        [d, u] if d["type"] == "keyDown" && u["type"] == "keyUp" && d["value"] == u["value"] => Some(&d["value"]),
+        _ => None,
+    });
+    let keys = keys.collect::<Option<Vec<_>>>().filter(|k| k.len() > 1)?;
+    let n = keys.len();
+    let mut ticks = vec![vec![json!({"type": "pause", "duration": 0}); n + n.div_ceil(K)]; n.min(K)];
+    for (i, key) in keys.into_iter().enumerate() {
+        let tick = i / K * (K + 1) + i % K;
+        ticks[i % K][tick] = json!({"type": "keyDown", "value": key});
+        ticks[i % K][tick + 1] = json!({"type": "keyUp", "value": key});
+    }
+    Some(ticks.into_iter().enumerate().map(|(j, a)| json!({"type": "key", "id": format!("keyboard{j}"), "actions": a})).collect())
 }
 
 /// The error of a command a dialog held up.
@@ -804,19 +860,112 @@ mod tests {
         assert_eq!(source["actions"].as_array().unwrap().len(), 4, "move, down, move, up: {source}");
     }
 
+    fn key(kind: &str, value: &str) -> Value {
+        json!({"type": kind, "value": value})
+    }
+
+    fn typed(c: &mut Cdp<Classic<Fake>>, text: &str) {
+        let k = "Input.dispatchKeyEvent";
+        let calls: Vec<(&str, Value)> = text.chars().flat_map(|ch| [(k, json!({"type": "keyDown", "key": ch.to_string(), "text": ch.to_string()})), (k, json!({"type": "keyUp", "key": ch.to_string()}))]).collect();
+        batch(c, &calls);
+    }
+
+    /// Each source's action at each tick as a letter (d down, u up, p pause), and the keys in the order they go down.
+    fn grid(sources: &Value) -> (Vec<String>, String) {
+        let sources = sources.as_array().unwrap();
+        let letter = |a: &Value| match a["type"].as_str().unwrap() {
+            "keyDown" => 'd',
+            "keyUp" => 'u',
+            _ => 'p',
+        };
+        let rows = sources.iter().map(|s| s["actions"].as_array().unwrap().iter().map(letter).collect()).collect();
+        let mut order = String::new();
+        for t in 0..sources[0]["actions"].as_array().unwrap().len() {
+            for s in sources {
+                if s["actions"][t]["type"] == "keyDown" {
+                    order.push_str(s["actions"][t]["value"].as_str().unwrap());
+                }
+            }
+        }
+        (rows, order)
+    }
+
     #[test]
-    fn typing_is_one_sequence_of_key_actions() {
+    fn typing_spreads_its_keys_over_four_sources_so_an_up_and_the_next_down_share_a_tick() {
+        let mut c = cdp(handles(&["tab-1"]));
+        typed(&mut c, "hello!");
+        let s: Vec<_> = sent(&c).into_iter().filter(|s| s.1 == "/actions").collect();
+        assert_eq!(s.len(), 1, "one command");
+        let sources = &s[0].2["actions"];
+        let ids: Vec<&str> = sources.as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["keyboard0", "keyboard1", "keyboard2", "keyboard3"]);
+        // 6 keys: 4 take 5 ticks, 2 take 3 (not 12).
+        let (rows, order) = grid(sources);
+        assert_eq!(rows, ["dupppdup", "pdupppdu", "ppdupppp", "pppduppp"]);
+        assert_eq!(order, "hello!");
+        // Each up comes before the next down in the one tick: a lower source's.
+        assert_eq!(sources[0]["actions"][1], key("keyUp", "h"));
+        assert_eq!(sources[1]["actions"][1], key("keyDown", "e"));
+    }
+
+    #[test]
+    fn spread_keys_ticks_order_and_edges() {
+        let run = |text: &str| -> Vec<Value> { text.chars().flat_map(|c| [key("keyDown", &c.to_string()), key("keyUp", &c.to_string())]).collect() };
+        // n keys take n + ceil(n/4) ticks: 1.25 n + 1 at most, not 2 n.
+        for (n, ticks, sources) in [(2, 3, 2), (3, 4, 3), (4, 5, 4), (5, 7, 4), (8, 10, 4), (9, 12, 4)] {
+            let text: String = "abcdefghi".chars().take(n).collect();
+            let s = spread_keys(&run(&text)).unwrap();
+            assert_eq!((s.len(), s[0]["actions"].as_array().unwrap().len()), (sources, ticks), "{n} keys");
+            assert_eq!(grid(&json!(s)).1, text);
+        }
+        // A repeated character: down, up on one source then down, up on the next, in order.
+        let s = spread_keys(&run("aaa")).unwrap();
+        assert_eq!(grid(&json!(s)).0, ["dupp", "pdup", "ppdu"]);
+        assert_eq!(s[1]["actions"][1], key("keyDown", "a"));
+        // Nothing to spread: no keys, one key, an odd run, a key held across another.
+        assert_eq!(spread_keys(&[]), None);
+        assert_eq!(spread_keys(&run("a")), None);
+        assert_eq!(spread_keys(&run("ab")[..3]), None);
+        assert_eq!(spread_keys(&[key("keyDown", "a"), key("keyDown", "b"), key("keyUp", "b"), key("keyUp", "a")]), None);
+        assert_eq!(spread_keys(&[key("keyDown", "a"), key("keyUp", "b"), key("keyDown", "b"), key("keyUp", "a")]), None);
+    }
+
+    #[test]
+    fn one_key_or_a_key_held_across_another_goes_as_one_source() {
         let mut c = cdp(handles(&["tab-1"]));
         let k = "Input.dispatchKeyEvent";
-        batch(&mut c, &[(k, json!({"type": "keyDown", "key": "a", "text": "a"})), (k, json!({"type": "keyUp", "key": "a"})), (k, json!({"type": "keyDown", "key": "Enter", "text": "\r"})), (k, json!({"type": "keyUp", "key": "Enter"}))]);
-        let s = sent(&c);
-        assert_eq!(
-            s[0].2,
-            json!({"actions": [{"type": "key", "id": "keyboard", "actions": [
-                {"type": "keyDown", "value": "a"}, {"type": "keyUp", "value": "a"},
-                {"type": "keyDown", "value": "\u{E007}"}, {"type": "keyUp", "value": "\u{E007}"},
-            ]}]})
-        );
+        batch(&mut c, &[(k, json!({"type": "keyDown", "key": "a"})), (k, json!({"type": "keyUp", "key": "a"}))]);
+        assert_eq!(sent(&c)[0].2, json!({"actions": [{"type": "key", "id": "keyboard", "actions": [key("keyDown", "a"), key("keyUp", "a")]}]}));
+    }
+
+    #[test]
+    fn safaridriver_turning_several_key_sources_down_gets_one_source_then_and_after() {
+        let mut c = cdp(|m, p, body| match (m, p) {
+            ("POST", "/actions") if body["actions"].as_array().is_some_and(|a| a.len() > 1) => Err(WdError::new("invalid argument", "one key source only")),
+            _ => Ok(Value::Null),
+        });
+        typed(&mut c, "ab");
+        let s: Vec<_> = sent(&c).into_iter().filter(|s| s.1 == "/actions").collect();
+        assert_eq!(s.len(), 2, "the spread, then the one source");
+        assert_eq!(s[0].2["actions"].as_array().unwrap().len(), 2);
+        assert_eq!(s[1].2, json!({"actions": [{"type": "key", "id": "keyboard", "actions": [key("keyDown", "a"), key("keyUp", "a"), key("keyDown", "b"), key("keyUp", "b")]}]}));
+        // Remembered: the next run goes as one source without trying again.
+        typed(&mut c, "cd");
+        let s: Vec<_> = sent(&c).into_iter().filter(|s| s.1 == "/actions").collect();
+        assert_eq!(s.len(), 3);
+        assert_eq!(s[2].2["actions"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn another_error_is_not_tried_again() {
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("POST", "/actions") => Err(WdError::new("no such window", "")),
+            _ => Ok(Value::Null),
+        });
+        let k = "Input.dispatchKeyEvent";
+        let calls = [(k, json!({"type": "keyDown", "key": "a"})), (k, json!({"type": "keyUp", "key": "a"})), (k, json!({"type": "keyDown", "key": "b"})), (k, json!({"type": "keyUp", "key": "b"}))];
+        assert!(c.calls(Some("tab-1"), &calls, &|_| false).is_err());
+        assert_eq!(sent(&c).iter().filter(|s| s.1 == "/actions").count(), 1);
     }
 
     #[test]
