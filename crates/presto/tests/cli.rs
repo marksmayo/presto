@@ -415,3 +415,30 @@ fn on_android_the_web_browser_is_the_package_presto_android_browser_names() {
     // Unset, Chrome as before.
     assert!(run("").contains("&& am start -n com.android.chrome/com.google.android.apps.chrome.Main -d about:blank"));
 }
+
+#[test]
+fn a_session_answer_over_the_limit_is_an_error_not_a_buffer() {
+    use std::io::Write;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("session.json");
+    std::fs::write(&state, format!(r#"{{"port":{port},"token":"t"}}"#)).unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        // The whole request line, so closing later does not reset the connection.
+        let mut req = String::new();
+        let _ = std::io::BufRead::read_line(&mut std::io::BufReader::new(&s), &mut req);
+        // An answer line of 17 MiB with no end: the client stops reading at its limit.
+        let chunk = vec![b'x'; 1 << 20];
+        for _ in 0..17 {
+            if s.write_all(&chunk).is_err() {
+                break;
+            }
+        }
+    });
+    let o = Command::new(env!("CARGO_BIN_EXE_presto")).args(["session", "log"]).env("PRESTO_SESSION_FILE", &state).output().unwrap();
+    let _ = server.join();
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("the session's answer is over"), "{}", text(&o));
+}
