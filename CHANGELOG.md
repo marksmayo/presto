@@ -17,6 +17,11 @@ change behaviour).
 - A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
   workspace and the GitHub Actions workflows.
 
+### Security
+
+- The Android agent's token is no longer in the agent's command line (where `ps` on the device
+  showed it): the agent makes it and says it on its ready line, which only the host reads.
+
 ## [0.1.1] - 2026-12-18
 
 ### Fixed

@@ -39,10 +39,11 @@ pub fn force_stop_is_safe(then: u64, now: u64) -> bool {
 /// device, installs it unless the marker the last install left beside the file holds this build's
 /// `version` (a read by the shell itself, not a `pm` call: each process started is 30-100 ms on an
 /// emulator; an uninstall first: another build's version may be newer, and a downgrade is refused), says
-/// `install-failed` when the device refuses it, runs `animations`, and runs the instrumentation.
+/// `install-failed` when the device refuses it, runs `animations`, and runs the instrumentation. The agent makes its own token and says it on its ready line:
+/// in the arguments it would show in `ps`.
 /// Hidden API checks are switched off where `am` has the flag (Android 9 on): the agent reads
 /// framework classes by reflection, as it does as the shell's process.
-pub fn instrument_start_script(remote: &str, version: &str, animations: &str, token: &str, stop: bool) -> String {
+pub fn instrument_start_script(remote: &str, version: &str, animations: &str, stop: bool) -> String {
     // One pidof for both agents; the stops below run only when it found one.
     let stop = if stop { format!("pidof {AGENT_NAME} {AGENT_PACKAGE} >/dev/null && {{ {STOP_AGENT} {STOP_INSTRUMENTATION} }}; ") } else { String::new() };
     format!(
@@ -52,7 +53,7 @@ pub fn instrument_start_script(remote: &str, version: &str, animations: &str, to
          [ \"$v\" = {version} ] || {{ rm -f /data/local/tmp/{AGENT_NAME}-*.installed; pm uninstall {AGENT_PACKAGE} >/dev/null 2>&1; \
          pm install -t -g {remote} >&2 || {{ echo install-failed; exit 0; }}; echo {version} > {remote}.installed; }}; \
          f=; [ \"$(getprop ro.build.version.sdk)\" -ge 28 ] && f=--no-hidden-api-checks; \
-         exec am instrument -w -e port {AGENT_PORT} -e token {token} $f {AGENT_PACKAGE}/.Instr"
+         exec am instrument -w -e port {AGENT_PORT} $f {AGENT_PACKAGE}/.Instr"
     )
 }
 
@@ -81,11 +82,11 @@ pub fn launch_fallback(why: &StartFailure) -> bool {
 
 /// Starts the agent as the instrumentation of its app, else as an app_process from the same file:
 /// the shell it runs in, what it says of the display, and whether it is an instrumentation.
-pub(super) fn start(adb: &Adb, remote: &str, animations: &str, token: &str) -> Result<(AgentShell, Display, bool)> {
+pub(super) fn start(adb: &Adb, remote: &str, animations: &str) -> Result<(AgentShell, Display, String, bool)> {
     STARTS.fetch_add(1, Ordering::SeqCst);
-    let instrumented = run_start(adb, remote, &|stop| instrument_start_script(remote, AGENT_VERSION_CODE, animations, token, stop));
+    let instrumented = run_start(adb, remote, &|stop| instrument_start_script(remote, AGENT_VERSION_CODE, animations, stop));
     let started = match instrumented {
-        Ok(Launched::Running(child, display)) => Ok((child, display, true)),
+        Ok(Launched::Running(child, display, token)) => Ok((child, display, token, true)),
         Ok(Launched::Refused) => Err(StartFailure::InstallRefused), Ok(Launched::Missing) => Err(StartFailure::NoAgent),
         Err(e) => Err(StartFailure::NotListening(format!("{e:#}"))),
     };
@@ -94,7 +95,7 @@ pub(super) fn start(adb: &Adb, remote: &str, animations: &str, token: &str) -> R
         Err(why) => why,
     };
     if !launch_fallback(&why) { bail!("the agent did not start: {why:?}") }
-    start_app_process(adb, remote, animations, token).with_context(|| format!("the agent did not start as an instrumentation ({why:?}) or as app_process"))
+    start_app_process(adb, remote, animations).with_context(|| format!("the agent did not start as an instrumentation ({why:?}) or as app_process"))
 }
 
 /// The agent's file on the device carries its hash (`AGENT_HASH`) and this extension.
@@ -120,8 +121,8 @@ pub(super) fn after_quit(adb: &Adb, instrumented: bool) {
 /// `start` for tests, which have no use for the shell it runs in: whether the agent is an
 /// instrumentation, and what it said of the display.
 #[doc(hidden)]
-pub fn start_for_test(adb: &Adb, remote: &str, animations: &str, token: &str) -> Result<(bool, Display)> {
-    let (mut shell, display, instrumented) = start(adb, remote, animations, token)?;
+pub fn start_for_test(adb: &Adb, remote: &str, animations: &str) -> Result<(bool, Display)> {
+    let (mut shell, display, _, instrumented) = start(adb, remote, animations)?;
     shell.kill();
     Ok((instrumented, display))
 }
