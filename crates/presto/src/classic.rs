@@ -382,9 +382,7 @@ impl<D: Driver> Classic<D> {
     }
 
     #[cfg(not(any(test, target_os = "macos")))]
-    fn spread_sources(&self, _: &Value, _: &[Value]) -> Option<Vec<Value>> {
-        None
-    }
+    fn spread_sources(&self, _: &Value, _: &[Value]) -> Option<Vec<Value>> { None }
 
     /// Whether an error is safaridriver turning several key sources down (then not tried again).
     #[cfg(any(test, target_os = "macos"))]
@@ -395,9 +393,7 @@ impl<D: Driver> Classic<D> {
     }
 
     #[cfg(not(any(test, target_os = "macos")))]
-    fn turned_down(&mut self, _: &WdError) -> bool {
-        false
-    }
+    fn turned_down(&mut self, _: &WdError) -> bool { false }
 
     /// Whether input opened tabs, or closed them (window.open, a link to a new tab,
     /// window.close()): each told of, as Chrome tells of its targets.
