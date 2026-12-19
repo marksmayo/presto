@@ -121,7 +121,11 @@ mod linux {
     /// plus about 1_050 of room for the other changes that add a few hundred bytes each.
     /// Raised from 1_974_700 to 1_976_200 for the bounded adb calls (android::output_bounded,
     /// +1_504 B, 1_975_152 in CI): `presto doctor` hung on a Windows runner without them.
-    const LINUX_BUDGET: usize = 1_976_200;
+    /// Raised from 1_976_200 to 1_980_100, 2026-12-19, for the release that embeds the agent as
+    /// the signed APK of an installed app's instrumentation (build-linux.sh passes the
+    /// `instrument` feature): 1_979_568 in CI, +4_416 B over the jar build; about 500 B of room.
+    /// Still within the gold line (2_020_671) and the policy cap (2_019_800).
+    const LINUX_BUDGET: usize = 1_980_100;
 
     #[test]
     fn the_linux_release_fits_its_budget() {
