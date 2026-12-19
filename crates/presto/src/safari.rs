@@ -91,11 +91,17 @@ pub fn read_response_keeping(r: &mut dyn BufRead) -> Result<(u16, String, bool)>
                 break;
             }
             let at = body.len();
+            if size > crate::websocket::MAX_PEER_BYTES - at {
+                bail!("the HTTP response's body is larger than {} bytes", crate::websocket::MAX_PEER_BYTES);
+            }
             body.resize(at + size, 0);
             r.read_exact(&mut body[at..])?;
             line(r)?;
         }
     } else if let Some(n) = length {
+        if n > crate::websocket::MAX_PEER_BYTES {
+            bail!("the HTTP response's body ({n} bytes) is larger than {} bytes", crate::websocket::MAX_PEER_BYTES);
+        }
         body.resize(n, 0);
         r.read_exact(&mut body).context("the HTTP response's body ended early")?;
     } else {
@@ -629,6 +635,9 @@ mod tests {
     #[test]
     fn what_is_not_http_is_an_error() {
         assert!(read_response(&mut "".as_bytes()).is_err());
+        let e = read_response(&mut "HTTP/1.1 200 OK\r\nContent-Length: 999999999999\r\n\r\n".as_bytes()).unwrap_err();
+        assert!(e.to_string().contains("larger than"), "{e}");
+        assert!(read_response(&mut "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffff\r\n".as_bytes()).is_err());
         assert!(read_response(&mut "SSH-2.0-OpenSSH\r\n\r\n".as_bytes()).is_err());
         assert!(read_response(&mut "HTTP/1.1 abc\r\n\r\n".as_bytes()).is_err());
         assert!(read_response(&mut "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nshort".as_bytes()).is_err());
