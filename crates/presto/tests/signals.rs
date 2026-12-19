@@ -67,6 +67,7 @@ fn a_signal_kills_what_is_noted_removes_the_folders_and_ends_the_run() {
 
 /// The other half's child: notes a sleeper and a folder and waits to be signalled.
 #[test]
+#[allow(clippy::zombie_processes)]
 fn signal_child() {
     let Ok(dir) = std::env::var("PRESTO_SIGNAL_DIR") else { return };
     let s = sleeper();
@@ -87,7 +88,7 @@ fn interrupted_by(sig: libc::c_int) {
         .spawn()
         .unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let pid: u32 = lines.by_ref().map_while(Result::ok).find_map(|l| l.strip_prefix("ready ").map(|p| p.parse().unwrap())).unwrap();
+    let pid: u32 = lines.by_ref().map_while(Result::ok).find_map(|l| l.split_once("ready ").map(|(_, p)| p.trim().parse().unwrap())).unwrap();
     // SAFETY: a signal to the child this test started.
     unsafe { libc::kill(child.id() as libc::pid_t, sig) };
     // Ended the way the signal would have ended it: a shell reads 128 plus its number.
