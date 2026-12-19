@@ -383,6 +383,7 @@ impl Process {
     /// Starts `command`, its stderr piped and read.
     pub fn spawn(command: &mut Command) -> std::io::Result<Process> {
         let mut child = command.stderr(Stdio::piped()).spawn()?;
+        crate::cleanup::watch_pid(child.id(), false);
         let said = Arc::new(Mutex::new(VecDeque::new()));
         let (reading, read) = std::sync::mpsc::channel::<()>();
         if let Some(err) = child.stderr.take() {
@@ -416,6 +417,7 @@ impl Server for Process {
 
     fn stop(&mut self) {
         let _ = self.child.kill();
+        crate::cleanup::forget_pid(self.child.id());
         let _ = self.child.wait();
     }
 }

@@ -463,6 +463,8 @@ impl Browser {
             }
         };
         let spawned = Instant::now();
+        crate::cleanup::watch_pid(child.id(), true);
+        crate::cleanup::watch_path(&profile);
         // In a job of its own before it starts its other processes (they join it as it does).
         #[cfg(windows)]
         let tree = tree::Tree::of(&child);
@@ -471,6 +473,7 @@ impl Browser {
             Ok(c) => c,
             Err(e) => {
                 let _ = child.kill();
+                crate::cleanup::forget_pid(child.id());
                 let _ = child.wait();
                 closed(&profile);
                 let _ = std::fs::remove_dir_all(&profile);
@@ -746,6 +749,7 @@ impl Browser {
                 }
             }
             let _ = c.kill();
+            crate::cleanup::forget_pid(c.id());
             let _ = c.wait();
         }
         let chrome_exit = began.elapsed();
@@ -805,6 +809,7 @@ fn open_profiles() -> std::sync::MutexGuard<'static, Vec<PathBuf>> {
 }
 
 pub(crate) fn closed(p: &Path) {
+    crate::cleanup::forget_path(p);
     open_profiles().retain(|o| o != p);
 }
 

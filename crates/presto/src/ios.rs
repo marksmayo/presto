@@ -1767,6 +1767,7 @@ impl Device for IosDevice {
             .stderr(Stdio::null())
             .spawn()
             .context("starting simctl recordVideo")?;
+        crate::cleanup::watch_pid(child.id(), false);
         self.recording = Some(child);
         // simctl starts recording a moment after it starts: the file shows when it has. A look
         // costs microseconds: looked for often.
@@ -1781,6 +1782,7 @@ impl Device for IosDevice {
         let Some(mut child) = self.recording.take() else { return Ok(()) };
         // An interrupt, not a kill: simctl writes the video's index on the way out.
         interrupt(&child);
+        crate::cleanup::forget_pid(child.id());
         child.wait()?;
         Ok(())
     }

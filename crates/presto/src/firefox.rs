@@ -410,6 +410,8 @@ fn spawn_within(path: &Path, headless: bool, profile: PathBuf, prefs: &str, list
             }
         };
         steps.mark("firefox spawned");
+        crate::cleanup::watch_pid(child.id(), true);
+        crate::cleanup::watch_path(&profile);
         #[cfg(windows)]
         let tree = crate::chrome::tree::Tree::of(&child);
         // Nothing is written to its input (closed here: a read there ends at once), and what it
@@ -515,6 +517,7 @@ impl Drop for FirefoxProcess {
             #[cfg(target_os = "linux")]
             crate::chrome::kill_tree(c.id());
             let _ = c.kill();
+            crate::cleanup::forget_pid(c.id());
             let _ = c.wait();
         }
         if let Some(p) = self.profile.take() {
