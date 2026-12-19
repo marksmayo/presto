@@ -902,15 +902,22 @@ pub fn run_sweeper(parent: u32) {
 /// Waits (up to a minute) for process `pid` to exit; at once if it has.
 #[cfg(windows)]
 fn wait_for_exit(pid: u32) {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
-    // SAFETY: a handle opened here and closed here.
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Threading::{WaitForSingleObject, PROCESS_SYNCHRONIZE};
+    if let Some(h) = open_process(PROCESS_SYNCHRONIZE, pid) {
+        // SAFETY: h is a valid process handle until it drops.
+        unsafe { WaitForSingleObject(h.as_raw_handle(), 60_000) };
+    }
+}
+
+/// A handle to process `pid` with `access`, closed when dropped; None when it cannot be opened.
+#[cfg(windows)]
+fn open_process(access: u32, pid: u32) -> Option<std::os::windows::io::OwnedHandle> {
+    use std::os::windows::io::FromRawHandle;
+    // SAFETY: a non-null handle OpenProcess returns is the caller's to own.
     unsafe {
-        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-        if !h.is_null() {
-            WaitForSingleObject(h, 60_000);
-            CloseHandle(h);
-        }
+        let h = windows_sys::Win32::System::Threading::OpenProcess(access, 0, pid);
+        (!h.is_null()).then(|| std::os::windows::io::OwnedHandle::from_raw_handle(h))
     }
 }
 
@@ -1043,33 +1050,31 @@ fn sweep_in(root: &Path, me: u32, running: &dyn Fn(u32) -> bool, rounds: u32, wa
 /// profile is only removed when its presto is known to be gone.
 #[cfg(windows)]
 pub(crate) fn running(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, STILL_ACTIVE};
-    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-    // SAFETY: a handle opened here and closed here; code is a valid out-pointer.
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if h.is_null() {
-            return GetLastError() != ERROR_INVALID_PARAMETER;
-        }
-        let mut code = 0u32;
-        let ok = GetExitCodeProcess(h, &mut code);
-        CloseHandle(h);
-        ok == 0 || code == STILL_ACTIVE as u32
-    }
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_INVALID_PARAMETER, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let Some(h) = open_process(PROCESS_QUERY_LIMITED_INFORMATION, pid) else {
+        // SAFETY: reads the thread's last error.
+        return unsafe { GetLastError() } != ERROR_INVALID_PARAMETER;
+    };
+    let mut code = 0u32;
+    // SAFETY: h is a valid process handle until it drops; code is a valid out-pointer.
+    let ok = unsafe { GetExitCodeProcess(h.as_raw_handle(), &mut code) };
+    ok == 0 || code == STILL_ACTIVE as u32
 }
 
 /// Chrome and every process it starts, in a Windows job: ended together, and ended with
 /// presto if it is itself ended before it can stop them (the job closes with its last handle).
 #[cfg(windows)]
 pub(crate) mod tree {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::HANDLE;
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
 
-    pub struct Tree(HANDLE);
+    pub struct Tree(OwnedHandle);
 
     impl Tree {
         /// `child` in a new job, or None when it cannot be (the stop then closes it gracefully).
@@ -1080,7 +1085,7 @@ pub(crate) mod tree {
                 if job.is_null() {
                     return None;
                 }
-                let tree = Tree(job);
+                let tree = Tree(OwnedHandle::from_raw_handle(job));
                 let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
                 limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
                 let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
@@ -1099,14 +1104,7 @@ pub(crate) mod tree {
         /// whether it could.
         pub fn end(&self) -> bool {
             // SAFETY: the job handle is valid while the Tree lives.
-            unsafe { TerminateJobObject(self.0, 1) != 0 }
-        }
-    }
-
-    impl Drop for Tree {
-        fn drop(&mut self) {
-            // SAFETY: the Tree owns the handle; closed once.
-            unsafe { CloseHandle(self.0) };
+            unsafe { TerminateJobObject(self.0.as_raw_handle() as HANDLE, 1) != 0 }
         }
     }
 }
