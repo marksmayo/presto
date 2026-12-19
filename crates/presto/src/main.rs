@@ -131,8 +131,11 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
     Ok(0)
 }
 
+/// The most one session request line may be: a longer one is refused, not read into memory.
+const MAX_REQUEST_LINE: u64 = 1 << 20;
+
 fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
-    use std::io::BufRead;
+    use std::io::{BufRead, Read};
     let serial = pick_devices(cli, 1)?.remove(0);
     let mut dev = connect(&cli.platform, &serial, true)?;
     let mut session = presto::session::Session::new(app, RunOptions::default());
@@ -143,7 +146,11 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let mut line = String::new();
-        if std::io::BufReader::new(&stream).read_line(&mut line).is_err() {
+        if std::io::BufReader::new(&stream).take(MAX_REQUEST_LINE).read_line(&mut line).is_err() {
+            continue;
+        }
+        if line.len() as u64 >= MAX_REQUEST_LINE && !line.ends_with('\n') {
+            let _ = writeln!(stream, "{}", object([("code", 2u8.into()), ("text", "the request is too long".into())]));
             continue;
         }
         let Ok(req) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
