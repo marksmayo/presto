@@ -136,6 +136,27 @@ mod linux {
         hay.windows(needle.len()).any(|w| w == needle)
     }
 
+    #[test]
+    fn the_linux_release_embeds_the_instrumented_agent() {
+        // The device agent's peak memory is 40-50 MB lower as an installed app's instrumentation
+        // than as an app_process jar, so the release carries the signed APK (APK Signature
+        // Scheme v2's block magic is stored as is). Only the build of build-linux.sh is checked.
+        if std::env::var_os("PRESTO_SIZE_BIN").is_none() {
+            return;
+        }
+        assert!(contains(&binary(), b"APK Sig Block 42"), "the Linux release embeds the jar, not the APK");
+    }
+
+    #[test]
+    fn the_linux_build_script_turns_on_the_instrumented_agent() {
+        // Runs wherever the tests run (the check above needs the built release): the script
+        // passes the `instrument` feature, except for the one build that needs the jar too.
+        let script = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../bench/ci/build-linux.sh")).unwrap();
+        assert!(script.contains("features='--features instrument'"), "build-linux.sh does not build with the instrument feature");
+        assert!(script.contains("-Zbuild-std-features= $features"), "build-linux.sh does not pass the feature to cargo");
+        assert!(script.contains("if [ -n \"$PRESTO_BUILD_APK\" ]; then features=; fi"), "PRESTO_BUILD_APK no longer keeps the jar build");
+    }
+
     /// The ELF64 header's section table fields: (e_shoff, e_shentsize, e_shnum, e_shstrndx).
     fn section_table(b: &[u8]) -> (usize, usize, usize, usize) {
         let u16_at = |o: usize| u16::from_le_bytes(b[o..o + 2].try_into().unwrap()) as usize;
