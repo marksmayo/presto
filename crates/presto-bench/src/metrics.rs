@@ -7,9 +7,10 @@
 //! - Resources: peak host memory and host CPU per run, peak memory of the on-device agent.
 //! - Reliability: share of runs that passed.
 //!
-//! Runs are kept in batches (one benchmark invocation each). The competition (speedrun,
-//! maestro-runner) is scored on its best batch at its current version, per scenario and per
-//! measure; presto is scored on its latest batch only.
+//! Runs are kept in batches (one benchmark invocation each). Every tool alike, presto included,
+//! is scored on its best batch at its current version, per scenario: among the batches with the
+//! highest pass rate, the one with the lowest median time; memory and CPU come from the eligible
+//! batch where they were lowest. `latest_runs` gives the newest batch, to read beside it.
 
 use crate::medals::{Better, MetricResult};
 use crate::stats::median;
@@ -73,12 +74,7 @@ fn metric(key: &str, label: &str, group: &str, unit: &str, better: Better, tools
     }
 }
 
-/// Whether a tool is scored on its best batch at its current version rather than its latest.
-pub fn keeps_best(tool: &str) -> bool {
-    !tool.starts_with("presto")
-}
-
-fn batch_order(r: &RunRecord) -> u64 {
+pub fn batch_order(r: &RunRecord) -> u64 {
     r.batch.as_deref().and_then(|b| b.parse().ok()).unwrap_or(0)
 }
 
@@ -91,6 +87,14 @@ fn batch_time(rs: &[&RunRecord]) -> f64 {
     median(&ok).unwrap_or(f64::INFINITY)
 }
 
+/// The share of a batch's runs that passed.
+fn pass_rate(rs: &[&RunRecord]) -> f64 {
+    if rs.is_empty() {
+        return 0.0;
+    }
+    rs.iter().filter(|r| r.passed).count() as f64 / rs.len() as f64
+}
+
 fn lowest_median<'a, 'b>(batches: &'b [Vec<&'a RunRecord>], f: impl Fn(&RunRecord) -> Option<f64>) -> Option<&'b [&'a RunRecord]> {
     batches
         .iter()
@@ -99,11 +103,11 @@ fn lowest_median<'a, 'b>(batches: &'b [Vec<&'a RunRecord>], f: impl Fn(&RunRecor
         .map(|(_, b)| b.as_slice())
 }
 
-/// The runs the metrics are computed from: per tool and scenario, presto's latest batch, or for
-/// the competition the batch of its current version with the best time, its memory and CPU
-/// figures taken from the batches where they were lowest.
-pub fn scored_runs(runs: &[RunRecord], statics: &BTreeMap<String, StaticInfo>) -> Vec<RunRecord> {
-    let mut groups: BTreeMap<(&str, &str), BTreeMap<u64, Vec<&RunRecord>>> = BTreeMap::new();
+type Groups<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<u64, Vec<&'a RunRecord>>>;
+
+/// The runs of each tool's current version, by (tool, scenario) and by batch, oldest first.
+fn grouped<'a>(runs: &'a [RunRecord], statics: &BTreeMap<String, StaticInfo>) -> Groups<'a> {
+    let mut groups: Groups<'_> = BTreeMap::new();
     for r in runs {
         let current = statics.get(&r.tool).map(|s| s.version.as_str());
         if r.version.is_some() && current.is_some() && r.version.as_deref() != current {
@@ -111,13 +115,26 @@ pub fn scored_runs(runs: &[RunRecord], statics: &BTreeMap<String, StaticInfo>) -
         }
         groups.entry((&r.tool, &r.scenario)).or_default().entry(batch_order(r)).or_default().push(r);
     }
+    groups
+}
+
+/// The newest batch of each tool and scenario at its current version: what a tool scored on its
+/// best batch would be scored on were it scored on its latest. Read beside `scored_runs` to see
+/// whether the newest batch is worse than the one scored.
+pub fn latest_runs(runs: &[RunRecord], statics: &BTreeMap<String, StaticInfo>) -> Vec<RunRecord> {
+    grouped(runs, statics).into_values().filter_map(|b| b.into_values().next_back()).flatten().cloned().collect()
+}
+
+/// The runs the metrics are computed from, the same rule for every tool: per tool and scenario,
+/// of the batches of its current version with the highest pass rate (so a faster batch that
+/// passed less never wins), the one with the best time, its memory and CPU figures taken from
+/// the eligible batches where they were lowest.
+pub fn scored_runs(runs: &[RunRecord], statics: &BTreeMap<String, StaticInfo>) -> Vec<RunRecord> {
     let mut out = Vec::new();
-    for ((tool, _), by_batch) in groups {
-        let batches: Vec<Vec<&RunRecord>> = by_batch.into_values().collect();
-        if !keeps_best(tool) {
-            out.extend(batches.last().into_iter().flatten().map(|r| (*r).clone()));
-            continue;
-        }
+    for by_batch in grouped(runs, statics).into_values() {
+        let all: Vec<Vec<&RunRecord>> = by_batch.into_values().collect();
+        let top = all.iter().map(|b| pass_rate(b)).fold(0.0, f64::max);
+        let batches: Vec<Vec<&RunRecord>> = all.into_iter().filter(|b| pass_rate(b) >= top).collect();
         let Some(fastest) = batches.iter().min_by(|a, b| batch_time(a).total_cmp(&batch_time(b))) else { continue };
         let mut best: Vec<RunRecord> = fastest.iter().map(|r| (*r).clone()).collect();
         let take = |best: &mut Vec<RunRecord>, f: fn(&RunRecord) -> Option<f64>, set: fn(&mut RunRecord, Option<f64>)| {

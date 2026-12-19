@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Result};
 use rquickjs::{CatchResultExt, Context, Function, Runtime};
 use std::cell::RefCell;
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
 use std::rc::Rc;
 
 // PRELUDE, and FAKER_DATA: Datafaker's English word lists (Apache 2.0, datafaker/LICENSE),
@@ -274,14 +275,16 @@ fn http(method: String, url: String, headers: String, body: Option<String>, form
         return reply(0, "", Some("only http and https URLs"));
     }
     let mut c = Command::new("curl");
-    c.args(["-sS", "-L", "--proto", "=http,https", "-X", &method, "-w", "\n%{http_code}"]);
+    c.args(["-sS", "-L", "--proto", "=http,https", "--max-time", "300", "-X", &method, "-w", "\n%{http_code}"]);
     if let Ok(serde_json::Value::Object(h)) = serde_json::from_str::<serde_json::Value>(&headers) {
         for (k, v) in h {
             c.arg("-H").arg(format!("{k}: {}", v.as_str().map(str::to_string).unwrap_or(v.to_string())));
         }
     }
-    if let Some(b) = body {
-        c.arg("--data-binary").arg(b);
+    // The body goes in on stdin: as an argument, a leading @ would make curl read that file.
+    c.stdin(if body.is_some() { Stdio::piped() } else { Stdio::null() });
+    if body.is_some() {
+        c.args(["--data-binary", "@-"]);
     }
     // multipartForm: {field: "text"} or {field: {filePath, mediaType}}.
     if let Some(serde_json::Value::Object(fields)) = form.as_deref().and_then(|f| serde_json::from_str(f).ok()) {
@@ -302,7 +305,13 @@ fn http(method: String, url: String, headers: String, body: Option<String>, form
         }
     }
     c.arg(&url);
-    match c.output() {
+    let sent = c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().and_then(|mut child| {
+        if let (Some(b), Some(mut stdin)) = (body, child.stdin.take()) {
+            let _ = stdin.write_all(b.as_bytes());
+        }
+        child.wait_with_output()
+    });
+    match sent {
         Ok(out) => {
             let text = String::from_utf8_lossy(&out.stdout).to_string();
             let (body, code) = text.rsplit_once('\n').unwrap_or(("", &text));

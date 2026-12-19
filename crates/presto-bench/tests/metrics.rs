@@ -155,14 +155,68 @@ fn a_competitor_batch_of_another_version_is_ignored() {
 }
 
 #[test]
-fn presto_counts_only_its_latest_batch() {
+fn presto_is_scored_on_its_best_batch_like_every_other_tool() {
+    let mut s = statics();
+    s.insert("presto".into(), StaticInfo { install_bytes: None, version: "3".into() });
+    // The faster batch is the older one: the latest batch no longer decides.
+    let mut runs = batch("presto", "navigate", "100", "3", 1000.0, 1024.0);
+    runs.extend(batch("presto", "navigate", "200", "3", 2000.0, 2048.0));
+    let ms = compute(&runs, &s, &["presto".into()]);
+    assert_eq!(metric(&ms, "exec-navigate").values["presto"], Some(1.0));
+    assert_eq!(metric(&ms, "host-memory").values["presto"], Some(1.0));
+    // Another tool's batches choose the same way (the rule has no per-tool case).
+    let mut other = batch("b", "navigate", "100", "2", 1000.0, 1024.0);
+    other.extend(batch("b", "navigate", "200", "2", 2000.0, 2048.0));
+    let ms = compute(&other, &statics(), &["b".into()]);
+    assert_eq!(metric(&ms, "exec-navigate").values["b"], Some(1.0));
+}
+
+#[test]
+fn a_batch_with_a_lower_pass_rate_is_not_the_best_even_when_faster() {
+    // Two of three runs passed in the faster batch (still a value), all three in the slower.
+    let mut flaky = batch("b", "navigate", "100", "2", 1000.0, 1024.0);
+    flaky[2].passed = false;
+    let mut runs = flaky;
+    runs.extend(batch("b", "navigate", "200", "2", 4000.0, 10240.0));
+    let ms = compute(&runs, &statics(), &["b".into()]);
+    assert_eq!(metric(&ms, "exec-navigate").values["b"], Some(4.0), "time from the batch with the higher pass rate");
+    assert_eq!(metric(&ms, "pass-rate").values["b"], Some(100.0), "best-of never lowers a pass rate");
+    assert_eq!(metric(&ms, "host-memory").values["b"], Some(10.0), "memory too only from batches that are eligible");
+    // The same for presto.
+    let mut s = statics();
+    s.insert("presto".into(), StaticInfo { install_bytes: None, version: "2".into() });
+    let mut flaky = batch("presto", "navigate", "100", "2", 1000.0, 1024.0);
+    flaky[2].passed = false;
+    let mut runs = flaky;
+    runs.extend(batch("presto", "navigate", "200", "2", 4000.0, 10240.0));
+    let ms = compute(&runs, &s, &["presto".into()]);
+    assert_eq!(metric(&ms, "pass-rate").values["presto"], Some(100.0));
+}
+
+#[test]
+fn among_batches_with_the_same_pass_rate_the_fastest_wins() {
+    let mut a = batch("b", "navigate", "100", "2", 3000.0, 1024.0);
+    a[0].passed = false;
+    let mut c = batch("b", "navigate", "200", "2", 2000.0, 1024.0);
+    c[1].passed = false;
+    let mut runs = a;
+    runs.extend(c);
+    let ms = compute(&runs, &statics(), &["b".into()]);
+    assert_eq!(metric(&ms, "exec-navigate").values["b"], Some(2.0));
+    assert_eq!(metric(&ms, "pass-rate").values["b"].map(|p| p.round()), Some(67.0));
+}
+
+#[test]
+fn the_latest_batch_is_what_latest_runs_returns() {
+    use presto_bench::metrics::latest_runs;
     let mut s = statics();
     s.insert("presto".into(), StaticInfo { install_bytes: None, version: "3".into() });
     let mut runs = batch("presto", "navigate", "100", "3", 1000.0, 1024.0);
     runs.extend(batch("presto", "navigate", "200", "3", 2000.0, 2048.0));
-    let ms = compute(&runs, &s, &["presto".into()]);
-    assert_eq!(metric(&ms, "exec-navigate").values["presto"], Some(2.0));
-    assert_eq!(metric(&ms, "host-memory").values["presto"], Some(2.0));
+    runs.extend(batch("presto", "navigate", "300", "2", 9000.0, 2048.0));
+    let latest = latest_runs(&runs, &s);
+    assert_eq!(latest.len(), 3);
+    assert!(latest.iter().all(|r| r.batch.as_deref() == Some("200")), "the newest batch of the current version");
 }
 
 #[test]

@@ -23,6 +23,7 @@ struct Platform {
     tested: Vec<String>,
     tested_source: Vec<String>,
     oldest: Option<String>,
+    smoke_only: bool,
 }
 
 fn strings(v: &str) -> Vec<String> {
@@ -58,6 +59,7 @@ fn manifest() -> BTreeMap<String, Platform> {
             "tested" => p.tested = strings(value),
             "tested_source" => p.tested_source = strings(value),
             "oldest" => p.oldest = strings(value).into_iter().next(),
+            "smoke_only" => p.smoke_only = value == "true",
             other => panic!("unknown key {other}"),
         }
     }
@@ -67,7 +69,7 @@ fn manifest() -> BTreeMap<String, Platform> {
 #[test]
 fn the_manifest_names_every_platform() {
     let m = manifest();
-    for k in ["android", "ios", "chrome", "firefox", "safari", "linux", "macos", "windows"] {
+    for k in ["android", "ios", "chrome", "firefox", "safari", "linux", "macos", "windows", "linux_arm64", "macos_intel", "windows_arm64"] {
         assert!(m.contains_key(k), "docs/supported.toml has no [{k}] section");
         let p = &m[k];
         assert!(!p.name.is_empty(), "[{k}] has no name");
@@ -87,7 +89,22 @@ fn the_android_minimum_is_the_level_the_agent_branches_on() {
         .chars()
         .take_while(char::is_ascii_digit)
         .collect();
-    assert_eq!(m["android"].minimum.as_deref(), Some(level.as_str()));
+    // The agent still has a pre-Android-11 path, but the device tests only pass from the
+    // minimum up: the minimum may be above the level the code branches on, never below.
+    if let Some(minimum) = m["android"].minimum.as_deref() {
+        assert!(minimum.parse::<u32>().unwrap() >= level.parse::<u32>().unwrap(), "minimum {minimum} is below the code's level {level}");
+    }
+}
+
+#[test]
+fn the_minimums_are_the_oldest_versions_the_device_tests_passed_on() {
+    // Bisected with supported-versions.yml (see docs/supported-versions.md). Firefox below 158 has
+    // no `emulation.setUserAgentOverride` or camera permission over BiDi. No Android level has
+    // passed every device test yet, so none is stated.
+    let m = manifest();
+    assert_eq!(m["firefox"].minimum.as_deref(), Some("158.0"));
+    assert_eq!(m["firefox"].oldest.as_deref(), Some("158.0"), "the minimum is what CI runs weekly");
+    assert_eq!(m["android"].minimum, None, "no Android level has passed every device test");
 }
 
 #[test]
@@ -195,5 +212,33 @@ fn every_row_of_the_manifest_is_in_the_table() {
         for v in &p.tested {
             assert!(row.contains(v.as_str()), "{}: tested {v} is not in `{row}`", p.name);
         }
+    }
+}
+
+#[test]
+fn the_release_platforms_that_only_build_and_start_say_so() {
+    let m = manifest();
+    let smoke: Vec<&str> = m.iter().filter(|(_, p)| p.smoke_only).map(|(k, _)| k.as_str()).collect();
+    assert_eq!(smoke, ["linux_arm64", "macos_intel", "windows_arm64"]);
+    let doc = read("docs/supported-versions.md");
+    for k in smoke {
+        let row = doc.lines().find(|l| l.starts_with(&format!("| {} ", m[k].name))).unwrap();
+        assert!(row.contains("smoke test only"), "{row}");
+        assert_eq!(m[k].tested_source, [".github/workflows/release.yml"], "[{k}]");
+    }
+}
+
+#[test]
+fn every_runner_the_release_builds_on_is_a_tested_version_of_its_platform() {
+    let release = read(".github/workflows/release.yml");
+    let runners: Vec<String> = release
+        .lines()
+        .filter(|l| l.trim_start().starts_with("- { os:"))
+        .map(|l| l.split("os: ").nth(1).unwrap().split(',').next().unwrap().to_string())
+        .collect();
+    assert_eq!(runners.len(), 6);
+    let tested: Vec<String> = manifest().into_values().filter(|p| p.tested_source.iter().any(|f| f.ends_with("release.yml"))).flat_map(|p| p.tested).collect();
+    for r in &runners {
+        assert!(tested.contains(r), "docs/supported.toml does not list the release runner {r}");
     }
 }

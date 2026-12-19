@@ -200,6 +200,48 @@ mod replacing {
         assert!(says(&exe).starts_with("presto 0."));
     }
 
+    /// `presto update` with a stand-in `tool` on PATH that hangs, limited to a second.
+    fn update_with_hung(release: &Path, tool: &str) -> (Output, std::time::Duration) {
+        let bin = tempfile::tempdir().unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _fork = forking();
+            let script = bin.path().join(tool);
+            std::fs::write(&script, "#!/bin/sh\nexec sleep 60\n").unwrap();
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let home = tempfile::tempdir().unwrap();
+        let exe = home.path().join("presto");
+        {
+            let _fork = forking();
+            std::fs::copy(env!("CARGO_BIN_EXE_presto"), &exe).unwrap();
+        }
+        let path = format!("{}:{}", bin.path().display(), std::env::var("PATH").unwrap_or_default());
+        let start = std::time::Instant::now();
+        let o = output(Command::new(&exe).arg("update").env("PATH", path).env("PRESTO_TOOL_TIMEOUT_MS", "1000").env("PRESTO_RELEASE_API", format!("file://{}/latest.json", release.display())));
+        (o, start.elapsed())
+    }
+
+    #[test]
+    fn a_curl_that_hangs_is_stopped() {
+        let release = tempfile::tempdir().unwrap();
+        serve(release.path(), "9.9.9", false);
+        let (o, took) = update_with_hung(release.path(), "curl");
+        assert!(!o.status.success());
+        assert!(took.as_secs() < 40, "{took:?}");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("did not finish in time"), "{}", String::from_utf8_lossy(&o.stderr));
+    }
+
+    #[test]
+    fn a_tar_that_hangs_is_stopped() {
+        let release = tempfile::tempdir().unwrap();
+        serve(release.path(), "9.9.9", false);
+        let (o, took) = update_with_hung(release.path(), "tar");
+        assert!(!o.status.success());
+        assert!(took.as_secs() < 40, "{took:?}");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("did not finish in time"), "{}", String::from_utf8_lossy(&o.stderr));
+    }
+
     #[test]
     fn an_archive_that_cannot_be_unpacked_is_an_error() {
         let release = tempfile::tempdir().unwrap();
@@ -243,8 +285,18 @@ fn a_release_target_is_named_for_each_platform_that_has_one() {
     assert_eq!(target_for("linux", "x86_64"), Some("x86_64-unknown-linux-musl"));
     assert_eq!(target_for("macos", "aarch64"), Some("aarch64-apple-darwin"));
     assert_eq!(target_for("windows", "x86_64"), Some("x86_64-pc-windows-msvc"));
-    assert_eq!(target_for("linux", "aarch64"), None);
+    assert_eq!(target_for("linux", "aarch64"), Some("aarch64-unknown-linux-musl"));
+    assert_eq!(target_for("macos", "x86_64"), Some("x86_64-apple-darwin"));
+    assert_eq!(target_for("windows", "aarch64"), Some("aarch64-pc-windows-msvc"));
+    assert_eq!(target_for("linux", "riscv64"), None);
+    assert_eq!(target_for("windows", "x86"), None);
     assert_eq!(target_for("freebsd", "x86_64"), None);
+}
+
+#[test]
+fn this_builds_own_target_is_the_one_the_table_names_for_its_platform() {
+    // `target()` is chosen by cfg, so a binary carries only its own target's name.
+    assert_eq!(presto::update::target(), presto::update::target_for(std::env::consts::OS, std::env::consts::ARCH));
 }
 
 #[test]

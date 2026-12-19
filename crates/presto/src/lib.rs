@@ -7,6 +7,7 @@ pub mod chrome;
 pub mod android;
 pub mod android_device;
 pub mod bidi;
+pub mod bounded;
 pub mod classic;
 pub mod firefox;
 pub mod flow;
@@ -31,6 +32,8 @@ pub mod testing;
 pub mod update;
 pub mod web;
 pub mod websocket;
+#[cfg(windows)]
+pub mod winstd;
 pub mod workspace;
 pub mod crash;
 pub mod device;

@@ -87,30 +87,57 @@ pub fn sha256_hex(data: &[u8]) -> String {
     h.iter().map(|x| format!("{x:08x}")).collect()
 }
 
-/// The release target of this build, or none when releases are not made for it.
+/// The release target of this build, or none when releases are not made for it. Chosen by cfg
+/// (the same pairs as `TARGETS`, which a test checks), so a binary holds only its own name.
 pub fn target() -> Option<&'static str> {
-    target_for(std::env::consts::OS, std::env::consts::ARCH)
+    THIS_TARGET
 }
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-unknown-linux-musl");
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-unknown-linux-musl");
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-apple-darwin");
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-apple-darwin");
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+const THIS_TARGET: Option<&str> = Some("x86_64-pc-windows-msvc");
+#[cfg(all(target_os = "windows", target_arch = "aarch64"))]
+const THIS_TARGET: Option<&str> = Some("aarch64-pc-windows-msvc");
+#[cfg(not(any(
+    all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
+    all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")),
+    all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64"))
+)))]
+const THIS_TARGET: Option<&str> = None;
+
+/// Each release target with the operating system and architecture (Rust's names for them, as in
+/// `std::env::consts`) that runs it. The release workflow's matrix builds exactly these.
+pub const TARGETS: &[(&str, &str, &str)] = &[
+    ("linux", "x86_64", "x86_64-unknown-linux-musl"),
+    ("linux", "aarch64", "aarch64-unknown-linux-musl"),
+    ("macos", "aarch64", "aarch64-apple-darwin"),
+    ("macos", "x86_64", "x86_64-apple-darwin"),
+    ("windows", "x86_64", "x86_64-pc-windows-msvc"),
+    ("windows", "aarch64", "aarch64-pc-windows-msvc"),
+];
 
 /// The release target of an operating system and architecture (Rust's names for them).
 pub fn target_for(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("linux", "x86_64") => Some("x86_64-unknown-linux-musl"),
-        ("macos", "aarch64") => Some("aarch64-apple-darwin"),
-        ("windows", "x86_64") => Some("x86_64-pc-windows-msvc"),
-        _ => None,
-    }
+    TARGETS.iter().find(|(o, a, _)| *o == os && *a == arch).map(|(_, _, t)| *t)
 }
 
 fn fetch(url: &str, to: Option<&Path>) -> Result<Vec<u8>> {
     let mut c = Command::new("curl");
     // https only (a redirect cannot leave it either); files only when a test or a mirror names the release by PRESTO_RELEASE_API.
     let proto = if std::env::var_os("PRESTO_RELEASE_API").is_some() { "=https,file" } else { "=https" };
-    c.args(["-fsSL", "--proto", proto, "-H", "Accept: application/vnd.github+json"]);
+    c.args(["-fsSL", "--connect-timeout", "30", "--proto", proto, "-H", "Accept: application/vnd.github+json"]);
     if let Some(to) = to {
         c.arg("-o").arg(to);
     }
-    let o = c.arg(url).output().context("could not run curl (presto update needs it)")?;
+    c.arg(url);
+    let o = crate::bounded::output(c, 600).context("could not run curl (presto update needs it)")?;
     if !o.status.success() {
         bail!("could not download {url}: {}", String::from_utf8_lossy(&o.stderr).trim());
     }
@@ -151,7 +178,9 @@ fn install(dir: &Path, archive_url: &str, sum_url: &str) -> Result<()> {
     if want != have {
         bail!("the download does not match its checksum (wanted {want}, got {have}): not installed");
     }
-    let o = Command::new("tar").arg("-xf").arg(&archive).arg("-C").arg(dir).arg(if cfg!(windows) { "presto.exe" } else { "presto" }).output().context("could not run tar to unpack the download")?;
+    let mut tar = Command::new("tar");
+    tar.arg("-xf").arg(&archive).arg("-C").arg(dir).arg(if cfg!(windows) { "presto.exe" } else { "presto" });
+    let o = crate::bounded::output(tar, 120).context("could not run tar to unpack the download")?;
     if !o.status.success() {
         bail!("could not unpack the download: {}", String::from_utf8_lossy(&o.stderr).trim());
     }
