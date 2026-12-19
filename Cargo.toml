@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/presto", "crates/presto-bench", "crates/presto-benches"]
+# The fuzz targets (cargo-fuzz, nightly) are a crate of their own, built only by the fuzz workflow.
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.1"
