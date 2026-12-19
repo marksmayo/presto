@@ -14,7 +14,7 @@
 mod unix {
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-    const SLOTS: usize = 16;
+    const SLOTS: usize = 4;
     static PIDS: [AtomicU32; SLOTS] = [const { AtomicU32::new(0) }; SLOTS];
     static HOLD: AtomicBool = AtomicBool::new(false);
 
