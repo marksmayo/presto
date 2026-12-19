@@ -550,14 +550,9 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
 }
 
 /// The agent's ready line in a line of the start's output: as the agent prints it, or (an
-/// instrumentation) as `am` prints its status stream.
-#[cfg(instrument)]
+/// instrumentation) as `am` prints its status stream. The same for both kinds of start.
 fn ready_text(line: &str) -> Option<&str> {
-    instrument::ready_line(line)
-}
-#[cfg(not(instrument))]
-fn ready_text(line: &str) -> Option<&str> {
-    line.starts_with("listening").then_some(line)
+    line.find("listening on ").map(|at| &line[at..])
 }
 
 /// What an agent's ready line says: the display (empty when it gave none) and its token. An agent
