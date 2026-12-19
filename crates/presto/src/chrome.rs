@@ -1929,4 +1929,24 @@ mod tests {
         assert!(launch_args(Path::new("/tmp/p"), true, DESKTOP_WINDOW).contains(&"--disable-gpu".to_string()));
         assert!(!launch_args(Path::new("/tmp/p"), false, DESKTOP_WINDOW).contains(&"--disable-gpu".to_string()));
     }
+
+    /// The Windows handle users: the process check, the wait and the job each close their handle
+    /// and keep working after many calls (a leaked handle shows as a failure only over time, so
+    /// this checks the behaviour the owner must keep).
+    #[cfg(windows)]
+    #[test]
+    fn windows_handles_work_and_are_released() {
+        let me = std::process::id();
+        for _ in 0..200 {
+            assert!(running(me));
+        }
+        let mut child = std::process::Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let tree = tree::Tree::of(&child).expect("a job for the child");
+        assert!(running(child.id()));
+        assert!(tree.end());
+        child.wait().unwrap();
+        wait_for_exit(child.id());
+        assert!(!running(child.id()));
+        drop(tree);
+    }
 }
