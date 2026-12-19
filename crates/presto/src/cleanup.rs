@@ -14,7 +14,7 @@ use std::path::Path;
 #[cfg(unix)]
 mod unix {
     use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicI32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
     use std::sync::Mutex;
     use std::time::Duration;
 
@@ -27,7 +27,8 @@ mod unix {
 
     static ITEMS: Mutex<Vec<Item>> = Mutex::new(Vec::new());
     static PIPE: AtomicI32 = AtomicI32::new(-1);
-    static END: Mutex<fn(libc::c_int)> = Mutex::new(reraise);
+    static LAST: AtomicI32 = AtomicI32::new(0);
+    static HOLD: AtomicBool = AtomicBool::new(false);
 
     fn items() -> std::sync::MutexGuard<'static, Vec<Item>> {
         ITEMS.lock().unwrap_or_else(|e| e.into_inner())
@@ -90,9 +91,13 @@ mod unix {
         }
     }
 
-    /// What ends the process once the teardown has run (tests replace it).
-    pub fn set_end(f: fn(libc::c_int)) {
-        *END.lock().unwrap_or_else(|e| e.into_inner()) = f;
+    /// For tests: the process is not ended after a teardown; `last_signal` says what came.
+    pub fn hold_exit() {
+        HOLD.store(true, Ordering::SeqCst);
+    }
+
+    pub fn last_signal() -> i32 {
+        LAST.load(Ordering::SeqCst)
     }
 
     extern "C" fn on_signal(sig: libc::c_int) {
@@ -127,23 +132,22 @@ mod unix {
             }
         }
         let read = fds[0];
-        let _ = std::thread::Builder::new().name("signals".into()).spawn(move || loop {
+        std::thread::spawn(move || loop {
             let mut byte = 0u8;
             // SAFETY: a read of one byte into a local.
-            let n = unsafe { libc::read(read, (&raw mut byte).cast(), 1) };
-            if n == 1 {
+            if unsafe { libc::read(read, (&raw mut byte).cast(), 1) } == 1 {
                 run();
-                let end = *END.lock().unwrap_or_else(|e| e.into_inner());
-                end(libc::c_int::from(byte));
-            } else if n == 0 {
-                return;
+                LAST.store(i32::from(byte), Ordering::SeqCst);
+                if !HOLD.load(Ordering::SeqCst) {
+                    reraise(i32::from(byte));
+                }
             }
         });
     }
 }
 
 #[cfg(unix)]
-pub use unix::set_end;
+pub use unix::{hold_exit, last_signal};
 
 /// Notes a process this run started (and with `tree` the processes under it): a signal kills it.
 pub fn watch_pid(pid: u32, tree: bool) {

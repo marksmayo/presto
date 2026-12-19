@@ -5,14 +5,7 @@ use presto::cleanup;
 use std::io::{BufRead, BufReader};
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
-
-static ENDED: AtomicI32 = AtomicI32::new(0);
-
-fn record(sig: libc::c_int) {
-    ENDED.store(sig, Ordering::SeqCst);
-}
 
 fn sleeper() -> Child {
     Command::new("sleep").arg("60").spawn().unwrap()
@@ -48,14 +41,14 @@ fn a_signal_kills_what_is_noted_removes_the_folders_and_ends_the_run() {
     cleanup::watch_path(&spared);
     cleanup::forget_path(&spared);
 
-    cleanup::set_end(record);
+    cleanup::hold_exit();
     // SAFETY: the handler cleanup installed on the first note takes it.
     unsafe { libc::raise(libc::SIGTERM) };
     let end = Instant::now() + Duration::from_secs(10);
-    while ENDED.load(Ordering::SeqCst) == 0 && Instant::now() < end {
+    while cleanup::last_signal() == 0 && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert_eq!(ENDED.load(Ordering::SeqCst), libc::SIGTERM);
+    assert_eq!(cleanup::last_signal(), libc::SIGTERM);
     assert_eq!(doomed.wait().unwrap().signal(), Some(libc::SIGKILL));
     assert!(!taken.exists());
     assert!(spared.exists());
@@ -100,6 +93,30 @@ fn interrupted_by(sig: libc::c_int) {
 #[test]
 fn sigterm_ends_the_run_after_its_teardown() {
     interrupted_by(libc::SIGTERM);
+}
+
+/// SIGINT ignored by whoever started presto (nohup, a background job) stays ignored.
+#[test]
+fn an_ignored_sigint_stays_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let held = dir.path().join("profile");
+    std::fs::create_dir_all(&held).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    let mut child = Command::new("sh")
+        .args(["-c", "trap '' INT; exec \"$0\" --exact signal_child --nocapture --test-threads=1"])
+        .arg(exe)
+        .env("PRESTO_SIGNAL_DIR", &held)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    assert!(lines.by_ref().map_while(Result::ok).any(|l| l.contains("ready ")));
+    // SAFETY: signals to the child this test started.
+    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(child.try_wait().unwrap().is_none(), "an ignored SIGINT ended the run");
+    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
+    assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGTERM));
 }
 
 #[test]
