@@ -97,14 +97,14 @@ fn with_device(shells: &[&str], push_ok: bool) -> (MutexGuard<'static, ()>, Adb)
     (turn, Adb::new("emulator-5554"))
 }
 
-const READY: &str = r#"INSTRUMENTATION_STATUS: stream=listening on 7999 {"width":1080,"height":2400,"rotation":0,"sdk":34}"#;
-const APP_PROCESS_READY: &str = r#"listening on 7999 {"width":720,"height":1280,"rotation":0,"sdk":30}"#;
+const READY: &str = r#"INSTRUMENTATION_STATUS: stream=listening on 7999 token=0123456789abcdef0123456789abcdef {"width":1080,"height":2400,"rotation":0,"sdk":34}"#;
+const APP_PROCESS_READY: &str = r#"listening on 7999 token=0123456789abcdef0123456789abcdef {"width":720,"height":1280,"rotation":0,"sdk":30}"#;
 const REMOTE: &str = "/data/local/tmp/presto-agent-1.apk";
 
 #[test]
 fn an_agent_that_says_it_is_listening_is_an_instrumentation_with_the_display_it_gave() {
     let (_turn, adb) = with_device(&[READY], true);
-    let (instrumented, display) = presto::android::start_for_test(&adb, REMOTE, "", "tok").unwrap();
+    let (instrumented, display) = presto::android::start_for_test(&adb, REMOTE, "").unwrap();
     assert!(instrumented);
     assert_eq!((display.width, display.height, display.sdk), (1080, 2400, 34));
 }
@@ -112,7 +112,7 @@ fn an_agent_that_says_it_is_listening_is_an_instrumentation_with_the_display_it_
 #[test]
 fn an_install_the_device_refuses_starts_the_agent_as_an_app_process() {
     let (_turn, adb) = with_device(&["install-failed", APP_PROCESS_READY], true);
-    let (instrumented, display) = presto::android::start_for_test(&adb, REMOTE, "", "tok").unwrap();
+    let (instrumented, display) = presto::android::start_for_test(&adb, REMOTE, "").unwrap();
     assert!(!instrumented);
     assert_eq!((display.width, display.height), (720, 1280));
 }
@@ -120,28 +120,28 @@ fn an_install_the_device_refuses_starts_the_agent_as_an_app_process() {
 #[test]
 fn an_agent_missing_from_the_device_is_pushed_and_started_again() {
     let (_turn, adb) = with_device(&["missing", READY], true);
-    let (instrumented, _) = presto::android::start_for_test(&adb, REMOTE, "", "tok").unwrap();
+    let (instrumented, _) = presto::android::start_for_test(&adb, REMOTE, "").unwrap();
     assert!(instrumented);
 }
 
 #[test]
 fn a_push_through_the_adb_server_that_fails_is_tried_with_adb_and_the_start_says_so_when_both_fail() {
     let (_turn, adb) = with_device(&["missing", "missing"], false);
-    let e = presto::android::start_for_test(&adb, REMOTE, "", "tok").unwrap_err();
+    let e = presto::android::start_for_test(&adb, REMOTE, "").unwrap_err();
     assert!(format!("{e:#}").contains("the agent did not start as an instrumentation"), "{e:#}");
 }
 
 #[test]
 fn an_agent_still_missing_after_the_push_is_an_error_both_ways() {
     let (_turn, adb) = with_device(&["missing", "missing", "missing", "missing"], true);
-    let e = presto::android::start_for_test(&adb, REMOTE, "", "tok").unwrap_err();
+    let e = presto::android::start_for_test(&adb, REMOTE, "").unwrap_err();
     assert!(format!("{e:#}").contains("still missing"), "{e:#}");
 }
 
 #[test]
 fn a_start_that_never_says_listening_is_tried_as_an_app_process_and_fails_with_what_the_shell_said() {
     let (_turn, adb) = with_device(&["am: not found", "sh: not found"], true);
-    let e = presto::android::start_for_test(&adb, REMOTE, "", "tok").unwrap_err();
+    let e = presto::android::start_for_test(&adb, REMOTE, "").unwrap_err();
     let e = format!("{e:#}");
     assert!(e.contains("the agent did not start as an instrumentation") && e.contains("not found"), "{e}");
 }
@@ -160,7 +160,7 @@ fn an_instrumentation_dropped_after_another_agent_started_is_not_force_stopped()
     let (_turn, adb) = with_device(&[READY], true);
     presto::android::after_quit_for_test(&adb, true);
     // The agent that started in the meantime would be the one stopped.
-    presto::android::start_for_test(&adb, REMOTE, "", "tok").unwrap();
+    presto::android::start_for_test(&adb, REMOTE, "").unwrap();
     std::thread::sleep(std::time::Duration::from_millis(900));
 }
 
@@ -198,7 +198,7 @@ fn an_agent_started_in_full_is_connected_to_through_the_forward() {
 #[test]
 fn an_agent_that_did_not_say_its_display_is_asked_for_it() {
     let serial = listening_agent();
-    let (_turn, _) = with_device(&["INSTRUMENTATION_STATUS: stream=listening on 7999"], true);
+    let (_turn, _) = with_device(&["INSTRUMENTATION_STATUS: stream=listening on 7999 token=0123456789abcdef0123456789abcdef"], true);
     let agent = presto::android::AndroidAgent::start(&Adb::new(&serial)).unwrap();
     assert_eq!((agent.display().width, agent.display().height, agent.display().sdk), (1080, 2400, 34));
 }
