@@ -85,6 +85,7 @@ pub struct Classic<D: Driver> {
     /// The tabs input opened whose pages have not yet been seen loaded, and since when.
     pub opening: Vec<(String, Instant)>,
     /// Whether typed runs go as several key sources (until safaridriver turns that down).
+    #[cfg(any(test, target_os = "macos"))]
     spread: bool,
 }
 
@@ -122,7 +123,7 @@ type Answered = std::result::Result<Value, String>;
 
 impl<D: Driver> Classic<D> {
     pub fn new(driver: D, product: &str) -> Classic<D> {
-        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new(), spread: true }
+        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new(), #[cfg(any(test, target_os = "macos"))] spread: true }
     }
 
     /// A command on the tab `ctx`: its window made the current one first, if it is not.
@@ -357,21 +358,45 @@ impl<D: Driver> Classic<D> {
     /// One source's input, gathered: its sequence of actions sent, and each call answered.
     fn flush(&mut self, g: Group, answers: &mut Vec<String>) {
         let mut source = g.source;
-        let spread = if self.spread && source["id"] == "keyboard" { spread_keys(&g.actions) } else { None };
+        let spread = self.spread_sources(&source, &g.actions);
         source["actions"] = json!(g.actions);
         let mut answered = match spread {
             Some(sources) => self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": sources}))),
             None => self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": [&source]}))),
         };
         // Several key sources turned down before a key was sent: the one source, for good.
-        if matches!(&answered, Err(e) if self.spread && e.error == "invalid argument") {
-            self.spread = false;
+        if matches!(&answered, Err(e) if self.turned_down(e)) {
             answered = self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": [&source]})));
         }
         let answered = answered.map(|_| json!({})).map_err(|e| e.to_string());
         for id in g.ids {
             answers.push(answer(id, answered.clone()));
         }
+    }
+
+    /// A typed run as key sources, on the Mac (where Safari is), unless safaridriver has turned
+    /// that down.
+    #[cfg(any(test, target_os = "macos"))]
+    fn spread_sources(&self, source: &Value, actions: &[Value]) -> Option<Vec<Value>> {
+        if self.spread && source["id"] == "keyboard" { spread_keys(actions) } else { None }
+    }
+
+    #[cfg(not(any(test, target_os = "macos")))]
+    fn spread_sources(&self, _: &Value, _: &[Value]) -> Option<Vec<Value>> {
+        None
+    }
+
+    /// Whether an error is safaridriver turning several key sources down (then not tried again).
+    #[cfg(any(test, target_os = "macos"))]
+    fn turned_down(&mut self, e: &WdError) -> bool {
+        let down = self.spread && e.error == "invalid argument";
+        self.spread &= !down;
+        down
+    }
+
+    #[cfg(not(any(test, target_os = "macos")))]
+    fn turned_down(&mut self, _: &WdError) -> bool {
+        false
     }
 
     /// Whether input opened tabs, or closed them (window.open, a link to a new tab,
@@ -454,6 +479,7 @@ fn input_actions(method: &str, params: &Value, ctx: Option<&str>, pointers: &mut
     }
 }
 
+#[cfg(any(test, target_os = "macos"))]
 /// A typed run (each key down, then up) as key sources, so that one key's up and the next key's
 /// down share a tick (a tick is about 10 ms): in each run of 4 keys, key j on source j, down at
 /// tick j and up at tick j+1, so that 4 keys take 5 ticks and not 8. A source's ids are
