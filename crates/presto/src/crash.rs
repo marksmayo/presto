@@ -42,23 +42,30 @@ pub fn line(sig: u32, buf: &mut [u8; LINE_MAX]) -> usize {
 #[cfg(unix)]
 pub fn install() {
     for sig in [libc::SIGABRT, libc::SIGILL, libc::SIGTRAP, libc::SIGFPE, libc::SIGSEGV, libc::SIGBUS] {
-        // SAFETY: plain sigaction calls with a zeroed, then filled, struct; the handler only
-        // does what a handler may.
-        unsafe {
-            let mut act: libc::sigaction = std::mem::zeroed();
-            act.sa_sigaction = handler as *const () as usize;
-            // The alternate stack std keeps for its stack overflow handler serves this one too.
-            act.sa_flags = libc::SA_SIGINFO | libc::SA_NODEFER | libc::SA_ONSTACK;
-            libc::sigemptyset(&mut act.sa_mask);
-            let mut old: libc::sigaction = std::mem::zeroed();
-            if libc::sigaction(sig, &act, &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
-                // Ignored by whoever started presto: stays ignored.
-                libc::sigaction(sig, &old, std::ptr::null_mut());
-            } else if old.sa_flags & libc::SA_SIGINFO != 0 && old.sa_sigaction != libc::SIG_DFL {
-                // The runtime's own (its stack overflow message, for the guard page): run first.
-                PREVIOUS[sig as usize % PREVIOUS.len()].store(old.sa_sigaction, std::sync::atomic::Ordering::Relaxed);
-            }
+        // The alternate stack std keeps for its stack overflow handler serves this one too.
+        let old = hook(sig, handler as *const () as usize, libc::SA_SIGINFO | libc::SA_NODEFER | libc::SA_ONSTACK);
+        if old.sa_sigaction != libc::SIG_IGN && old.sa_flags & libc::SA_SIGINFO != 0 && old.sa_sigaction != libc::SIG_DFL {
+            // The runtime's own (its stack overflow message, for the guard page): run first.
+            PREVIOUS[sig as usize % PREVIOUS.len()].store(old.sa_sigaction, std::sync::atomic::Ordering::Relaxed);
         }
+    }
+}
+
+/// Sets the handler for `sig` and returns the action it replaced. One ignored by whoever
+/// started presto (nohup, a background job) stays ignored.
+#[cfg(unix)]
+pub(crate) fn hook(sig: libc::c_int, handler: usize, flags: libc::c_int) -> libc::sigaction {
+    // SAFETY: plain sigaction calls with a zeroed, then filled, struct.
+    unsafe {
+        let mut act: libc::sigaction = std::mem::zeroed();
+        act.sa_sigaction = handler;
+        act.sa_flags = flags;
+        libc::sigemptyset(&mut act.sa_mask);
+        let mut old: libc::sigaction = std::mem::zeroed();
+        if libc::sigaction(sig, &act, &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
+            libc::sigaction(sig, &old, std::ptr::null_mut());
+        }
+        old
     }
 }
 
@@ -85,12 +92,18 @@ pub fn report(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_vo
     unsafe { libc::write(fd, buf.as_ptr().cast(), n) };
 }
 
+/// Ends the process with `sig`, as it would have ended without a handler.
 #[cfg(unix)]
-pub extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
-    report(sig, info, ctx, 2);
+pub fn reraise(sig: libc::c_int) {
     // SAFETY: signal and raise are async-signal-safe.
     unsafe {
         libc::signal(sig, libc::SIG_DFL);
         libc::raise(sig);
     }
+}
+
+#[cfg(unix)]
+pub extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
+    report(sig, info, ctx, 2);
+    reraise(sig);
 }

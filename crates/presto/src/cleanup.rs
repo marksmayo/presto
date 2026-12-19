@@ -18,6 +18,7 @@ mod unix {
     static PIDS: [AtomicU32; SLOTS] = [const { AtomicU32::new(0) }; SLOTS];
     static HOLD: AtomicBool = AtomicBool::new(false);
 
+    #[inline(never)]
     pub fn watch_pid(pid: u32) {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(install);
@@ -28,6 +29,7 @@ mod unix {
         }
     }
 
+    #[inline(never)]
     pub fn forget_pid(pid: u32) {
         for slot in &PIDS {
             let _ = slot.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
@@ -35,6 +37,7 @@ mod unix {
     }
 
     /// Kills what is noted and forgets it.
+    #[inline(never)]
     pub fn run() {
         for slot in &PIDS {
             let pid = slot.swap(0, Ordering::SeqCst);
@@ -42,15 +45,6 @@ mod unix {
                 // SAFETY: a signal to a process this run started and has not yet reaped.
                 unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
             }
-        }
-    }
-
-    /// Ends the process with `sig`, as it would have ended without a handler.
-    pub fn reraise(sig: libc::c_int) {
-        // SAFETY: restoring the default action and raising the signal again.
-        unsafe {
-            libc::signal(sig, libc::SIG_DFL);
-            libc::raise(sig);
         }
     }
 
@@ -62,29 +56,21 @@ mod unix {
     extern "C" fn on_signal(sig: libc::c_int) {
         run();
         if !HOLD.load(Ordering::SeqCst) {
-            reraise(sig);
+            crate::crash::reraise(sig);
         }
     }
 
     fn install() {
         for sig in [libc::SIGINT, libc::SIGTERM] {
-            // SAFETY: plain sigaction calls with a zeroed, then filled, struct.
-            unsafe {
-                let mut act: libc::sigaction = std::mem::zeroed();
-                act.sa_sigaction = on_signal as *const () as usize;
-                libc::sigemptyset(&mut act.sa_mask);
-                let mut old: libc::sigaction = std::mem::zeroed();
-                // Ignored by whoever started presto (nohup, a background job): stays so.
-                if libc::sigaction(sig, &act, &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
-                    libc::sigaction(sig, &old, std::ptr::null_mut());
-                }
-            }
+            crate::crash::hook(sig, on_signal as *const () as usize, 0);
         }
     }
 }
 
 #[cfg(unix)]
-pub use unix::{hold_exit, reraise, run};
+pub use crate::crash::reraise;
+#[cfg(unix)]
+pub use unix::{hold_exit, run};
 
 /// Notes a process this run started: a signal kills it.
 pub fn watch_pid(pid: u32) {
