@@ -9,8 +9,7 @@ appId: com.apple.mobilesafari
 - swipe:
     start: 430,215
     end: 833,267
-- assertVisible:
-    id: card-fix-payment-bug
+- assertVisible: Fix payment bug
 - swipe:
     start: 430,264
     end: 632,267
