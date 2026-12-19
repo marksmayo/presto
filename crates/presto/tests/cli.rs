@@ -418,7 +418,7 @@ fn on_android_the_web_browser_is_the_package_presto_android_browser_names() {
 
 #[test]
 fn a_session_answer_over_the_limit_is_an_error_not_a_buffer() {
-    use std::io::{Read, Write};
+    use std::io::Write;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let dir = tempfile::tempdir().unwrap();
@@ -426,8 +426,9 @@ fn a_session_answer_over_the_limit_is_an_error_not_a_buffer() {
     std::fs::write(&state, format!(r#"{{"port":{port},"token":"t"}}"#)).unwrap();
     let server = std::thread::spawn(move || {
         let (mut s, _) = listener.accept().unwrap();
-        let mut req = [0u8; 256];
-        let _ = s.read(&mut req);
+        // The whole request line, so closing later does not reset the connection.
+        let mut req = String::new();
+        let _ = std::io::BufRead::read_line(&mut std::io::BufReader::new(&s), &mut req);
         // An answer line of 17 MiB with no end: the client stops reading at its limit.
         let chunk = vec![b'x'; 1 << 20];
         for _ in 0..17 {
