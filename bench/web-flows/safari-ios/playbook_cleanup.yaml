@@ -15,4 +15,4 @@ appId: com.apple.mobilesafari
 - assertNotVisible: Launch Approval Draft
 - tapOn: Search
 - inputText: Launch Approval Draft
-- assertVisible: 'No playbooks match "Launch Approval Draft".'
+- assertVisible: 'No playbooks match "Launch Approval Draft"\.'
