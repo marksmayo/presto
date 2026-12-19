@@ -346,7 +346,6 @@ impl AndroidAgent {
         let remote = format!("/data/local/tmp/{AGENT_NAME}-{AGENT_HASH}.jar");
         #[cfg(instrument)]
         let remote = instrument::remote_path();
-        let token = crate::secure::token();
         let port = local_port_for(&adb.serial);
         let forward = {
             let adb = adb.clone();
@@ -364,7 +363,7 @@ impl AndroidAgent {
         let start = instrument::start;
         #[cfg(not(instrument))]
         let start = start_app_process;
-        let (child, display, instrumented) = start(adb, &remote, &animations, &token)?;
+        let (child, display, token, instrumented) = start(adb, &remote, &animations)?;
         steps.mark(if instrumented { "agent listening (instrumentation up)" } else { "agent listening (app_process up)" });
 
         if let Some(mut side) = side {
@@ -436,8 +435,9 @@ const KEEP_EXT: &str = ".jar";
 const KEEP_EXT: &str = "";
 /// The script that starts the agent from the jar at `remote`: stops one already running (with
 /// `stop`), runs `animations`, and says `missing` (doing nothing more) when the jar is not on
-/// the device.
-pub fn agent_start_script(remote: &str, animations: &str, token: &str, stop: bool) -> String {
+/// the device. The agent makes its own token and says it on its ready line (see
+/// `listening_token`): in the arguments it would show in `ps` on the device.
+pub fn agent_start_script(remote: &str, animations: &str, stop: bool) -> String {
     let stop = if stop { STOP_AGENT } else { "" };
     // The instrumentation's install marker is spoiled when the app_process agent runs: that is
     // when the instrumentation did not start, so the app may be gone or broken.
@@ -448,7 +448,7 @@ pub fn agent_start_script(remote: &str, animations: &str, token: &str, stop: boo
         // housekeeping runs alongside the start, not before it: this start does not need it.
         "{stop} [ -f {remote} ] || {{ echo missing; exit 0; }}; \
          (touch {remote}; find /data/local/tmp -maxdepth 1 -name '{AGENT_NAME}-*{KEEP_EXT}' -mtime +7 -delete) & {animations} \
-         {stale}CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT} {token}"
+         {stale}CLASSPATH={remote} exec app_process / --nice-name={AGENT_NAME} dev.presto.agent.Main {AGENT_PORT}"
     )
 }
 
@@ -477,9 +477,9 @@ fn run_start(adb: &Adb, remote: &str, script_for: &dyn Fn(bool) -> String) -> Re
 
 /// Starts the agent as an app_process from the file at `remote`: the shell it runs in, what it says
 /// of the display, and `false`: not an instrumentation.
-fn start_app_process(adb: &Adb, remote: &str, animations: &str, token: &str) -> Result<(AgentShell, Display, bool)> {
-    let Launched::Running(child, display) = run_start(adb, remote, &|stop| agent_start_script(remote, animations, token, stop))? else { bail!("the agent did not start") };
-    Ok((child, display, false))
+fn start_app_process(adb: &Adb, remote: &str, animations: &str) -> Result<(AgentShell, Display, String, bool)> {
+    let Launched::Running(child, display, token) = run_start(adb, remote, &|stop| agent_start_script(remote, animations, stop))? else { bail!("the agent did not start") };
+    Ok((child, display, token, false))
 }
 
 enum Launched {
@@ -488,7 +488,14 @@ enum Launched {
     /// The device refused to install the agent's app.
     #[cfg(instrument)]
     Refused,
-    Running(AgentShell, Display),
+    Running(AgentShell, Display, String),
+}
+
+/// The token in an agent's ready line (`listening on 127.0.0.1:P token=T {display}`).
+pub fn listening_token(line: &str) -> Option<&str> {
+    let rest = &line[line.find(" token=")? + " token=".len()..];
+    let token = rest.split_whitespace().next()?;
+    (token.len() >= 16).then_some(token)
 }
 
 /// Runs the start script and waits for the agent's ready line.
@@ -529,16 +536,9 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
                 child.kill();
                 return Ok(Launched::Refused);
             }
-            #[cfg(instrument)]
-            Ok(line) if ready_line(&line).is_some() => {
-                let line = ready_line(&line).unwrap_or_default().to_string();
-                let display = line.find('{').and_then(|i| serde_json::from_str::<serde_json::Value>(&line[i..]).ok()).map(|v| display_from(&v)).unwrap_or_default();
-                return Ok(Launched::Running(child, display));
-            }
-            #[cfg(not(instrument))]
-            Ok(line) if line.starts_with("listening") => {
-                let display = line.find('{').and_then(|i| serde_json::from_str::<serde_json::Value>(&line[i..]).ok()).map(|v| display_from(&v)).unwrap_or_default();
-                return Ok(Launched::Running(child, display));
+            Ok(line) if ready_text(&line).is_some() => {
+                let (display, token) = ready(&mut child, ready_text(&line).unwrap_or_default())?;
+                return Ok(Launched::Running(child, display, token));
             }
             Ok(line) => said.push(line),
             Err(_) => {
@@ -547,6 +547,37 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
             }
         }
     }
+}
+
+/// The agent's ready line in a line of the start's output: as the agent prints it, or (an
+/// instrumentation) as `am` prints its status stream. The same for both kinds of start.
+fn ready_text(line: &str) -> Option<&str> {
+    line.find("listening on ").map(|at| &line[at..])
+}
+
+/// What an agent's ready line says: the display (empty when it gave none) and its token. An agent
+/// that says no token cannot be reached: it is stopped.
+fn ready(child: &mut AgentShell, line: &str) -> Result<(Display, String)> {
+    let display = line.find('{').and_then(|i| serde_json::from_str::<serde_json::Value>(&line[i..]).ok()).map(|v| display_from(&v)).unwrap_or_default();
+    let Some(token) = listening_token(line) else {
+        child.kill();
+        bail!("the agent did not say a token on its ready line");
+    };
+    Ok((display, token.to_string()))
+}
+
+/// `launch` for tests: the display and token of the agent `script` starts, or what went wrong.
+#[doc(hidden)]
+pub fn launch_ready(adb: &Adb, script: &str) -> Result<Option<(Display, String)>> {
+    Ok(match launch(adb, script)? {
+        // The shell is shut down: the reader thread's copy of the stream would keep it open.
+        Launched::Running(mut child, display, token) => {
+            child.kill();
+            Some((display, token))
+        }
+        // Missing (and, in an instrument build, Refused): no agent started.
+        _ => None,
+    })
 }
 
 fn display_from(v: &serde_json::Value) -> Display {
