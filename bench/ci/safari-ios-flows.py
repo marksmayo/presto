@@ -28,7 +28,14 @@ FLOWS = sorted(f[: -len(".yaml")] for f in os.listdir(SOURCE) if f.endswith(".ya
 # (Maestro's `back` is Android's key). Each is (the step as the flow has it, as Safari names it).
 REWRITES = {
     "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
-    "playbook_cleanup": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
+    # The no-match message wraps on the phone; presto joins wrapped lines only for a pattern that is
+    # plain text, which a bare "." at the end is not.
+    "playbook_cleanup": [
+        ("    text: '\u22ef'\n", "    text: 'More actions for.*'\n"),
+        ("Draft\".'\n", "Draft\"\\.'\n"),
+    ],
+    # Presto scrolls this table at about 16 rows a second on the phone: row 4322 is about 270 s down.
+    "virtualized_table": [("    timeout: 140000\n", "    timeout: 360000\n")],
     "new_tab_flow": [("- back\n", "- tapOn: Back\n")],
     "control_inventory": [("- back\n", "- tapOn: Back\n")],
     # The page's ids are not in Safari's tree: its text and controls are, so an id is the text the
