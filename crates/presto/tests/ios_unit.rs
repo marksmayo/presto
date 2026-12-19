@@ -772,3 +772,17 @@ fn an_actions_settle_line_names_the_open_time_when_the_agent_gave_it() {
     // With tracing off, nothing.
     assert_eq!(act_settle_line("openURL", 1452, Some(1050), false), "");
 }
+
+#[test]
+fn a_settle_asks_the_agent_for_its_snapshot_log_only_when_tracing() {
+    use presto::ios::{settle_log, settle_request, Until};
+    use std::time::Duration;
+    // PRESTO_IOS_TRACE is not set in the tests: the request is the one sent today.
+    let req = settle_request(Duration::from_millis(200), Duration::from_secs(5), None, false, Until::default());
+    assert_eq!(req["op"], "settle");
+    assert!(req.get("log").is_none());
+    let on = settle_log(req.clone(), true);
+    assert_eq!(on["log"], true);
+    assert_eq!(on["nochange"], 200);
+    assert_eq!(settle_log(req.clone(), false), req);
+}
