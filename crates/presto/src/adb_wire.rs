@@ -238,6 +238,30 @@ impl AdbWire {
     }
 }
 
+/// Entry point for the fuzz target (fuzz/): built only under cargo-fuzz's `--cfg fuzzing`.
+#[cfg(fuzzing)]
+pub mod fuzzing {
+    use super::*;
+
+    /// Serves `data` on a loopback socket and reads an adb status, then a counted reply, from it.
+    pub fn read_reply(data: &[u8]) {
+        let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:0") else { return };
+        let Ok(addr) = listener.local_addr() else { return };
+        let bytes = data.to_vec();
+        let server = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.write_all(&bytes);
+            }
+        });
+        if let Ok(mut s) = TcpStream::connect(addr) {
+            let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+            let _ = status(&mut s);
+            let _ = read_counted(&mut s);
+        }
+        let _ = server.join();
+    }
+}
+
 fn request(s: &mut TcpStream, text: &str) -> Result<()> {
     if text.len() > 0xffff {
         bail!("adb request too long");

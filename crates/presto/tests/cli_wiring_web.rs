@@ -228,6 +228,30 @@ fn a_session_on_a_phone_sized_browser_looks_does_logs_saves_and_stops() {
     assert_eq!((unknown["code"].as_u64(), unknown["text"].as_str()), (Some(2), Some("unknown session request bogus")));
     let pong: serde_json::Value = serde_json::from_str(&raw_request(port, &format!(r#"{{"op":"ping","token":"{token}"}}"#))).unwrap();
     assert_eq!(pong["code"].as_u64(), Some(0));
+    // A request line over the limit is refused, even a valid one: with a ping inside it, no pong.
+    {
+        use std::io::{BufRead, Write};
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+        let long = format!(r#"{{"op":"ping","token":"{token}","pad":"{}"}}"#, "x".repeat(1_200_000));
+        let _ = writeln!(s, "{long}");
+        let mut reply = String::new();
+        let _ = std::io::BufReader::new(&s).read_line(&mut reply);
+        if !reply.is_empty() {
+            let r: serde_json::Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!((r["code"].as_u64(), r["text"].as_str()), (Some(2), Some("the request is too long")));
+        }
+    }
+    // A line that is not UTF-8 gets no answer either.
+    {
+        use std::io::{BufRead, Write};
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+        s.write_all(b"\xff\xfe\n").unwrap();
+        let mut reply = String::new();
+        let _ = std::io::BufReader::new(&s).read_line(&mut reply);
+        assert_eq!(reply, "");
+    }
+    let pong: serde_json::Value = serde_json::from_str(&raw_request(port, &format!(r#"{{"op":"ping","token":"{token}"}}"#))).unwrap();
+    assert_eq!(pong["code"].as_u64(), Some(0), "the session still answers");
 
     let o = in_session(&state, &["session", "clear"]);
     assert!(text(&o).contains("cleared"), "{}", text(&o));
