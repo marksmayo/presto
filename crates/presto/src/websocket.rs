@@ -187,6 +187,17 @@ fn base64(bytes: &[u8]) -> String {
 /// The most a peer's frame, chunk or body may claim: more is an error, not an allocation.
 pub const MAX_PEER_BYTES: usize = 256 << 20;
 
+/// Entry point for the fuzz target (fuzz/): built only under cargo-fuzz's `--cfg fuzzing`.
+#[cfg(fuzzing)]
+pub mod fuzzing {
+    /// Reads messages from `data` as a browser's frames, until it runs out.
+    pub fn read_messages(data: &[u8]) {
+        let mut r = std::io::Cursor::new(data);
+        let (mut w, mut mask) = (Vec::new(), 1u32);
+        while super::read_message(&mut r, &mut w, &mut mask).is_ok() {}
+    }
+}
+
 /// The next message from `r`: its frames put together, a ping answered on `w` with a pong.
 fn read_message<R: BufRead, W: Write>(r: &mut R, w: &mut W, mask: &mut u32) -> Result<String> {
     let mut message = Vec::new();

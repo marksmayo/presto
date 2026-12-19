@@ -1,0 +1,50 @@
+[package]
+name = "presto-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+presto = { path = "../crates/presto" }
+
+# Not part of the repo's workspace: normal builds, coverage and the size budget never see it.
+[workspace]
+
+[[bin]]
+name = "flow_yaml"
+path = "fuzz_targets/flow_yaml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "js_expressions"
+path = "fuzz_targets/js_expressions.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "websocket_frames"
+path = "fuzz_targets/websocket_frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http_response"
+path = "fuzz_targets/http_response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "adb_wire_reply"
+path = "fuzz_targets/adb_wire_reply.rs"
+test = false
+doc = false
+bench = false

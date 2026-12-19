@@ -578,3 +578,36 @@ fn the_windows_job_can_be_run_by_hand_against_another_ref() {
         assert!(j.contains("github.event_name != 'workflow_dispatch'"), "{other} stays out of a by-hand Windows run");
     }
 }
+
+#[test]
+fn the_fuzz_workflow_runs_on_a_schedule_and_by_hand_with_least_privilege() {
+    let wf = repo_file(".github/workflows/fuzz.yml").replace("\r\n", "\n");
+    assert!(wf.contains("schedule:") && wf.contains("workflow_dispatch:"), "weekly and by hand");
+    assert!(!wf.contains("pull_request"), "never on a pull request: it is not a required check");
+    assert!(!wf.contains("push:"), "nor on a push");
+    assert!(wf.contains("\npermissions:\n  contents: read\n"), "read-only permissions");
+    assert!(!wf.contains(": write"), "it writes nothing");
+    assert!(!wf.contains("continue-on-error"), "a crash shows");
+    let job = job_text(&wf, "fuzz").expect("a `fuzz` job");
+    assert!(job.contains("timeout-minutes:"), "a hung run cannot burn hours");
+    assert!(job.contains("toolchain: nightly"), "cargo-fuzz needs a nightly compiler");
+    assert!(job.contains("-max_total_time="), "each target runs for a bounded time");
+    assert!(job.contains("actions/upload-artifact@") && job.contains("fuzz/artifacts/"), "crashes are uploaded");
+    for target in ["flow_yaml", "js_expressions", "websocket_frames", "http_response", "adb_wire_reply"] {
+        assert!(job.contains(target), "{target} runs");
+        assert!(repo_file(&format!("fuzz/fuzz_targets/{target}.rs")).contains("fuzz_target!"));
+        assert!(repo_file("fuzz/Cargo.toml").contains(&format!("name = \"{target}\"")));
+        let seeds = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/seeds").join(target);
+        assert!(std::fs::read_dir(&seeds).map(|d| d.count()).unwrap_or(0) >= 3, "{target} has seeds");
+    }
+}
+
+#[test]
+fn the_fuzz_crate_is_not_part_of_the_workspace() {
+    let root = repo_file("Cargo.toml").replace("\r\n", "\n");
+    assert!(root.contains("exclude = [\"fuzz\"]"), "the root workspace excludes fuzz");
+    assert!(!root.lines().any(|l| l.starts_with("members") && l.contains("fuzz")), "and does not list it");
+    let fuzz = repo_file("fuzz/Cargo.toml").replace("\r\n", "\n");
+    assert!(fuzz.contains("\n[workspace]\n"), "the fuzz crate is a workspace of its own");
+    assert!(fuzz.contains("cargo-fuzz = true"));
+}
