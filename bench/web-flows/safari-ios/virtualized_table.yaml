@@ -8,7 +8,7 @@ appId: com.apple.mobilesafari
 - assertVisible: Row 1
 - scrollUntilVisible:
     element: Claim
-    timeout: 140000
+    timeout: 360000
 - assertVisible: 'Row 4322.*'
 - tapOn: Claim
 - assertVisible: Golden Row claimed

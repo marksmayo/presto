@@ -93,6 +93,20 @@ class Translation(unittest.TestCase):
         self.assertLess(text.index("- tapOn: Email\n"), text.index("- inputText: tester@tester.army"))
         self.assertLess(text.index("- openLink"), text.index(sheet))
 
+    # The no-match message wraps over two lines on the phone; presto joins wrapped lines only for a
+    # plain-text pattern, and an unescaped "." makes the pattern a regex.
+    def test_the_no_match_message_ends_in_an_escaped_dot_so_the_pattern_is_plain_text(self):
+        text = flows.translate("playbook_cleanup")
+        self.assertIn("- assertVisible: 'No playbooks match \"Launch Approval Draft\"\\.'\n", text)
+        self.assertNotIn("Draft\".'", text)
+
+    # Presto scrolls this table at about 16 rows a second: row 4322 takes about 270 s, so the
+    # source's 140 s is too short on the phone.
+    def test_the_table_scroll_has_time_to_reach_the_golden_row(self):
+        text = flows.translate("virtualized_table")
+        self.assertIn("    timeout: 360000\n", text)
+        self.assertNotIn("140000", text)
+
     def test_a_rewrite_that_no_longer_applies_is_an_error(self):
         saved = flows.REWRITES.get("div_soup")
         flows.REWRITES["div_soup"] = [("this is not in the flow\n", "x\n")]
