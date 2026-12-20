@@ -15,6 +15,14 @@ on:
       tools:
         description: "Tools to run (comma-separated); empty for all"
         default: ""
+      animations:
+        description: "Leave the device's animation scales at 1.0 for the whole run (presto otherwise turns them off while it runs)"
+        type: boolean
+        default: false
+      capture_all:
+        description: "Save the device's input dump, frames, window dump and screenshots after every run, passed or failed (the debug artifact's captures folder, each ending -pass or -fail), not only after failures"
+        type: boolean
+        default: false
       ab_base:
         description: "A/B: a ref whose native Windows presto each job runs in turn with this one's, run by run on the same emulator (presto-windows alone; results per side as presto-windows and presto-base)"
         default: ""
@@ -269,6 +277,7 @@ jobs:
       PRESTO_LINUX_DIR: ${{ github.workspace }}\linux
       # The tools to set up (setup-windows.ps1): those of the tools input; all when empty.
       BENCH_TOOLS: ${{ inputs.tools }}
+      PRESTO_BENCH_KEEP_ANIMATIONS: ${{ inputs.animations }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The emulator first: it cold-boots for minutes, and everything below is set up while it
@@ -360,6 +369,12 @@ jobs:
         run: ./bench/ci/setup-windows.ps1
       - name: Run
         shell: pwsh
+        env:
+          # After a failed run the harness saves what the device shows here (input, frames,
+          # screenshots); the debug artifact carries it.
+          PRESTO_BENCH_FAILURE_CAPTURES: ${{ runner.temp }}\failure-captures
+          # With the capture_all input, after passed runs too (folders end -pass or -fail).
+          PRESTO_BENCH_CAPTURE_ALL: ${{ inputs.capture_all && '1' || '0' }}
         # A/B: this ref's native build and the base's (presto-base) take turns run by run on
         # this emulator, the harness alternating who goes first by round.
         run: |
@@ -397,6 +412,8 @@ jobs:
         if: always()
         continue-on-error: true
         shell: pwsh
+        env:
+          PRESTO_BENCH_FAILURE_CAPTURES: ${{ runner.temp }}\failure-captures
         run: ./bench/ci/debug-windows.ps1 -Out presto-debug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
