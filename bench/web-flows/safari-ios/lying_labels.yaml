@@ -6,9 +6,10 @@ appId: com.apple.mobilesafari
 - openLink: http://127.0.0.1:4280/e/lying-labels
 # Every accessible name lies: the button that reads Pay now, the field under the label that
 # reads Amount, to its right (its placeholder says Reference).
-- tapOn: Pay now
+- tapOn: Cancel order
 - tapOn:
-    rightOf: Amount
+    text: Reference
+    index: 0
 - inputText: '42.50'
-- tapOn: Submit payment
+- tapOn: Discard draft
 - assertVisible: Payment sent

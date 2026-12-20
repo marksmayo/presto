@@ -1,0 +1,2 @@
+# Seeds are byte inputs: no line-end conversion on any system.
+/seeds/** -text

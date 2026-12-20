@@ -1,0 +1,13 @@
+appId: a
+---
+- repeat:
+    times: 2
+    commands:
+      - tapOn:
+          text: "x"
+          index: 1
+- runFlow:
+    when:
+      visible: Hi
+    commands:
+      - back

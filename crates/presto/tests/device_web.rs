@@ -3138,6 +3138,11 @@ fn a_recording_is_a_video_of_the_page() {
         return;
     }
     d.start_recording(&path).unwrap();
+    // The frames' folder is not named from the pid (which anyone can guess).
+    let guessable = format!("presto-frames-{}-", std::process::id());
+    let names: Vec<String> = std::fs::read_dir(std::env::temp_dir()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert!(names.iter().any(|n| n.starts_with("presto-frames-")), "a frames folder while recording");
+    assert!(!names.iter().any(|n| n.starts_with(&guessable)), "{names:?}");
     for _ in 0..5 {
         d.swipe((300, 600), (300, 300), 200, presto::device::Lift::Still).unwrap();
         d.settle(std::time::Duration::from_millis(200), std::time::Duration::from_secs(5)).unwrap();
@@ -3184,7 +3189,7 @@ fn mcp_runs_flow_commands_on_a_page() {
     }
     let url = serve_fixtures();
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_presto"))
-        .args(["--platform", "web", "mcp"])
+        .args(["--platform", "web", "mcp", "--allow-control"])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()

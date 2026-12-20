@@ -49,7 +49,7 @@ fn main() -> ExitCode {
         Command::Lint(a) => lint(a),
         Command::Devices => list_devices(&cli.platform),
         Command::Hierarchy { all } => hierarchy(&cli, *all),
-        Command::Mcp => mcp(&cli),
+        Command::Mcp { allow_control } => mcp(&cli, *allow_control),
         Command::Skills { dir, print } => skills(dir.clone(), *print),
         Command::Doctor => doctor(&cli.platform),
         Command::Update { check } => presto::update::run(*check),
@@ -131,8 +131,11 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
     Ok(0)
 }
 
+/// The most one session request line may be: a longer one is refused, not read into memory.
+const MAX_REQUEST_LINE: u64 = 1 << 20;
+
 fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
-    use std::io::BufRead;
+    use std::io::{BufRead, Read};
     let serial = pick_devices(cli, 1)?.remove(0);
     let mut dev = connect(&cli.platform, &serial, true)?;
     let mut session = presto::session::Session::new(app, RunOptions::default());
@@ -143,7 +146,11 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let mut line = String::new();
-        if std::io::BufReader::new(&stream).read_line(&mut line).is_err() {
+        if std::io::BufReader::new(&stream).take(MAX_REQUEST_LINE).read_line(&mut line).is_err() {
+            continue;
+        }
+        if line.len() as u64 >= MAX_REQUEST_LINE && !line.ends_with('\n') {
+            let _ = writeln!(stream, "{}", object([("code", 2u8.into()), ("text", "the request is too long".into())]));
             continue;
         }
         let Ok(req) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
@@ -439,7 +446,7 @@ fn pick_devices(cli: &Cli, want: usize) -> Result<Vec<String>> {
     Ok(chosen)
 }
 
-fn mcp(cli: &Cli) -> Result<u8> {
+fn mcp(cli: &Cli, allow_control: bool) -> Result<u8> {
     use std::io::BufRead;
     let device = cli.device.clone();
     let platform = cli.platform.clone();
@@ -454,7 +461,7 @@ fn mcp(cli: &Cli) -> Result<u8> {
             }
         };
         connect(&platform, &serial, true)
-    }));
+    }), allow_control);
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();
     for line in stdin.lock().lines() {

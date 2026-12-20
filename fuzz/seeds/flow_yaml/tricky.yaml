@@ -1,0 +1,7 @@
+---
+---
+- tapOn: {point: "50%,-1"}
+- swipe: {start: "a", end: [1]}
+- !tag x
+- ? [a]
+  : b
