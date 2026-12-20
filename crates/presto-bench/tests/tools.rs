@@ -498,6 +498,23 @@ fn every_field_runs_the_maestro_its_setup_installs() {
 }
 
 #[test]
+fn appium_is_the_version_the_setups_and_the_lockfile_name() {
+    // bench/appium/package.json pins Appium; the setup scripts install drivers that need that
+    // major (UiAutomator2 8.0.0 wants Appium 3, so Appium 4.1.0 failed every Linux setup), and
+    // say which Appium they install, as does the iOS workflow's cache key. All must agree.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |f: &str| std::fs::read_to_string(root.join(f)).unwrap();
+    let pkg: serde_json::Value = serde_json::from_str(&read("bench/appium/package.json")).unwrap();
+    let version = pkg["dependencies"]["appium"].as_str().unwrap().to_string();
+    assert!(version.starts_with("3."), "appium {version}: the drivers the setups install need Appium 3");
+    let lock: serde_json::Value = serde_json::from_str(&read("bench/appium/package-lock.json")).unwrap();
+    assert_eq!(lock["packages"]["node_modules/appium"]["version"].as_str(), Some(version.as_str()), "the lockfile locks another Appium");
+    for f in ["bench/ci/setup-linux.sh", "bench/ci/setup-macos.sh", "bench/ci/setup-windows.ps1", ".github/workflows/ios-bench.yml"] {
+        assert!(read(f).contains(&format!("Appium {version}")) || read(f).contains(&format!("appium-{version}")), "{f} names another Appium than {version}");
+    }
+}
+
+#[test]
 fn ios_bench_retries_every_artifact_upload_and_download() {
     // GitHub's artifact service drops a request now and then (ETIMEDOUT listing artifacts after
     // a 5-minute setup; ENOTFOUND uploading the results of a job that had run for 3 hours):

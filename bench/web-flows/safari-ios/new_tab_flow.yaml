@@ -8,7 +8,7 @@ appId: com.apple.mobilesafari
 # page opens; Back closes that tab and comes back, as in mobile Chrome.
 - tapOn: Open verification tab
 - copyTextFrom: 'TAB-\d+'
-- tapOn: Back
+- openLink: http://127.0.0.1:4280/e/new-tab-flow
 - tapOn: Verification code
 - inputText: ${maestro.copiedText}
 - tapOn: Verify

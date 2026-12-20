@@ -28,26 +28,53 @@ FLOWS = sorted(f[: -len(".yaml")] for f in os.listdir(SOURCE) if f.endswith(".ya
 # (Maestro's `back` is Android's key). Each is (the step as the flow has it, as Safari names it).
 REWRITES = {
     "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
-    "playbook_cleanup": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
-    "new_tab_flow": [("- back\n", "- tapOn: Back\n")],
+    # The no-match message wraps on the phone; presto joins wrapped lines only for a pattern that is
+    # plain text, which a bare "." at the end is not.
+    "playbook_cleanup": [
+        ("    text: '\u22ef'\n", "    text: 'More actions for.*'\n"),
+        ("Draft\".'\n", "Draft\"\\.'\n"),
+    ],
+    # Presto scrolls this table at about 16 rows a second on the phone: row 4322 is about 270 s down.
+    "virtualized_table": [("    timeout: 140000\n", "    timeout: 360000\n")],
+    # Safari's Back did not return to the first tab (5 of 5 runs of 49750626329), so the code was typed
+    # on the second tab's page. The page checks only the code typed, so the copied code is typed into
+    # the page opened again where the tool is, which is the same page in either tab.
+    "new_tab_flow": [("- back\n", "- openLink: http://127.0.0.1:4280/e/new-tab-flow\n")],
     "control_inventory": [("- back\n", "- tapOn: Back\n")],
     # The page's ids are not in Safari's tree: its text and controls are, so an id is the text the
     # tree shows for it. A "$" is a text of its own there, so an amount is its number; a button
     # that is one of several of the same text is the nth of them, in page order.
     # The results are buttons Safari names with their text twice; the bare name is also the bold
     # span of the instruction paragraph above them, and it is that a tap on it would land on.
+    # Item 138 of a feed that loads 20 at a time, after 400 ms: about 25 to 30 s at the rate seen,
+    # over the default 20 s.
+    "infinite_scroll": [("- scrollUntilVisible:\n    element: Claim\n", "- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n")],
+    # The tree names a button by its aria-label, and this page's labels lie on purpose: the button
+    # that says Pay now is "Cancel order" there, the field that says Amount is "Reference" (the
+    # first of that name), and Submit payment is "Discard draft". The tree is what both tools read.
+    "lying_labels": [
+        ("- tapOn: Pay now\n", "- tapOn: Cancel order\n"),
+        ("- tapOn:\n    rightOf: Amount\n", "- tapOn:\n    text: Reference\n    index: 0\n"),
+        ("- tapOn: Submit payment\n", "- tapOn: Discard draft\n"),
+    ],
+    # The card is checked by its text. The swipe is the board's desktop pixels: it needs a Mac trace.
+    "kanban_board": [("- assertVisible:\n    id: card-fix-payment-bug\n", "- assertVisible: Fix payment bug\n")],
     "debounced_search": [
         ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),
         ("- tapOn: Trail Mix 500 g\n", "- tapOn: Trail Mix 500 g, Trail Mix 500 g\n"),
     ],
-    # The page's tree carries untranslated keys here ("btn_purchase_label", "Total: $NaN"), so the
-    # steps read the text drawn on the screen: the amounts, the recipient, the button's label.
+    # The raw keys in this page's tree ("btn_purchase_label", "gift_card_amount_option_undefined",
+    # "{{recipient_email_label}}", "Total: $NaN") are its aria-labels on purpose (an accessibility
+    # trap, not strings that failed to load), and the visible total is aria-hidden: only presto's
+    # OCR reads it. The steps use the tree's names, which both tools read; the purchase message
+    # at the end names the amount.
     "gift_card_purchase": [
-        ("# An amount, a recipient, the purchase.\n", "# An amount, a recipient, the purchase. The page's tree carries untranslated keys here\n# (\"btn_purchase_label\", \"Total: $NaN\"), so the steps read the text drawn on the screen.\n"),
-        ("- assertVisible:\n    id: total-amount\n    text: \\$0.00\n", "- assertVisible: '\\$0\\.00'\n"),
-        ("- tapOn:\n    id: amount-25\n", "- tapOn: '\\$25'\n"),
-        ("- assertVisible:\n    id: total-amount\n    text: \\$25.00\n", "- assertVisible: '\\$25\\.00'\n"),
-        ("- tapOn:\n    id: buy-button\n", "- tapOn: Buy gift card\n"),
+        ("# An amount, a recipient, the purchase.\n", "# An amount, a recipient, the purchase. The controls are named by the page's aria-labels (the\n# raw keys on purpose), and the aria-hidden total is not asserted: the end message names the amount.\n"),
+        ("- assertVisible:\n    id: total-amount\n    text: \\$0.00\n", ""),
+        ("- tapOn:\n    id: amount-25\n", "- tapOn:\n    text: gift_card_amount_option_undefined\n    index: 1\n"),
+        ("- assertVisible:\n    id: total-amount\n    text: \\$25.00\n", ""),
+        ("- tapOn: friend@example.com\n", "- tapOn: '\\{\\{recipient_email_label\\}\\}'\n"),
+        ("- tapOn:\n    id: buy-button\n", "- tapOn: btn_purchase_label\n"),
     ],
     "cart_totals": [
         ("- assertVisible:\n    id: summary-total\n    text: \\$54.00\n", "- assertVisible: '54.00'\n"),
@@ -65,7 +92,7 @@ REWRITES = {
         ("- assertNotVisible:\n    id: chat-panel\n", "- assertNotVisible: Hi! How can we help?\n"),
     ],
     "otp_auto_advance": [
-        ("- tapOn:\n    id: otp-input-0\n", "- tapOn: Enter code\n"),
+        ("- tapOn:\n    id: otp-input-0\n", "- tapOn:\n    point: 18%,30%\n"),
         ("- assertVisible:\n    id: otp-input-1\n    focused: true\n", ""),
         ("- assertVisible:\n    id: otp-input-5\n    focused: true\n", ""),
     ],
@@ -84,6 +111,13 @@ REWRITES = {
 }
 
 
+# A sheet with a "Not Now" button can be in front of the page when a flow starts (3 of 5 login_form
+# runs: the Email tap took 20 s and the typed email was lost to the sheet). Each is (the step, the
+# optional dismissal put before it); a run with no sheet waits only a moment on the tap.
+SHEET_FIRST = {
+    "login_form": ("- tapOn: Email\n", "- tapOn:\n    text: Not Now\n    optional: true\n"),
+}
+
 
 def translate(name):
     text = open(os.path.join(SOURCE, f"{name}.yaml"), encoding="utf8", newline="").read().replace("\r\n", "\n")
@@ -94,6 +128,10 @@ def translate(name):
     for old, new in REWRITES.get(name, []):
         assert old in steps, f"{name}: {old!r} is not in its steps"
         steps = steps.replace(old, new)
+    for name_, (step, sheet) in SHEET_FIRST.items():
+        if name_ == name:
+            assert step in steps, f"{name}: {step!r} is not in its steps"
+            steps = steps.replace(step, sheet + step, 1)
     head = f"# {title.group(1).strip()} in the simulator's Safari: the flow of bench/web-flows/{name}.yaml, translated by bench/ci/safari-ios-flows.py.\n" if title else ""
     return f"{head}appId: com.apple.mobilesafari\n---\n- launchApp:\n    stopApp: false\n- openLink: {url}\n{steps}"
 

@@ -139,6 +139,24 @@ pub fn output_bounded(mut cmd: Command, limit: Duration) -> std::io::Result<std:
     out
 }
 
+/// How long one `Adb::run` call may take: the slowest legitimate one is installing a large APK
+/// over a slow link, which can take minutes; a wedged adb never finishes.
+pub const ADB_RUN_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// `cmd` (adb with `args`) run for at most `limit`: its stdout, else an error with its output
+/// when it exits non-zero. One still running at `limit` is killed and the error names the
+/// command and the limit.
+pub fn run_bounded(cmd: Command, args: &[&str], limit: Duration) -> Result<String> {
+    let out = output_bounded(cmd, limit).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::TimedOut {
+            anyhow::anyhow!("adb {} did not finish in {} s and was stopped", args.join(" "), limit.as_secs_f64())
+        } else {
+            anyhow::Error::new(e).context("running adb")
+        }
+    })?;
+    adb_result(args, out.status.success(), &out.stdout, &out.stderr)
+}
+
 /// Serials of the devices adb can use now (state `device`).
 pub fn devices() -> Result<Vec<String>> {
     if let Ok(d) = crate::adb_wire::AdbWire::local().devices() {
@@ -177,8 +195,9 @@ impl Adb {
 
     /// Runs adb with `args`; fails with adb's output when it exits non-zero.
     pub fn run(&self, args: &[&str]) -> Result<String> {
-        let out = self.command().args(args).output().context("running adb")?;
-        adb_result(args, out.status.success(), &out.stdout, &out.stderr)
+        let mut c = self.command();
+        c.args(args);
+        run_bounded(c, args, ADB_RUN_TIMEOUT)
     }
 
     /// `run`, through the adb server's socket when it answers (no `adb` started) for the
@@ -240,6 +259,7 @@ impl AgentShell {
             }
             AgentShell::Process(c) => {
                 let _ = c.kill();
+                crate::cleanup::forget_pid(c.id());
             }
             AgentShell::Nothing | AgentShell::Again(..) => {}
         }
@@ -515,6 +535,7 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
                 .spawn()
                 .context("starting the agent")?;
             let stdout = child.stdout.take().unwrap();
+            crate::cleanup::watch_pid(child.id());
             (AgentShell::Process(child), Box::new(stdout))
         }
     };

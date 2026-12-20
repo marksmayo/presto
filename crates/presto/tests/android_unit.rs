@@ -515,6 +515,36 @@ fn output_bounded_kills_a_command_that_runs_too_long() {
     assert!(t.elapsed() < std::time::Duration::from_secs(10));
 }
 
+#[cfg(unix)]
+#[test]
+fn adb_run_command_kills_a_hung_call_and_names_the_command_and_the_limit() {
+    let mut c = std::process::Command::new("sleep");
+    c.arg("20");
+    let t = std::time::Instant::now();
+    let e = presto::android::run_bounded(c, &["install", "-r", "app.apk"], std::time::Duration::from_millis(300)).unwrap_err().to_string();
+    assert!(t.elapsed() < std::time::Duration::from_secs(10));
+    assert!(e.contains("adb install -r app.apk"), "{e}");
+    assert!(e.contains("did not finish in"), "{e}");
+}
+
+#[cfg(unix)]
+#[test]
+fn adb_run_command_returns_stdout_and_fails_with_adb_output() {
+    let mut ok = std::process::Command::new("sh");
+    ok.args(["-c", "echo hi"]);
+    assert_eq!(presto::android::run_bounded(ok, &["x"], std::time::Duration::from_secs(10)).unwrap().trim(), "hi");
+    let mut bad = std::process::Command::new("sh");
+    bad.args(["-c", "echo oops >&2; exit 1"]);
+    let e = presto::android::run_bounded(bad, &["y"], std::time::Duration::from_secs(10)).unwrap_err().to_string();
+    assert!(e.contains("adb y failed") && e.contains("oops"), "{e}");
+}
+
+#[test]
+fn adb_run_command_reports_a_command_that_cannot_start() {
+    let c = std::process::Command::new("presto-no-such-program");
+    assert!(presto::android::run_bounded(c, &["z"], std::time::Duration::from_secs(5)).is_err());
+}
+
 #[test]
 fn output_bounded_reports_a_command_that_cannot_start() {
     let c = std::process::Command::new("presto-no-such-program");

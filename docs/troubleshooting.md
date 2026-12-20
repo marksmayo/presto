@@ -120,6 +120,12 @@ temp folder) if the session process is gone.
 The session process printed its error to `presto-session.log` beside the state file; the message
 quotes it.
 
+## Stuck adb calls
+
+Every `adb` call `presto` makes is bounded to 10 minutes. A call that has not finished by then
+is killed, and the error names the `adb` command and the limit. If you see it, restart the adb
+server (`adb kill-server`) and check the device is still connected.
+
 ## Updating
 
 **`the download does not match its checksum ...: not installed`**
