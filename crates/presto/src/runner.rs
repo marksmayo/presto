@@ -1952,7 +1952,7 @@ const RUN_SHELL_MAX_OUTPUT: u64 = 1 << 20;
 /// Reads `r` to its end, keeping the first `RUN_SHELL_MAX_OUTPUT` bytes.
 fn read_capped(mut r: impl std::io::Read) -> String {
     let mut b = Vec::new();
-    let _ = std::io::Read::read_to_end(&mut r.by_ref().take(RUN_SHELL_MAX_OUTPUT), &mut b);
+    let _ = std::io::Read::read_to_end(&mut std::io::Read::take(&mut r, RUN_SHELL_MAX_OUTPUT), &mut b);
     let _ = std::io::copy(&mut r, &mut std::io::sink());
     String::from_utf8_lossy(&b).into_owned()
 }
