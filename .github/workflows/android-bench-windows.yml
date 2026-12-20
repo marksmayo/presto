@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       capture_all:
-        description: "Save the device's input dump, frames, window dump and screenshots after every run, passed or failed (the debug artifact's captures folder, each ending -pass or -fail), not only after failures"
+        description: "Save the device's input dump, frames, window dump and screenshots after every run, passed or failed (the debug artifact's captures folder, each ending -pass or -fail; the agents also log every injected touch event, in each folder's gestures.txt), not only after failures"
         type: boolean
         default: false
       ab_base:
@@ -146,6 +146,9 @@ jobs:
           touch crates/presto/build.rs
           mkdir -p out
           # PRESTO_BUILD_APK: the APK too, built beside the jar (not embedded in this binary).
+          # The capture_all run's agents log each gesture event (logcat tag presto-gesture), saved
+          # with the captures; every other run's agents are the shipped ones.
+          if [ "${{ inputs.capture_all }}" = "true" ]; then export PRESTO_AGENT_GESTURE_LOG=1; fi
           PRESTO_BUILD_APK=1 sh bench/ci/build-linux.sh out/presto
           jar=$(find target/x86_64-unknown-linux-musl -name presto-agent.jar -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2)
           if [ -z "$jar" ]; then echo "::error::no presto-agent.jar under target/x86_64-unknown-linux-musl"; exit 1; fi
