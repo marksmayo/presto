@@ -73,7 +73,7 @@ impl McpServer {
         let args = &params["arguments"];
         let outcome = match params["name"].as_str().unwrap_or("") {
             "look" => self.device().and_then(|d| d.screen()).map(|s| (describe_screen(&s), false)),
-            "run" if !self.allow_control => Ok(("run is off: presto mcp was started without --allow-control, so it only looks. Restart it with `presto mcp --allow-control` to let this client drive the device".into(), true)),
+            "run" if !self.allow_control => Ok(("run needs presto mcp --allow-control".into(), true)),
             "run" => self.run(args),
             "screenshot" => {
                 return match self.device().and_then(|d| d.screenshot()) {
