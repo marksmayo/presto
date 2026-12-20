@@ -1985,12 +1985,13 @@ fn run_shell(command: &str, env: &[(String, String)], timeout: Duration) -> Resu
             break status;
         }
         if start.elapsed() > timeout {
-            let _ = child.kill();
-            // The shell's children are in its process group: stop them too.
+            // On Unix the shell leads its own process group: stop its children with it.
             #[cfg(unix)]
             unsafe {
                 libc::kill(-(child.id() as i32), libc::SIGKILL);
             }
+            #[cfg(not(unix))]
+            let _ = child.kill();
             bail!("runShell: `{command}` did not finish within {} ms", timeout.as_millis());
         }
         std::thread::sleep(Duration::from_millis(2));
