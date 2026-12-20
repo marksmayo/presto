@@ -142,6 +142,36 @@ fn run_shell_that_outlasts_its_timeout_fails_the_step() {
     assert!(start.elapsed() < Duration::from_secs(10));
 }
 
+#[cfg(unix)]
+#[test]
+fn run_shell_that_times_out_kills_the_children_too() {
+    let pidfile = std::env::temp_dir().join(format!("presto-runshell-{}-{:?}", std::process::id(), std::time::Instant::now()));
+    let flow = format!("- runShell:\n    command: \"sleep 60 & echo $! > {}; sleep 60\"\n    timeout: 400\n", pidfile.display());
+    let e = fails(&mut app(), &flow);
+    assert!(e.contains("did not finish within 400 ms"), "{e}");
+    let pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_string();
+    let _ = std::fs::remove_file(&pidfile);
+    let gone = |pid: &str| {
+        let out = std::process::Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
+        let stat = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        stat.is_empty() || stat.starts_with('Z')
+    };
+    let start = std::time::Instant::now();
+    while !gone(&pid) && start.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(gone(&pid), "the background child {pid} survived the timeout");
+}
+
+#[cfg(unix)]
+#[test]
+fn run_shell_keeps_only_the_first_mebibyte_of_output() {
+    let mut d = app();
+    passes(&mut d, "- runShell:\n    command: head -c 3000000 /dev/zero | tr '\\0' a\n    output: SAID\n- inputText: ${SAID}\n");
+    assert_eq!(d.log.len(), 1);
+    assert_eq!(d.log[0].len(), "text ".len() + (1 << 20));
+}
+
 #[test]
 fn a_selector_with_nothing_in_it_is_any_element() {
     assert_eq!(describe_selector(&Selector::default()), "any element");
