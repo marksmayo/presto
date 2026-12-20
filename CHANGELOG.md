@@ -23,6 +23,10 @@ change behaviour).
   workflow and `verify-release.sh` fail when either is missing.
 - A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
   workspace and the GitHub Actions workflows.
+- The Windows arm64 release archive embeds the Android agent (the signed APK, as the x86_64
+  build does); the release workflow builds it once on a runner with the Android SDK (#408).
+- Fuzz targets for the MCP requests, the Android agent's frames and its ready line, with seed
+  inputs and a fuzz workflow; developer-facing, see `docs/fuzzing.md` (#402).
 
 ### Changed
 
@@ -42,6 +46,12 @@ change behaviour).
   falls back to `app_process` (#391).
 - Benchmark: Appium, the competitor tool, is pinned to 3.9.0 again, so the Linux Android setup
   works (#395).
+- The session commands (`session log`, `session save`, `look`, `do` and the rest) read the
+  running session's answer up to 16 MiB; a longer one is an error (`the session's answer is
+  over 16777216 bytes`, exit 2) instead of being buffered without limit (#385).
+- A sideways `scrollUntilVisible` drag (`LEFT`, `RIGHT`) takes 120 ms instead of 50 ms, so with
+  the Android agent's 80 ms hold it spans about 200 ms and a pager follows it; up and down drags
+  stay at 50 ms (#405).
 
 ### Security
 
