@@ -572,7 +572,8 @@ fn launch(adb: &Adb, script: &str) -> Result<Launched> {
 
 /// The agent's ready line in a line of the start's output: as the agent prints it, or (an
 /// instrumentation) as `am` prints its status stream. The same for both kinds of start.
-fn ready_text(line: &str) -> Option<&str> {
+#[doc(hidden)]
+pub fn ready_text(line: &str) -> Option<&str> {
     line.find("listening on ").map(|at| &line[at..])
 }
 
@@ -601,7 +602,8 @@ pub fn launch_ready(adb: &Adb, script: &str) -> Result<Option<(Display, String)>
     })
 }
 
-fn display_from(v: &serde_json::Value) -> Display {
+#[doc(hidden)]
+pub fn display_from(v: &serde_json::Value) -> Display {
     let n = |k: &str| v[k].as_i64().unwrap_or(0) as i32;
     Display { width: n("width"), height: n("height"), rotation: n("rotation"), sdk: n("sdk") }
 }
