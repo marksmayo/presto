@@ -1949,13 +1949,15 @@ const RUN_SHELL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The most of a command's stdout or stderr that `runShell` keeps; the rest is read and dropped.
 const RUN_SHELL_MAX_OUTPUT: u64 = 1 << 20;
 
-/// Reads `r` to its end, keeping the first `RUN_SHELL_MAX_OUTPUT` bytes.
-fn read_capped(r: &mut dyn std::io::Read) -> String {
-    let mut b = Vec::new();
-    let _ = std::io::Read::read_to_end(&mut std::io::Read::take(&mut *r, RUN_SHELL_MAX_OUTPUT), &mut b);
-    let mut sink = [0u8; 4096];
-    while matches!(r.read(&mut sink), Ok(n) if n > 0) {}
-    String::from_utf8_lossy(&b).into_owned()
+/// Reads `r` to its end on its own thread, keeping the first `RUN_SHELL_MAX_OUTPUT` bytes.
+fn read_capped(mut r: Box<dyn std::io::Read + Send>) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut b = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut std::io::Read::take(&mut r, RUN_SHELL_MAX_OUTPUT), &mut b);
+        let mut sink = [0u8; 4096];
+        while matches!(r.read(&mut sink), Ok(n) if n > 0) {}
+        String::from_utf8_lossy(&b).into_owned()
+    })
 }
 
 /// Runs a command line in the host's shell; its trimmed stdout, or an error with its output.
@@ -1975,10 +1977,8 @@ fn run_shell(command: &str, env: &[(String, String)], timeout: Duration) -> Resu
     cmd.envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| anyhow!("runShell: cannot start the shell: {e}"))?;
     // Read the pipes on their own threads so a chatty command cannot block on a full pipe.
-    let mut out = child.stdout.take().unwrap();
-    let mut err = child.stderr.take().unwrap();
-    let out = std::thread::spawn(move || read_capped(&mut out));
-    let err = std::thread::spawn(move || read_capped(&mut err));
+    let out = read_capped(Box::new(child.stdout.take().unwrap()));
+    let err = read_capped(Box::new(child.stderr.take().unwrap()));
     let start = std::time::Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait()? {
