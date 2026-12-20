@@ -104,6 +104,7 @@ jobs:
           tail -12 prep.txt
       - name: Run
         run: |
+          mkdir -p /tmp/presto-shots  # Temporary: where the flows' takeScreenshot files go
           flows="${{ inputs.only }}"
           if [ -z "$flows" ]; then flows=$(ls bench/web-flows/safari-ios/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' | paste -sd, -); fi
           # Every sixth flow, from this job's group (slow flows spread over the groups).
@@ -138,6 +139,7 @@ jobs:
           mkdir -p safari-debug
           if [ -d ~/.presto/tests ]; then rsync -a --exclude '*.mp4' ~/.presto/tests/ safari-debug/presto/; fi
           if [ -d ~/.maestro/tests ]; then rsync -a --exclude '*.mp4' ~/.maestro/tests/ safari-debug/maestro/; fi
+          if [ -d /tmp/presto-shots ]; then rsync -a /tmp/presto-shots/ safari-debug/shots/; fi  # Temporary
           du -sh safari-debug || true
       - uses: ./.github/actions/upload-retry
         if: always()
