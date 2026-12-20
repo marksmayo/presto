@@ -7,6 +7,13 @@ change behaviour).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `presto mcp` offers only `look` and `screenshot` by default. The `run` tool (taps,
+  typing, launching apps, flows that can run host code) is listed and callable only with
+  `presto mcp --allow-control`; without the flag a call to it is refused with an error naming
+  the flag. Add the flag to an MCP client's configuration to keep the old behaviour.
+
 ### Added
 
 - Contributor and project documents: security policy, contributing guide, code of conduct,
@@ -16,6 +23,30 @@ change behaviour).
   workflow and `verify-release.sh` fail when either is missing.
 - A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
   workspace and the GitHub Actions workflows.
+
+### Changed
+
+- On SIGINT (Ctrl-C) and SIGTERM, presto now kills the processes it started and still holds
+  (Chrome, Firefox, safaridriver, the adb shell that starts the Android agent, the `simctl`
+  screen recording; up to four at a time) and then exits with the signal's status (130 for
+  SIGINT, 143 for SIGTERM). Before, a signal left them running. The handler does not remove
+  profile folders (the next start's sweep does), does not walk a process's children, and does
+  not remove `adb forward` ports or pushed files. On Windows the job object ends the processes
+  (#400).
+- Every `adb` call presto makes is bounded to 10 minutes. One still running then is killed, and
+  the error names the command and the limit, so a hung `adb` no longer hangs the run (#399).
+- The Linux release binary embeds the Android agent as the signed APK of an installed app's
+  instrumentation (the `instrument` feature, as the Windows build), not as an `app_process`
+  jar: the agent uses less memory on the device (peak 128 to 78 MB and 138 to 91 MB in the
+  benchmark) and its assertions are slightly slower. A device that refuses `pm install` still
+  falls back to `app_process` (#391).
+- Benchmark: Appium, the competitor tool, is pinned to 3.9.0 again, so the Linux Android setup
+  works (#395).
+
+### Security
+
+- The Android agent's token is no longer in the agent's command line (where `ps` on the device
+  showed it): the agent makes it and says it on its ready line, which only the host reads.
 
 ## [0.1.1] - 2026-12-18
 
