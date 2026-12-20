@@ -1,5 +1,6 @@
 //! The failure captures: after a failed Android run, with PRESTO_BENCH_FAILURE_CAPTURES set, what
-//! the device shows (input, frames, focus, two screenshots a second apart) is saved. One test:
+//! the device shows (input, frames, focus, two screenshots a second apart) is saved; with
+//! PRESTO_BENCH_CAPTURE_ALL=1 after every run, the folder ending -pass or -fail. One test:
 //! it sets the process's PATH and environment.
 #![cfg(unix)]
 
@@ -107,4 +108,23 @@ fn a_failed_android_run_saves_what_the_device_shows_only_when_asked() {
     std::env::set_var("SHOTS", "differ");
     run_one(&failing, "app/x");
     assert!(read("shots.txt").contains("different"), "{}", read("shots.txt"));
+
+    // PRESTO_BENCH_CAPTURE_ALL=0 or empty changes nothing: a pass saves nothing, a failure keeps its name.
+    std::fs::remove_dir_all(caps.path().join("app_x-fails-0")).unwrap();
+    for off in ["0", ""] {
+        std::env::set_var("PRESTO_BENCH_CAPTURE_ALL", off);
+        run_one(&passing, "app/x");
+        assert!(names(caps.path()).is_empty());
+    }
+    run_one(&failing, "app/x");
+    assert_eq!(names(caps.path()), ["app_x-fails-0"]);
+    std::fs::remove_dir_all(caps.path().join("app_x-fails-0")).unwrap();
+
+    // PRESTO_BENCH_CAPTURE_ALL=1: every run is saved, in a folder ending -pass or -fail.
+    std::env::set_var("PRESTO_BENCH_CAPTURE_ALL", "1");
+    run_one(&passing, "app/x");
+    run_one(&failing, "app/x");
+    assert_eq!(names(caps.path()), ["app_x-fails-0-fail", "app_x-passes-0-pass"]);
+    assert_eq!(names(&caps.path().join("app_x-passes-0-pass")), ["gfxinfo.txt", "input.txt", "shot1.png", "shot2.png", "shots.txt", "window.txt"]);
+    std::env::remove_var("PRESTO_BENCH_CAPTURE_ALL");
 }

@@ -617,6 +617,20 @@ impl Plan<'_> {
 /// The folder a failed Android run's captures go to (capture_failure), when set; off otherwise.
 pub const FAILURE_CAPTURES_VAR: &str = "PRESTO_BENCH_FAILURE_CAPTURES";
 
+/// When set (and not empty or 0), every Android run is captured, passed or failed, into the same
+/// folder as FAILURE_CAPTURES_VAR, the folder's name ending -pass or -fail.
+pub const CAPTURE_ALL_VAR: &str = "PRESTO_BENCH_CAPTURE_ALL";
+
+/// The folder name for a run's captures under `base`: `<scenario>-<tool>-<i>`, with `-pass` or
+/// `-fail` after it when `all` (CAPTURE_ALL_VAR is on); None when this run is not captured.
+fn capture_dir(base: &std::path::Path, scenario: &str, tool: &str, i: usize, ok: bool, all: bool) -> Option<std::path::PathBuf> {
+    if ok && !all {
+        return None;
+    }
+    let suffix = if !all { "" } else if ok { "-pass" } else { "-fail" };
+    Some(base.join(format!("{}-{tool}-{i}{suffix}", scenario.replace('/', "_"))))
+}
+
 /// What the device shows right after a failed run, for why it failed, into `dir`: the input
 /// state (a pointer still down), the frames the benchmark app drew, the focused window, and two
 /// screenshots `pause` apart (`shots.txt` says whether their bytes are the same, a frozen screen).
@@ -722,10 +736,12 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                     failed = !ok;
                     plan.keep(scenario, &format!("{}-{i}", tool.name), &m);
                     // After the timed run, before the next reset: the device is as the failure left it.
-                    if android && !ok {
-                        if let Some(dir) = std::env::var_os(FAILURE_CAPTURES_VAR) {
-                            let dir = std::path::Path::new(&dir).join(format!("{}-{}-{i}", scenario.replace('/', "_"), tool.name));
-                            capture_failure(std::path::Path::new("adb"), plan.serial, &dir, Duration::from_secs(1));
+                    if android {
+                        if let Some(base) = std::env::var_os(FAILURE_CAPTURES_VAR) {
+                            let all = std::env::var(CAPTURE_ALL_VAR).is_ok_and(|v| !v.is_empty() && v != "0");
+                            if let Some(dir) = capture_dir(std::path::Path::new(&base), scenario, &tool.name, i, ok, all) {
+                                capture_failure(std::path::Path::new("adb"), plan.serial, &dir, Duration::from_secs(1));
+                            }
                         }
                     }
                     (plan.progress)(&format!(
