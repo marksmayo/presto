@@ -128,8 +128,10 @@ mod linux {
     /// Raised from 1_976_200 to 1_980_900, 2026-12-19, for the release that embeds the agent as
     /// the signed APK of an installed app's instrumentation (build-linux.sh passes the
     /// `instrument` feature): 1_979_568 in CI, +4_416 B over the jar build; 1_980_336 after merging main (2026-12-19); about 560 B of room.
+    /// Raised from 1_980_900 to 1_982_500, 20 Dec 2026, for the MCP `--allow-control` gate (`run` is
+    /// listed and callable only with the flag): 1_982_032 in CI, +1_132 B over the budget; about 470 B of room.
     /// Still within the gold line (2_020_671) and the policy cap (2_019_800).
-    const LINUX_BUDGET: usize = 1_980_900;
+    const LINUX_BUDGET: usize = 1_982_500;
 
     #[test]
     fn the_linux_release_fits_its_budget() {
