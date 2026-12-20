@@ -251,18 +251,23 @@ impl<D: Driver> Classic<D> {
                     let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": EARLY_PAGE_LOAD_MS})));
                 }
                 let mut r = self.on(ctx, "POST", "/url", Some(&json!({"url": params["url"]})));
+                // A look that ran a script to the end proves no dialog was open (one holds scripts up).
+                let mut proved = false;
                 if early {
                     if matches!(&r, Err(e) if e.error == "timeout") {
                         r = Ok(Value::Null);
                     }
-                    if r.is_ok() && !self.install_until_loaded(ctx) {
-                        r = Err(WdError::new(HELD, ""));
+                    if r.is_ok() {
+                        proved = self.install_until_loaded(ctx);
+                        if !proved {
+                            r = Err(WdError::new(HELD, ""));
+                        }
                     }
                     let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": PAGE_LOAD_MS})));
                 }
                 // Held up by a dialog the page opened as it loaded (which Safari can answer as
                 // done): back with it open.
-                if matches!(&r, Err(e) if e.error == HELD) || self.dialog_shown(ctx) {
+                if matches!(&r, Err(e) if e.error == HELD) || (!proved && self.dialog_shown(ctx)) {
                     return Ok(json!({"frameId": ""}));
                 }
                 match r {
@@ -924,12 +929,28 @@ mod tests {
         assert_eq!(c.queued_event().unwrap()["method"], json!("Page.loadEventFired"));
         let s = sent(&c);
         let kinds: Vec<&str> = s.iter().map(|s| s.1.as_str()).collect();
-        assert_eq!(kinds, ["/timeouts", "/url", "/execute/async", "/execute/async", "/execute/async", "/timeouts", "/alert/text"], "{s:?}");
+        assert_eq!(kinds, ["/timeouts", "/url", "/execute/async", "/execute/async", "/execute/async", "/timeouts"], "{s:?}");
+        assert!(!kinds.contains(&"/alert/text"), "a load that ran a script proves no dialog is open: no look for one");
         assert_eq!(s[0].2, json!({"pageLoad": EARLY_PAGE_LOAD_MS}));
         for look in &s[2..5] {
             assert_eq!(look.2["args"][1], json!(["window.hook = 1"]), "each look carries the scripts: {look:?}");
         }
         assert_eq!(s[5].2, json!({"pageLoad": PAGE_LOAD_MS}), "and the page load time is put back");
+    }
+
+    #[test]
+    fn a_navigation_with_scripts_to_run_first_that_failed_still_looks_for_a_dialog() {
+        // Nothing proved the page ran a script, so a dialog is still looked for.
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("POST", "/url") => Err(WdError::new("unknown error", "gone")),
+            ("GET", "/alert/text") => Ok(json!("Not found")),
+            ("POST", "/alert/text") => Err(WdError::new("element not interactable", "")),
+            _ => Ok(Value::Null),
+        });
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "window.hook = 1"})).unwrap();
+        let r = c.call(Some("tab-1"), "Page.navigate", json!({"url": "http://x/"})).unwrap();
+        assert_eq!(r, json!({"frameId": ""}));
+        assert_eq!(c.queued_event().unwrap()["method"], json!("Page.javascriptDialogOpening"));
     }
 
     #[test]
