@@ -106,7 +106,7 @@ fn the_smoke_test_proves_doctor_ran_its_adb_and_curl_checks() {
     let smoke = yml.split("- name: Smoke test").nth(1).expect("a smoke test step").split("- name:").next().unwrap();
     assert!(!smoke.contains("*curl*"), "any text with `curl` in it passes: {smoke}");
     assert!(smoke.contains("status=$?") && smoke.contains("-gt 1"), "the exit code is checked: {smoke}");
-    assert!(smoke.contains("' adb[ :]'") && smoke.contains("' curl[ :]'"), "both check lines are asserted: {smoke}");
+    assert!(smoke.contains("for check in adb curl") && smoke.contains(r#"grep -Eq " $check[ :]""#), "both check lines are asserted: {smoke}");
 }
 
 #[test]
