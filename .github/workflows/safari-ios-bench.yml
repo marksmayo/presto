@@ -128,3 +128,21 @@ jobs:
             outputs
             prep.txt
           if-no-files-found: ignore
+      # The tools' own debug folders: a failed flow's screenshot, screen and traces. presto writes
+      # them to ~/.presto/tests and Maestro to ~/.maestro/tests (the "Debug output:" lines of the
+      # logs), outside the workspace, so the outputs upload above never held them. Without videos.
+      - name: The tools' debug folders
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p safari-debug
+          if [ -d ~/.presto/tests ]; then rsync -a --exclude '*.mp4' ~/.presto/tests/ safari-debug/presto/; fi
+          if [ -d ~/.maestro/tests ]; then rsync -a --exclude '*.mp4' ~/.maestro/tests/ safari-debug/maestro/; fi
+          du -sh safari-debug || true
+      - uses: ./.github/actions/upload-retry
+        if: always()
+        with:
+          name: safari-ios-debug-${{ matrix.group }}
+          path: safari-debug
+          if-no-files-found: ignore
+          retention-days: 14

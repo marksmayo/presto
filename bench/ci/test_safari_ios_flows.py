@@ -27,10 +27,9 @@ class Translation(unittest.TestCase):
             self.assertNotIn("⋯", text, name)
 
     def test_back_is_safaris_button_not_a_key(self):
-        for name in ("new_tab_flow", "control_inventory"):
-            text = flows.translate(name)
-            self.assertIn("- tapOn: Back\n", text, name)
-            self.assertNotIn("\n- back\n", text, name)
+        text = flows.translate("control_inventory")
+        self.assertIn("- tapOn: Back\n", text)
+        self.assertNotIn("\n- back\n", text)
 
 
     # Safari's tree has no ids and gives a web page's text and controls only; these flows name
@@ -106,6 +105,64 @@ class Translation(unittest.TestCase):
         text = flows.translate("virtualized_table")
         self.assertIn("    timeout: 360000\n", text)
         self.assertNotIn("140000", text)
+
+    # The fixes of safari-ios-harness-fixes-3: what the logs of run 49750626329 showed.
+    def test_the_infinite_feed_has_time_to_reach_the_golden_ticket(self):
+        # Item 138 of a feed loading 20 at a time: about 25 to 30 s at the rate seen, not the default 20 s.
+        self.assertIn("- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n", flows.translate("infinite_scroll"))
+
+    def test_the_new_tab_is_left_by_opening_the_page_again_not_by_back(self):
+        # Safari's Back did not return to the first tab (5 of 5 runs), so the code was typed on the second.
+        text = flows.translate("new_tab_flow")
+        self.assertNotIn("- tapOn: Back", text)
+        self.assertNotIn("\n- back\n", text)
+        self.assertLess(text.index("- copyTextFrom:"), text.index("- openLink: http://127.0.0.1:4280/e/new-tab-flow\n", text.index("- copyTextFrom:")))
+        self.assertLess(text.index("- openLink: http://127.0.0.1:4280/e/new-tab-flow\n", text.index("- copyTextFrom:")), text.index("- inputText:"))
+
+    def test_lying_labels_are_tapped_by_the_name_the_tree_gives_not_the_one_the_page_draws(self):
+        text = flows.translate("lying_labels")
+        # Visible "Pay now" is the button whose aria-label is "Cancel order", and the other way round.
+        self.assertIn("- tapOn: Cancel order\n", text)
+        self.assertNotIn("- tapOn: Pay now", text)
+        # The Amount field has the aria-label Reference; "Amount" is not a thing to be right of.
+        self.assertNotIn("rightOf", text)
+        self.assertIn("- tapOn:\n    text: Reference\n    index: 0\n", text)
+        # Submit payment is named Discard draft in the tree.
+        self.assertIn("- tapOn: Discard draft\n", text)
+        self.assertIn("- assertVisible: Payment sent\n", text)
+
+    def test_the_kanban_card_is_checked_by_its_text_not_an_id(self):
+        text = flows.translate("kanban_board")
+        self.assertNotIn("id:", text)
+        self.assertIn("- assertVisible: Fix payment bug\n", text)
+
+    def test_the_gift_card_form_is_driven_by_the_names_the_tree_has_for_both_tools(self):
+        # The raw keys are the page's aria-labels on purpose, not strings that failed to load, and the
+        # total is aria-hidden: only presto's OCR reads it, so no step depends on it.
+        text = flows.translate("gift_card_purchase")
+        self.assertIn("- tapOn:\n    text: gift_card_amount_option_undefined\n    index: 1\n", text)
+        self.assertIn("- tapOn: '\\{\\{recipient_email_label\\}\\}'\n", text)
+        self.assertIn("- tapOn: btn_purchase_label\n", text)
+        self.assertNotIn("id:", text)
+        self.assertNotIn("0\\.00", text.split("- tapOn: btn_purchase_label")[0])
+        self.assertIn("- assertVisible: A \\$25.00 gift card is on its way.\n", text)
+
+
+class DebugFolders(unittest.TestCase):
+    workflow = open(os.path.join(HERE, "..", "..", ".github", "workflows", "safari-ios-bench.yml"), encoding="utf8", newline="").read().replace("\r\n", "\n")
+
+    def test_the_debug_folders_of_both_tools_are_copied_into_the_workspace(self):
+        # presto writes ~/.presto/tests and Maestro ~/.maestro/tests, outside what an upload can see.
+        self.assertIn("~/.presto/tests/", self.workflow)
+        self.assertIn("~/.maestro/tests/", self.workflow)
+        self.assertIn("--exclude '*.mp4'", self.workflow)
+
+    def test_the_debug_folders_are_uploaded_even_when_the_run_failed(self):
+        at = self.workflow.index("name: safari-ios-debug-${{ matrix.group }}")
+        step = self.workflow[self.workflow.rindex("- uses:", 0, at):at]
+        self.assertIn("if: always()", step)
+        self.assertIn("path: safari-debug", self.workflow[at:at + 200])
+        self.assertIn("safari-debug", self.workflow[:at])
 
     def test_a_rewrite_that_no_longer_applies_is_an_error(self):
         saved = flows.REWRITES.get("div_soup")
