@@ -152,3 +152,18 @@ fn escaping_drops_control_characters_but_newline_and_tab() {
     assert_eq!(escape("a'b\u{1}c\td\ne<f>&\"g\u{1f}"), "a&#39;bc\td\ne&lt;f&gt;&amp;&quot;g");
     assert_eq!(escape("café ✓ <"), "café ✓ &lt;");
 }
+
+#[test]
+fn warned_and_skipped_steps_are_named_in_json_and_do_not_fail_in_allure() {
+    let mut s = suite();
+    let step = |name: &str, status| StepResult { name: name.into(), depth: 1, status, duration: Duration::from_millis(5), error: None };
+    s.flows[0].steps = vec![step("optional", StepStatus::Warned), step("later", StepStatus::Skipped)];
+    let v: serde_json::Value = serde_json::from_str(&json(&s)).unwrap();
+    assert_eq!(v["flows"][0]["steps"][0]["status"], "warned");
+    assert_eq!(v["flows"][0]["steps"][1]["status"], "skipped");
+    let files = allure(&s, 0);
+    let a: serde_json::Value = serde_json::from_str(&files[0].1).unwrap();
+    assert_eq!(a["steps"][0]["status"], "passed", "an optional step that failed did not fail the flow");
+    assert_eq!(a["steps"][1]["status"], "skipped");
+    assert!(html(&s).contains(r#"<span class="warned">warned</span>"#));
+}
