@@ -7,13 +7,13 @@ appId: com.apple.mobilesafari
 # Maestro has no drag from one element to another: a slow swipe between points, in percent of the
 # phone's screen (the second card has moved up when the first is dragged).
 - swipe:
-    start: 18%,38%
-    end: 82%,47%
+    start: 22%,33%
+    end: 82%,40%
     duration: 1000
 - assertVisible: Fix payment bug
 - swipe:
-    start: 18%,47%
-    end: 50%,47%
+    start: 22%,42%
+    end: 50%,40%
     duration: 1000
 - assertVisible: Update pricing page
 - tapOn: Submit board

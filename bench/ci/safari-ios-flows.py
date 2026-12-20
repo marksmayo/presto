@@ -61,17 +61,26 @@ REWRITES = {
         ("- tapOn: Submit payment\n", "- tapOn: Discard draft\n"),
     ],
     # The card is checked by its text. The swipes were the desktop's pixels (430,215 -> 833,267), past
-    # the right edge of the phone (run 50579828444: no card moved). The board is pointer events on
-    # three columns of about a third of the width each, touch-action none: a slow drag from the card
-    # into the column. The first card of Todo is at about 38% down, the second (after the first
-    # has gone) at about 47%; a column is as tall as Todo's three cards, so 47% is inside the others.
-    # The heights are a guess from the page's CSS: it needs a Mac run.
+    # the right edge of the phone. The board is pointer events on three columns, touch-action none: a
+    # slow drag from the card into the column. Measured on the screenshot of run 50627848030 (414 x 896
+    # pt): the first card of Todo is at 257-332 pt (33% centre), the second (after the first has gone)
+    # at 341-416 pt (42%); the columns run 219-495 pt, Todo from 18% of the width, In Progress about
+    # 50%, Done about 82%. #404's 38% was the gap between the first two cards.
     "kanban_board": [
         ("- assertVisible:\n    id: card-fix-payment-bug\n", "- assertVisible: Fix payment bug\n"),
         ("# Maestro has no drag from one element to another: a swipe between their centres, in the\n# 1280 x 800 window every tool runs in (the second card has moved up when it is dragged).\n",
          "# Maestro has no drag from one element to another: a slow swipe between points, in percent of the\n# phone's screen (the second card has moved up when the first is dragged).\n"),
-        ("    start: 430,215\n    end: 833,267\n", "    start: 18%,38%\n    end: 82%,47%\n    duration: 1000\n"),
-        ("    start: 430,264\n    end: 632,267\n", "    start: 18%,47%\n    end: 50%,47%\n    duration: 1000\n"),
+        ("    start: 430,215\n    end: 833,267\n", "    start: 22%,33%\n    end: 82%,40%\n    duration: 1000\n"),
+        ("    start: 430,264\n    end: 632,267\n", "    start: 22%,42%\n    end: 50%,40%\n    duration: 1000\n"),
+    ],
+    # Maestro's tree splits "Step 1 of 5" into "Step ", "1" and " of 5" (run 50627848030: 5 of 5 runs
+    # failed on the first assert with the text on the screen), so a step is known by its section title.
+    "onboarding_wizard": [
+        ("- assertVisible: Step 1 of 5\n", "- assertVisible: Account\n"),
+        ("- assertVisible: Step 2 of 5\n", "- assertVisible: Street\n"),
+        ("- assertVisible: Step 3 of 5\n", "- assertVisible: Profile\n"),
+        ("- assertVisible: Step 4 of 5\n", "- assertVisible: Preferences\n"),
+        ("- assertVisible: Step 5 of 5\n", "- assertVisible: Review\n"),
     ],
     "debounced_search": [
         ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),

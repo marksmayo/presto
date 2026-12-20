@@ -114,10 +114,27 @@ class Translation(unittest.TestCase):
             self.assertGreaterEqual(int(duration), 600, "slow enough for the page's pointermove events")
         # Card 1 (the first of Todo, the left column) to Done (the right one); then the card that
         # moved up into second place to In Progress (the middle column).
-        self.assertTrue(swipes[0][0].startswith("18%,") and swipes[0][1].startswith("82%,"))
-        self.assertTrue(swipes[1][0].startswith("18%,") and swipes[1][1].startswith("50%,"))
+        self.assertTrue(swipes[0][0].startswith("22%,") and swipes[0][1].startswith("82%,"))
+        self.assertTrue(swipes[1][0].startswith("22%,") and swipes[1][1].startswith("50%,"))
+        # The screenshot of run 50627848030 (414 x 896 pt): the cards are 75 pt tall with 9 pt between,
+        # the first at 257-332 pt (29% to 37%), the next below it at 341-416 pt (38% to 46%); the
+        # columns run 219-495 pt (24% to 55%). #404's 38% was the gap above the second card.
+        first, second = (int(s[0].split(",")[1].rstrip("%")) for s in swipes)
+        self.assertTrue(30 <= first <= 36, first)
+        self.assertTrue(40 <= second <= 44, second)
+        for _, end, _ in swipes:
+            self.assertTrue(26 <= int(end.split(",")[1].rstrip("%")) <= 52, end)
         self.assertNotIn("1280 x 800", text)
         self.assertIn("- assertVisible: Update pricing page\n- tapOn: Submit board\n- assertVisible: Board matches the goal\n", text)
+
+    # Run 50627848030: Maestro's tree for the wizard has "Step ", "1" and " of 5" as three elements, so
+    # "Step 1 of 5" matched none of them (5 of 5 runs failed on the first assert, with the text on the
+    # screen). Each step is known by the title of its section, which is one element.
+    def test_the_wizard_steps_are_known_by_their_section_titles_not_by_the_split_step_counter(self):
+        text = flows.translate("onboarding_wizard")
+        self.assertNotIn("of 5", text)
+        titles = re.findall(r"^- assertVisible: (Account|Street|Profile|Preferences|Review)$", text, re.M)
+        self.assertEqual(titles, ["Account", "Street", "Profile", "Preferences", "Review"])
 
     def test_a_sheet_in_front_of_the_login_page_is_dismissed_before_the_email_is_typed(self):
         # In the failing runs a "Not Now" sheet took the email; it is an optional tap, so a run

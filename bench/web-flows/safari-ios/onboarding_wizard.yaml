@@ -9,7 +9,7 @@ appId: com.apple.mobilesafari
 # one, as a keyboard user goes (Chrome starts Tab from the point tapped; a place on the screen
 # moves with the fonts); what is out of the window scrolled in first (Maestro taps only what is
 # in it). A toggle is the On/Off to the right of its label, in its row.
-- assertVisible: Step 1 of 5
+- assertVisible: Account
 - tapOn: Full name
 - pressKey: Tab
 - inputText: Maria Novak
@@ -20,7 +20,7 @@ appId: com.apple.mobilesafari
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
-- assertVisible: Step 2 of 5
+- assertVisible: Street
 - tapOn: Street
 - pressKey: Tab
 - inputText: Krucza 12
@@ -35,7 +35,7 @@ appId: com.apple.mobilesafari
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
-- assertVisible: Step 3 of 5
+- assertVisible: Profile
 # The calendar three decades back: years, then months.
 - assertVisible: June 2026
 - repeat:
@@ -68,7 +68,7 @@ appId: com.apple.mobilesafari
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
-- assertVisible: Step 4 of 5
+- assertVisible: Preferences
 - tapOn:
     text: 'Off'
     rightOf: Product updates
@@ -89,7 +89,7 @@ appId: com.apple.mobilesafari
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
-- assertVisible: Step 5 of 5
+- assertVisible: Review
 - assertVisible: Maria Novak · maria.novak@example.com · \+48 601 222 333
 - assertVisible: Krucza 12, 00-585 Warsaw, Poland
 - assertVisible: Born March 14, 1990 · Product designer · 7 years
