@@ -118,7 +118,7 @@ platform lacks is refused with an error naming the command (see
 | `retry` | `- retry: { maxRetries: 3, commands: [...] }` or `{ file: step.yaml }` |
 | `runScript` | `- runScript: { file: setup.js, env: { K: v }, when: { platform: Android } }` |
 | `evalScript` | `- evalScript: ${output.token = 'abc'}` |
-| `runShell` | `- runShell: { command: echo hi, output: greeting, timeout: 5000, env: {...} }` (maestro-runner's; `sh -c`, or `cmd /C` on Windows; the command's stdout becomes the variable named by `output`, here `${greeting}`; `MAESTRO_PLATFORM` and `MAESTRO_DEVICE_UDID` are set for it) |
+| `runShell` | `- runShell: { command: echo hi, output: greeting, timeout: 5000, env: {...} }` (maestro-runner's; `sh -c`, or `cmd /C` on Windows; the command's stdout becomes the variable named by `output`, here `${greeting}`; `MAESTRO_PLATFORM` and `MAESTRO_DEVICE_UDID` are set for it; at most 1 MiB of its output is kept; on Unix a timeout kills the command's whole process group) |
 
 A `when:` (and the `while:` of `repeat`) holds when every part it names holds: `visible:`,
 `notVisible:`, `true:` (JavaScript) and `platform:` (`Android`, `iOS` or `Web`, in any case).
