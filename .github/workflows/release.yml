@@ -75,7 +75,8 @@ jobs:
           fi
 
   # The arm64 runner images carry no Android SDK, and without one build.rs embeds no agent. This
-  # runner has the SDK: it builds the agent once and the arm64 legs embed that jar.
+  # runner has the SDK: it builds the agent once and the arm64 legs embed that jar (Linux, macOS)
+  # or the APK that Windows builds embed instead (build.rs, cfg instrument).
   agent:
     needs: gate
     runs-on: ubuntu-latest
@@ -90,15 +91,20 @@ jobs:
           java-version: 17
       - name: Build the agent
         run: |
-          cargo check --locked -p presto
+          PRESTO_BUILD_APK=1 cargo check --locked -p presto
           jar=$(find target/debug/build -name presto-agent.jar -size +0 | head -n 1)
           [ -n "$jar" ] || { echo "build.rs built no agent"; exit 1; }
+          apk=$(find target/debug/build -name presto-agent.apk -size +0 | head -n 1)
+          [ -n "$apk" ] || { echo "build.rs built no agent APK"; exit 1; }
           mkdir -p agent-jar
           cp "$jar" agent-jar/presto-agent.jar
+          cp "$apk" agent-jar/presto-agent.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: agent-jar
-          path: agent-jar/presto-agent.jar
+          path: |
+            agent-jar/presto-agent.jar
+            agent-jar/presto-agent.apk
 
   build:
     needs: [agent, notices]
@@ -133,7 +139,9 @@ jobs:
       - name: The shared Android agent
         if: runner.arch == 'ARM64'
         shell: bash
-        run: echo "PRESTO_AGENT_JAR=$GITHUB_WORKSPACE/agent-jar/presto-agent.jar" >> "$GITHUB_ENV"
+        run: |
+          echo "PRESTO_AGENT_JAR=$GITHUB_WORKSPACE/agent-jar/presto-agent.jar" >> "$GITHUB_ENV"
+          echo "PRESTO_AGENT_APK=$GITHUB_WORKSPACE/agent-jar/presto-agent.apk" >> "$GITHUB_ENV"
       # The Linux release is the static build the benchmark measures (no loader or shared libraries).
       - name: Build (Linux x86_64)
         if: matrix.target == 'x86_64-unknown-linux-musl'

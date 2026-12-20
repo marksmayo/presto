@@ -118,6 +118,17 @@ fn the_arm64_runners_take_the_android_agent_from_one_that_has_the_sdk() {
 }
 
 #[test]
+fn the_arm64_windows_leg_takes_the_shared_apk_not_only_the_jar() {
+    // Windows builds embed a signed APK (cfg instrument), read from PRESTO_AGENT_APK; PRESTO_AGENT_JAR
+    // is ignored there, so the windows-11-arm leg (no Android SDK) embedded an empty agent.
+    let yml = read(".github/workflows/release.yml");
+    let agent = yml.split("\n  agent:\n").nth(1).expect("an `agent` job").split("\n  build:\n").next().unwrap();
+    assert!(agent.contains("PRESTO_BUILD_APK=1") && agent.contains("presto-agent.apk"), "the agent job builds the APK too: {agent}");
+    let used = yml.split("- name: The shared Android agent").nth(1).expect("a step that takes the shared agent").split("- name:").next().unwrap();
+    assert!(used.contains("PRESTO_AGENT_APK=") && used.contains("agent-jar/presto-agent.apk"), "{used}");
+}
+
+#[test]
 fn install_sh_names_every_unix_target_and_sends_windows_to_the_zip() {
     let script = read("install.sh");
     for (_, _, target) in TARGETS {
