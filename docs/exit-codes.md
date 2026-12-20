@@ -29,5 +29,10 @@ Notes:
 - An unknown command, an unknown option or a missing argument prints the problem and exits
   with `2`. `--help` and `--version` print and exit with `0`. A `--platform` other than
   `android`, `ios` or `web` exits with `2`.
+- A run ended by SIGINT (Ctrl-C) or SIGTERM exits with the signal's status, `130` or `143` (128
+  plus the signal's number), not `0`, `1` or `2`. On Unix presto first kills the browser,
+  `safaridriver`, adb shell and screen recording it started; it leaves profile folders (the
+  next start removes them), `adb forward` ports and pushed files. On Windows a job object ends
+  the processes it started.
 - With several devices, `test` runs shards in parallel and gives `1` if any flow in any shard
   failed.

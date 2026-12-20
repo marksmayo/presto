@@ -31,7 +31,7 @@ presto screenshot    # screenshot.png
 ```
 
 Use the labels and ids `presto hierarchy` prints in selectors. `presto mcp` serves the same
-over the Model Context Protocol (tools: look, run, screenshot).
+over the Model Context Protocol (tools: look, screenshot; run only with `presto mcp --allow-control`).
 
 ## Write a flow
 
