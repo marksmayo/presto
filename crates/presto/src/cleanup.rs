@@ -3,12 +3,11 @@
 //! Chrome or Firefox, safaridriver, an adb shell and a simctl recording were left behind. Each
 //! backend notes the process it started here, and forgets it when its own teardown has run; a
 //! signal kills what is left, then ends presto with the signal (the status a shell reads as 128
-//! plus its number). A profile folder left behind is taken by the next start's sweep.
+//! plus its number). The handler is crash.rs's, installed at start-up with the crash signals'. A profile folder left behind is taken by the next start's sweep.
 //!
 //! Only what a signal handler may do is done in it: a fixed table of process numbers read with
-//! atomics, `kill(2)`, and the signal raised again with its default action. Nothing is
-//! installed until something is noted, and nothing on Windows (a job object ends its
-//! processes there).
+//! atomics, `kill(2)`, and the signal raised again with its default action. Nothing on Windows (a
+//! job object ends its processes there).
 
 #[cfg(unix)]
 mod unix {
@@ -20,8 +19,6 @@ mod unix {
 
     #[inline(never)]
     pub fn watch_pid(pid: u32) {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(install);
         for slot in &PIDS {
             if slot.compare_exchange(0, pid, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
                 break;
@@ -53,24 +50,13 @@ mod unix {
         HOLD.store(true, Ordering::SeqCst);
     }
 
-    extern "C" fn on_signal(sig: libc::c_int) {
-        run();
-        if !HOLD.load(Ordering::SeqCst) {
-            crate::crash::reraise(sig);
-        }
-    }
-
-    fn install() {
-        for sig in [libc::SIGINT, libc::SIGTERM] {
-            crate::crash::hook(sig, on_signal as *const () as usize, 0);
-        }
+    pub fn held() -> bool {
+        HOLD.load(Ordering::SeqCst)
     }
 }
 
 #[cfg(unix)]
-pub use crate::crash::reraise;
-#[cfg(unix)]
-pub use unix::{hold_exit, run};
+pub use unix::{held, hold_exit, run};
 
 /// Notes a process this run started: a signal kills it.
 pub fn watch_pid(pid: u32) {

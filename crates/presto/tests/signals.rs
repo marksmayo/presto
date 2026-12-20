@@ -26,6 +26,7 @@ fn gone(pid: u32) -> bool {
 /// The in-process half: one test, as the teardown acts on what the whole process has noted.
 #[test]
 fn a_signal_kills_what_is_noted_and_only_that() {
+    presto::crash::install();
     let mut kept = sleeper();
     cleanup::watch_pid(kept.id());
     cleanup::forget_pid(kept.id());
@@ -48,6 +49,7 @@ fn signal_child() {
     if std::env::var("PRESTO_SIGNAL_CHILD").is_err() {
         return;
     }
+    presto::crash::install();
     let s = sleeper();
     cleanup::watch_pid(s.id());
     println!("ready {}", s.id());
@@ -113,7 +115,7 @@ fn the_end_raises_the_signal_with_its_default_action() {
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
         libc::signal(libc::SIGUSR2, libc::SIG_IGN);
     }
-    cleanup::reraise(libc::SIGUSR2);
+    presto::crash::reraise(libc::SIGUSR2);
     // SAFETY: reading back this thread's action for the signal.
     let mut now: libc::sigaction = unsafe { std::mem::zeroed() };
     unsafe { libc::sigaction(libc::SIGUSR2, std::ptr::null(), &mut now) };

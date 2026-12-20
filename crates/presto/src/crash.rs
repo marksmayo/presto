@@ -5,7 +5,8 @@
 //!
 //! Only what a signal handler may do is done in it: build the line on the stack, `write(2)`, and
 //! raise the signal again with its default action. The signals a user sends to stop a run
-//! (SIGINT, SIGTERM) are not touched.
+//! (SIGINT, SIGTERM) take the same handler, without the line: what the run started (cleanup.rs)
+//! is killed, and the process ends with the signal.
 
 /// The most a crash line takes.
 pub const LINE_MAX: usize = 256;
@@ -41,7 +42,7 @@ pub fn line(sig: u32, buf: &mut [u8; LINE_MAX]) -> usize {
 /// illegal instruction; an `abort` is SIGABRT). Nothing elsewhere than on Unix.
 #[cfg(unix)]
 pub fn install() {
-    for sig in [libc::SIGABRT, libc::SIGILL, libc::SIGTRAP, libc::SIGFPE, libc::SIGSEGV, libc::SIGBUS] {
+    for sig in [libc::SIGABRT, libc::SIGILL, libc::SIGTRAP, libc::SIGFPE, libc::SIGSEGV, libc::SIGBUS, libc::SIGINT, libc::SIGTERM] {
         // The alternate stack std keeps for its stack overflow handler serves this one too.
         let old = hook(sig, handler as *const () as usize, libc::SA_SIGINFO | libc::SA_NODEFER | libc::SA_ONSTACK);
         if old.sa_sigaction != libc::SIG_IGN && old.sa_flags & libc::SA_SIGINFO != 0 && old.sa_sigaction != libc::SIG_DFL {
@@ -104,6 +105,12 @@ pub fn reraise(sig: libc::c_int) {
 
 #[cfg(unix)]
 pub extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
-    report(sig, info, ctx, 2);
-    reraise(sig);
+    // What a run started is stopped whatever ends it, a crash or the signal of a stop.
+    crate::cleanup::run();
+    if sig != libc::SIGINT && sig != libc::SIGTERM {
+        report(sig, info, ctx, 2);
+    }
+    if !crate::cleanup::held() {
+        reraise(sig);
+    }
 }
