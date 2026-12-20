@@ -504,6 +504,49 @@ fn output_bounded_does_not_wait_for_a_child_that_keeps_the_pipes_open() {
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "hi");
 }
 
+// A symlink planted at the old predictable temp names must not be followed (it would truncate or
+// overwrite the file it points to).
+#[cfg(unix)]
+#[test]
+fn output_bounded_never_follows_a_planted_symlink_at_a_predictable_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let victim = dir.path().join("victim");
+    std::fs::write(&victim, "precious").unwrap();
+    let pid = std::process::id();
+    let tmp = std::env::temp_dir();
+    let mut planted = Vec::new();
+    for n in 0..64 {
+        for ext in ["out", "err"] {
+            let link = tmp.join(format!("presto-out-{pid}-{n}.{ext}"));
+            if std::os::unix::fs::symlink(&victim, &link).is_ok() {
+                planted.push(link);
+            }
+        }
+    }
+    let mut c = std::process::Command::new("sh");
+    c.args(["-c", "echo hi"]);
+    let o = presto::android::output_bounded(c, std::time::Duration::from_secs(15));
+    for l in &planted {
+        let _ = std::fs::remove_file(l);
+    }
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "precious");
+    assert_eq!(String::from_utf8_lossy(&o.unwrap().stdout).trim(), "hi");
+}
+
+#[test]
+fn private_file_makes_distinct_new_files_readable_only_by_the_owner() {
+    let (p1, _f1) = presto::android::private_file("presto-test", "jar").unwrap();
+    let (p2, _f2) = presto::android::private_file("presto-test", "jar").unwrap();
+    assert_ne!(p1, p2);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&p1).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let _ = std::fs::remove_file(p1);
+    let _ = std::fs::remove_file(p2);
+}
+
 #[cfg(unix)]
 #[test]
 fn output_bounded_kills_a_command_that_runs_too_long() {
