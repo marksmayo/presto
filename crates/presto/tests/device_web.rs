@@ -3189,7 +3189,7 @@ fn mcp_runs_flow_commands_on_a_page() {
     }
     let url = serve_fixtures();
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_presto"))
-        .args(["--platform", "web", "mcp"])
+        .args(["--platform", "web", "mcp", "--allow-control"])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()

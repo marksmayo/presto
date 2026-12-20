@@ -7,6 +7,13 @@ change behaviour).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `presto mcp` offers only `look` and `screenshot` by default. The `run` tool (taps,
+  typing, launching apps, flows that can run host code) is listed and callable only with
+  `presto mcp --allow-control`; without the flag a call to it is refused with an error naming
+  the flag. Add the flag to an MCP client's configuration to keep the old behaviour.
+
 ### Added
 
 - Contributor and project documents: security policy, contributing guide, code of conduct,
