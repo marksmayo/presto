@@ -1950,10 +1950,11 @@ const RUN_SHELL_TIMEOUT: Duration = Duration::from_secs(30);
 const RUN_SHELL_MAX_OUTPUT: u64 = 1 << 20;
 
 /// Reads `r` to its end, keeping the first `RUN_SHELL_MAX_OUTPUT` bytes.
-fn read_capped(mut r: impl std::io::Read) -> String {
+fn read_capped(r: &mut dyn std::io::Read) -> String {
     let mut b = Vec::new();
-    let _ = std::io::Read::read_to_end(&mut std::io::Read::take(&mut r, RUN_SHELL_MAX_OUTPUT), &mut b);
-    let _ = std::io::copy(&mut r, &mut std::io::sink());
+    let _ = std::io::Read::read_to_end(&mut std::io::Read::take(&mut *r, RUN_SHELL_MAX_OUTPUT), &mut b);
+    let mut sink = [0u8; 4096];
+    while matches!(r.read(&mut sink), Ok(n) if n > 0) {}
     String::from_utf8_lossy(&b).into_owned()
 }
 

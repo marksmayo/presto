@@ -145,7 +145,7 @@ fn run_shell_that_outlasts_its_timeout_fails_the_step() {
 #[cfg(unix)]
 #[test]
 fn run_shell_that_times_out_kills_the_children_too() {
-    let pidfile = std::env::temp_dir().join(format!("presto-runshell-{}-{:?}", std::process::id(), std::time::Instant::now()));
+    let pidfile = std::env::temp_dir().join(format!("presto-runshell-{}", std::process::id()));
     let flow = format!("- runShell:\n    command: \"sleep 60 & echo $! > {}; sleep 60\"\n    timeout: 400\n", pidfile.display());
     let e = fails(&mut app(), &flow);
     assert!(e.contains("did not finish within 400 ms"), "{e}");
