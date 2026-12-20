@@ -81,6 +81,14 @@ REWRITES = {
         ("- assertVisible: Step 3 of 5\n", "- assertVisible: Profile\n"),
         ("- assertVisible: Step 4 of 5\n", "- assertVisible: Preferences\n"),
         ("- assertVisible: Step 5 of 5\n", "- assertVisible: Review\n"),
+        # Temporary: pictures of where a field tap leaves the page and of what the Tabs did.
+        ("- tapOn: Full name\n", "- tapOn: Full name\n- takeScreenshot: dbg-wizard-after-label-tap\n"),
+        ("- inputText: Maria Novak\n", "- inputText: Maria Novak\n- takeScreenshot: dbg-wizard-after-first-input\n"),
+        ("- inputText: maria.novak@example.com\n", "- inputText: maria.novak@example.com\n- takeScreenshot: dbg-wizard-after-second-input\n"),
+    ],
+    # Temporary: pictures of the prompt before and after the code is typed.
+    "native_dialogs": [
+        ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- takeScreenshot: dbg-dialog-prompt\n- inputText: GIFT-7\n- takeScreenshot: dbg-dialog-typed\n"),
     ],
     "debounced_search": [
         ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),
