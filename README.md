@@ -1581,7 +1581,7 @@ Not measured: playwright, puppeteer, cypress, e2e and maestro: none drives Safar
 
 ### Web benchmark in Safari on iOS
 
-Safari on the iOS simulator, on the macOS runner, with two tools that can drive it: presto, which launches Safari and drives it through the simulator, and Maestro, which drives the same Safari through the accessibility tree. The flows are all 34 web flows of `bench/web-flows`, translated by `bench/ci/safari-ios-flows.py` into steps the simulator's Safari can run, and run in six groups, each on its own simulator. None is left out for failing: a flow a tool does not pass in at least most of its five runs shows as a dash and is no medal for it (14 of the 34 do that for both tools, among them `native_dialogs` and `new_tab_flow`, whose steps need a system alert or a second tab). Selenium's safaridriver does not run on iOS, and Playwright, Puppeteer, Cypress and e2e have no Safari mode.
+Safari on the iOS simulator, on the macOS runner, with two tools that can drive it: presto, which launches Safari and drives it through the simulator, and Maestro, which drives the same Safari through the accessibility tree. The flows are all 34 web flows of `bench/web-flows`, translated by `bench/ci/safari-ios-flows.py` into steps the simulator's Safari can run, and run in six groups, each on its own simulator. None is left out for failing: a flow a tool does not pass in at least most of its five runs shows as a dash and is no medal for it (5 of the 34 do that for both tools: `infinite_scroll`, `kanban_board`, `native_dialogs`, `onboarding_wizard` and `otp_auto_advance`). Selenium's safaridriver does not run on iOS, and Playwright, Puppeteer, Cypress and e2e have no Safari mode.
 
 <!-- benchmark-safari-ios:start -->
 Each of the 41 performance events is a medal event. A performance metric is an event of its own on each platform and host (Safari (iOS simulator)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
@@ -1590,8 +1590,8 @@ Each of the 41 performance events is a medal event. A performance metric is an e
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 26 | 0 | 0 | 26 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 19 | 0 | 19 |
+| [presto](https://github.com/marksmayo/presto) | 34 | 0 | 0 | 34 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 22 | 0 | 23 |
 
 ### Safari (iOS simulator)
 
@@ -1601,8 +1601,8 @@ Safari on bench (iOS 26.2 simulator); GitHub macos-26 runner (Apple Silicon, 3 v
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 26 | 0 | 0 | 26 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 0 | 19 | 0 | 19 |
+| [presto](https://github.com/marksmayo/presto) | 34 | 0 | 0 | 34 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 22 | 0 | 23 |
 
 ![Safari (iOS simulator): every scenario](docs/bench/safari-ios-simulator-scenarios.svg)
 
@@ -1611,46 +1611,46 @@ Safari on bench (iOS 26.2 simulator); GitHub macos-26 runner (Apple Silicon, 3 v
 | Metric | presto | maestro |
 |---|---:|---:|
 | Install size | **2.5 MB** | 396.3 MB |
-| CLI start (--version) | **4 ms** | 2709 ms |
-| Peak host memory | **20.8 MB** | 227.9 MB |
-| Host CPU time, whole suite | **9.32 s** | 966.52 s |
-| Runs passed | **62%** | 36% |
-| aria_hidden_flow | **107.71 s** | — |
-| async_states | **13.52 s** | — |
-| cart_totals | **10.60 s** | 60.37 s |
-| checkout_review | **9.91 s** | 53.09 s |
-| context_menu_trap | **14.34 s** | — |
-| control_inventory | **23.63 s** | 96.76 s |
-| date_picker | **32.07 s** | — |
-| debounced_search | — | — |
-| deferred_dialog | **11.65 s** | 54.34 s |
-| div_soup | **12.79 s** | — |
-| filter_deep_link | **10.99 s** | 79.88 s |
-| gift_card_purchase | — | — |
-| iframe_form | **11.92 s** | 73.66 s |
+| CLI start (--version) | **4 ms** | 1329 ms |
+| Peak host memory | **182.8 MB** | 232.1 MB |
+| Host CPU time, whole suite | **190.77 s** | 852.50 s |
+| Runs passed | **79%** | 46% |
+| aria_hidden_flow | **124.01 s** | — |
+| async_states | **26.92 s** | — |
+| cart_totals | **31.37 s** | 59.20 s |
+| checkout_review | **27.95 s** | 46.35 s |
+| context_menu_trap | **29.94 s** | — |
+| control_inventory | **38.86 s** | 80.20 s |
+| date_picker | **41.43 s** | — |
+| debounced_search | **31.77 s** | — |
+| deferred_dialog | **20.77 s** | 42.64 s |
+| div_soup | **27.65 s** | — |
+| filter_deep_link | **27.39 s** | 64.02 s |
+| gift_card_purchase | **47.84 s** | — |
+| iframe_form | **25.16 s** | 52.13 s |
 | infinite_scroll | — | — |
 | kanban_board | — | — |
-| login_form | — | — |
-| lying_labels | — | — |
+| login_form | **38.50 s** | 71.77 s |
+| lying_labels | **22.91 s** | 40.95 s |
 | native_dialogs | — | — |
-| new_tab_flow | — | — |
-| newsletter_signup | **12.29 s** | 70.99 s |
+| new_tab_flow | **31.22 s** | 71.49 s |
+| newsletter_signup | **21.81 s** | 74.91 s |
 | onboarding_wizard | — | — |
-| order_history | **10.85 s** | 39.61 s |
+| order_history | **20.38 s** | 42.58 s |
 | otp_auto_advance | — | — |
-| overlay_trap | **11.60 s** | 53.26 s |
-| playbook_cleanup | — | — |
-| price_sorting | **9.53 s** | — |
-| product_reviews | **8.96 s** | 41.16 s |
-| promo_storefront | **12.14 s** | — |
-| saved_addresses | **10.19 s** | 35.89 s |
-| shadow_dom_form | **11.51 s** | 44.22 s |
-| stale_dom | — | — |
-| sticky_chrome | — | — |
-| virtualized_table | — | — |
-| wishlist | **11.24 s** | 35.31 s |
+| overlay_trap | **25.28 s** | 42.06 s |
+| playbook_cleanup | **65.62 s** | — |
+| price_sorting | **22.13 s** | — |
+| product_reviews | **22.30 s** | 43.61 s |
+| promo_storefront | **20.74 s** | — |
+| saved_addresses | **18.39 s** | 32.79 s |
+| shadow_dom_form | **20.14 s** | 46.23 s |
+| stale_dom | **23.77 s** | — |
+| sticky_chrome | — | **59.32 s** |
+| virtualized_table | **272.62 s** | — |
+| wishlist | **26.58 s** | 45.21 s |
 | Whole app suite (sum) | — | — |
-| App flows passed | **62%** | 36% |
+| App flows passed | **79%** | 46% |
 
 </details>
 <!-- benchmark-safari-ios:end -->
