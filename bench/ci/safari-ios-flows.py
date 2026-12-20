@@ -48,7 +48,12 @@ REWRITES = {
     # span of the instruction paragraph above them, and it is that a tap on it would land on.
     # Item 138 of a feed that loads 20 at a time, after 400 ms: about 25 to 30 s at the rate seen,
     # over the default 20 s.
-    "infinite_scroll": [("- scrollUntilVisible:\n    element: Claim\n", "- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n")],
+    # Run 50579828444: in some runs the feed never moved (the tool's own scroll drags from 80% of the
+    # screen, the bottom edge of the 480 px feed, so it can miss the feed), and in the one that
+    # moved it was at item 137 of 200 as the 60 s ran out. The feed is swiped inside its box first
+    # (about 25% to 80% of the screen), 16 times, which is about 6000 px of the 8300 px to the
+    # ticket (a guess from the page's row height: it needs a Mac run); the search finishes it.
+    "infinite_scroll": [("- scrollUntilVisible:\n    element: Claim\n", "- repeat:\n    times: 16\n    commands:\n      - swipe:\n          start: 50%,76%\n          end: 50%,33%\n          duration: 400\n- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n")],
     # The tree names a button by its aria-label, and this page's labels lie on purpose: the button
     # that says Pay now is "Cancel order" there, the field that says Amount is "Reference" (the
     # first of that name), and Submit payment is "Discard draft". The tree is what both tools read.
@@ -57,8 +62,19 @@ REWRITES = {
         ("- tapOn:\n    rightOf: Amount\n", "- tapOn:\n    text: Reference\n    index: 0\n"),
         ("- tapOn: Submit payment\n", "- tapOn: Discard draft\n"),
     ],
-    # The card is checked by its text. The swipe is the board's desktop pixels: it needs a Mac trace.
-    "kanban_board": [("- assertVisible:\n    id: card-fix-payment-bug\n", "- assertVisible: Fix payment bug\n")],
+    # The card is checked by its text. The swipes were the desktop's pixels (430,215 -> 833,267), past
+    # the right edge of the phone (run 50579828444: no card moved). The board is pointer events on
+    # three columns of about a third of the width each, touch-action none: a slow drag from the card
+    # into the column. The first card of Todo is at about 38% down, the second (after the first
+    # has gone) at about 47%; a column is as tall as Todo's three cards, so 47% is inside the others.
+    # The heights are a guess from the page's CSS: it needs a Mac run.
+    "kanban_board": [
+        ("- assertVisible:\n    id: card-fix-payment-bug\n", "- assertVisible: Fix payment bug\n"),
+        ("# Maestro has no drag from one element to another: a swipe between their centres, in the\n# 1280 x 800 window every tool runs in (the second card has moved up when it is dragged).\n",
+         "# Maestro has no drag from one element to another: a slow swipe between points, in percent of the\n# phone's screen (the second card has moved up when the first is dragged).\n"),
+        ("    start: 430,215\n    end: 833,267\n", "    start: 18%,38%\n    end: 82%,47%\n    duration: 1000\n"),
+        ("    start: 430,264\n    end: 632,267\n", "    start: 18%,47%\n    end: 50%,47%\n    duration: 1000\n"),
+    ],
     "debounced_search": [
         ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),
         ("- tapOn: Trail Mix 500 g\n", "- tapOn: Trail Mix 500 g, Trail Mix 500 g\n"),
@@ -92,7 +108,10 @@ REWRITES = {
         ("- assertNotVisible:\n    id: chat-panel\n", "- assertNotVisible: Hi! How can we help?\n"),
     ],
     "otp_auto_advance": [
-        ("- tapOn:\n    id: otp-input-0\n", "- tapOn:\n    point: 18%,30%\n"),
+        # The first box only: the page moves the focus on by itself, which is what the flow checks.
+        # Each digit is a step of its own (run 50579828444: "4", "9302" and "7" typed, nothing verified).
+        ("- tapOn:\n    id: otp-input-0\n", "- tapOn:\n    point: 18%,29%\n"),
+        ("- inputText: '9302'\n", "- inputText: '9'\n- inputText: '3'\n- inputText: '0'\n- inputText: '2'\n"),
         ("- assertVisible:\n    id: otp-input-1\n    focused: true\n", ""),
         ("- assertVisible:\n    id: otp-input-5\n    focused: true\n", ""),
     ],

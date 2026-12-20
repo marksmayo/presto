@@ -1,6 +1,7 @@
 """Tests of bench/ci/safari-ios-flows.py: python -m unittest discover -s bench/ci -p "test_*.py"."""
 import importlib.util
 import os
+import re
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -76,11 +77,54 @@ class Translation(unittest.TestCase):
         # Safari's tree has no digit boxes or ids, and a tap on the "Enter code" text focuses
         # nothing (no keyboard came up in 5 of 5 runs), so the digits had no target.
         text = flows.translate("otp_auto_advance")
-        self.assertIn("- tapOn:\n    point: 18%,30%\n- inputText: '4'\n", text)
+        self.assertIn("- tapOn:\n    point: 18%,29%\n- inputText: '4'\n", text)
         self.assertNotIn("- tapOn: Enter code\n", text)
         self.assertNotIn("otp-input", text)
         self.assertIn("- assertVisible: Code verified\n", text)
-        self.assertEqual(text.count("- inputText:"), 3, "the digits are typed as before")
+
+    # Run 50579828444: "4", "9302" and "7" were typed and the page still said "Enter code 493027". A
+    # multi-character inputText arrives faster than the page moves its focus on after a box fills,
+    # so each digit is a step of its own; one tap, so the page's auto-advance is still what moves
+    # from box to box (a guess: it needs a Mac run).
+    def test_each_digit_of_the_code_is_typed_by_a_step_of_its_own(self):
+        text = flows.translate("otp_auto_advance")
+        steps = re.findall(r"^- inputText: (.*)$", text, re.M)
+        self.assertEqual(steps, ["'4'", "'9'", "'3'", "'0'", "'2'", "'7'"])
+        self.assertEqual(text.count("- tapOn:"), 1, "only the first box is tapped: the page advances the rest")
+
+    # Run 50579828444: the feed never moved in some runs (the tool's own scroll drags from 80% of the
+    # screen, the bottom edge of the 480 px feed) and reached item 137 of 200 only as the time ran out.
+    def test_the_feed_is_swiped_inside_its_box_before_the_search_for_the_ticket(self):
+        text = flows.translate("infinite_scroll")
+        m = re.search(r"- repeat:\n    times: (\d+)\n    commands:\n      - swipe:\n          start: (\d+)%,(\d+)%\n          end: (\d+)%,(\d+)%\n", text)
+        self.assertIsNotNone(m, text)
+        times, sx, sy, ex, ey = map(int, m.groups())
+        self.assertGreaterEqual(times, 10)
+        self.assertEqual(sx, ex, "straight up")
+        # The feed is 480 px under the hint, about 25% to 80% of an iPhone's screen: both ends in it.
+        for y in (sy, ey):
+            self.assertTrue(30 <= y <= 78, y)
+        self.assertGreater(sy, ey, "the content goes up")
+        self.assertLess(text.index("- repeat:"), text.index("- scrollUntilVisible:"))
+        self.assertIn("- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n", text)
+
+    # Run 50579828444: the swipes were the desktop's pixels (430,215 -> 833,267), past the right
+    # edge of a 402 pt phone, so no card was ever grabbed.
+    def test_the_kanban_drags_are_in_percent_of_the_phone_not_desktop_pixels(self):
+        text = flows.translate("kanban_board")
+        swipes = re.findall(r"- swipe:\n    start: (.*)\n    end: (.*)\n    duration: (\d+)\n", text)
+        self.assertEqual(len(swipes), 2, text)
+        for start, end, duration in swipes:
+            for point in (start, end):
+                x, y = point.split(",")
+                self.assertTrue(x.endswith("%") and y.endswith("%"), point)
+            self.assertGreaterEqual(int(duration), 600, "slow enough for the page's pointermove events")
+        # Card 1 (the first of Todo, the left column) to Done (the right one); then the card that
+        # moved up into second place to In Progress (the middle column).
+        self.assertTrue(swipes[0][0].startswith("18%,") and swipes[0][1].startswith("82%,"))
+        self.assertTrue(swipes[1][0].startswith("18%,") and swipes[1][1].startswith("50%,"))
+        self.assertNotIn("1280 x 800", text)
+        self.assertIn("- assertVisible: Update pricing page\n- tapOn: Submit board\n- assertVisible: Board matches the goal\n", text)
 
     def test_a_sheet_in_front_of_the_login_page_is_dismissed_before_the_email_is_typed(self):
         # In the failing runs a "Not Now" sheet took the email; it is an optional tap, so a run
