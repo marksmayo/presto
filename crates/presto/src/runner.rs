@@ -1612,7 +1612,7 @@ impl<'a> Runner<'a> {
             // Up and down, cancelled: no list flings. Sideways, lifted: a pager snaps to a page.
             // Quick (SCROLL_DRAG_MS): without a fling, the drag's speed does not change how far
             // it goes, and the next cannot start until it has ended.
-            let end = if matches!(dir.as_str(), "UP" | "DOWN") { Lift::Cancel } else { Lift::Still };
+            let (end, ms) = if matches!(dir.as_str(), "UP" | "DOWN") { (Lift::Cancel, SCROLL_DRAG_MS) } else { (Lift::Still, SIDE_DRAG_MS) };
             let quiet = self.dev.scroll_quiet();
             if wheel {
                 if let Some(step) = self.wheel_step(&screen, &sel, dir == "DOWN", &mut wheeling) {
@@ -1623,7 +1623,7 @@ impl<'a> Runner<'a> {
                     continue;
                 }
             }
-            self.dev.act_and_settle(Act::Swipe(from, to, SCROLL_DRAG_MS, end), quiet, self.opts.settle_timeout)?;
+            self.dev.act_and_settle(Act::Swipe(from, to, ms, end), quiet, self.opts.settle_timeout)?;
             scrolled = true;
         }
     }
@@ -1754,6 +1754,9 @@ const LONG_PRESS_MS: u64 = 1000;
 const POLL: Duration = Duration::from_millis(40);
 /// scrollUntilVisible's drag (speedrun's too). At 300 ms, drags back to back waited ~380 ms each.
 const SCROLL_DRAG_MS: u64 = 50;
+/// A sideways drag, with the agent's 80 ms hold, spans the ~200 ms the passing pager swipes did: a
+/// shorter one (130 ms) was seen on the runs where the page did not follow.
+const SIDE_DRAG_MS: u64 = 120;
 
 /// How long a fling-and-catch fling takes: a quick flick, which a list carries on with.
 const FLING_MS: u64 = 80;
