@@ -48,12 +48,10 @@ REWRITES = {
     # span of the instruction paragraph above them, and it is that a tap on it would land on.
     # Item 138 of a feed that loads 20 at a time, after 400 ms: about 25 to 30 s at the rate seen,
     # over the default 20 s.
-    # Run 50579828444: in some runs the feed never moved (the tool's own scroll drags from 80% of the
-    # screen, the bottom edge of the 480 px feed, so it can miss the feed), and in the one that
-    # moved it was at item 137 of 200 as the 60 s ran out. The feed is swiped inside its box first
-    # (about 25% to 80% of the screen), 16 times, which is about 6000 px of the 8300 px to the
-    # ticket (a guess from the page's row height: it needs a Mac run); the search finishes it.
-    "infinite_scroll": [("- scrollUntilVisible:\n    element: Claim\n", "- repeat:\n    times: 16\n    commands:\n      - swipe:\n          start: 50%,76%\n          end: 50%,33%\n          duration: 400\n- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n")],
+    # Run 50627848030: Maestro's own scroll reached the Claim button in 5 of 5 runs; presto's did not
+    # move the feed. #404's 16 swipes first made Maestro's search fail in 0 of 5 (run 50619215102), so
+    # the flow has none: the search alone, with the longer wait.
+    "infinite_scroll": [("- scrollUntilVisible:\n    element: Claim\n", "- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n")],
     # The tree names a button by its aria-label, and this page's labels lie on purpose: the button
     # that says Pay now is "Cancel order" there, the field that says Amount is "Reference" (the
     # first of that name), and Submit payment is "Discard draft". The tree is what both tools read.

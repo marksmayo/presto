@@ -92,20 +92,13 @@ class Translation(unittest.TestCase):
         self.assertEqual(steps, ["'4'", "'9'", "'3'", "'0'", "'2'", "'7'"])
         self.assertEqual(text.count("- tapOn:"), 1, "only the first box is tapped: the page advances the rest")
 
-    # Run 50579828444: the feed never moved in some runs (the tool's own scroll drags from 80% of the
-    # screen, the bottom edge of the 480 px feed) and reached item 137 of 200 only as the time ran out.
-    def test_the_feed_is_swiped_inside_its_box_before_the_search_for_the_ticket(self):
+    # Run 50627848030 (main) against #404's check run 50619215102: with the tool's own scroll alone
+    # Maestro reached the Claim button in 5 of 5 runs; with 16 swipes first it found it in 0 of 5. The
+    # swipes are not in the flow; the search for the ticket is the tool's own scroll, with a longer wait.
+    def test_the_feed_is_searched_by_the_tools_own_scroll_with_no_swipes_before_it(self):
         text = flows.translate("infinite_scroll")
-        m = re.search(r"- repeat:\n    times: (\d+)\n    commands:\n      - swipe:\n          start: (\d+)%,(\d+)%\n          end: (\d+)%,(\d+)%\n", text)
-        self.assertIsNotNone(m, text)
-        times, sx, sy, ex, ey = map(int, m.groups())
-        self.assertGreaterEqual(times, 10)
-        self.assertEqual(sx, ex, "straight up")
-        # The feed is 480 px under the hint, about 25% to 80% of an iPhone's screen: both ends in it.
-        for y in (sy, ey):
-            self.assertTrue(30 <= y <= 78, y)
-        self.assertGreater(sy, ey, "the content goes up")
-        self.assertLess(text.index("- repeat:"), text.index("- scrollUntilVisible:"))
+        self.assertNotIn("swipe", text)
+        self.assertNotIn("repeat", text)
         self.assertIn("- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n", text)
 
     # Run 50579828444: the swipes were the desktop's pixels (430,215 -> 833,267), past the right
