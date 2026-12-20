@@ -4,6 +4,7 @@ pub mod adb_wire;
 pub mod agent;
 pub mod args;
 pub mod chrome;
+pub mod cleanup;
 pub mod android;
 pub mod android_device;
 pub mod bidi;

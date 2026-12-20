@@ -11,7 +11,12 @@ fn server() -> McpServer {
         d.add_screen("welcome", FakeScreen::new(vec![node("Welcome", [100, 100, 300, 160])]));
         d.show("home");
         Ok(Box::new(d))
-    }))
+    }), true)
+}
+
+/// The server as it starts by default: without `--allow-control`.
+fn looking_server() -> McpServer {
+    McpServer::new(Box::new(|| Ok(Box::new(FakeDevice::new()))), false)
 }
 
 fn call(s: &mut McpServer, id: i64, method: &str, params: Value) -> Value {
@@ -119,11 +124,34 @@ fn images_are_sent_as_standard_padded_base64() {
 
 
 #[test]
+fn without_allow_control_only_the_observation_tools_are_listed() {
+    let mut s = looking_server();
+    let r = call(&mut s, 2, "tools/list", json!({}));
+    let names: Vec<&str> = r["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["look", "screenshot"]);
+}
+
+#[test]
+fn without_allow_control_a_run_call_is_refused_naming_the_flag() {
+    let mut s = looking_server();
+    let r = call(&mut s, 3, "tools/call", json!({"name": "run", "arguments": {"commands": "- tapOn: Sign in"}}));
+    assert_eq!(r["result"]["isError"], true);
+    assert!(tool_text(&r).contains("--allow-control"), "{r}");
+}
+
+#[test]
+fn without_allow_control_look_still_works() {
+    let mut s = McpServer::new(Box::new(|| Ok(Box::new(presto::testing::FakeDevice::new()))), false);
+    let r = call(&mut s, 4, "tools/call", json!({"name": "look", "arguments": {}}));
+    assert_eq!(r["result"]["isError"], false);
+}
+
+#[test]
 fn the_fixed_replies_stay_the_same() {
     // Clients parse them, but the bytes are pinned all the same: the same keys, values and order.
     let mut s = server();
-    assert_eq!(call(&mut s, 1, "initialize", json!({"protocolVersion": "2024-11-05"})).to_string(), r#"{"id":1,"jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"instructions":"Drive an app (Android, iOS) or a web page: `look` to see the screen, `run` to execute Maestro flow commands (tapOn, inputText, assertVisible, swipe...), `screenshot` for a picture.","protocolVersion":"2024-11-05","serverInfo":{"name":"presto","version":"0.1.1"}}}"#);
-    assert_eq!(call(&mut s, 2, "initialize", json!({})).to_string(), r#"{"id":2,"jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"instructions":"Drive an app (Android, iOS) or a web page: `look` to see the screen, `run` to execute Maestro flow commands (tapOn, inputText, assertVisible, swipe...), `screenshot` for a picture.","protocolVersion":"2025-06-18","serverInfo":{"name":"presto","version":"0.1.1"}}}"#);
+    assert_eq!(call(&mut s, 1, "initialize", json!({"protocolVersion": "2024-11-05"})).to_string(), r#"{"id":1,"jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"instructions":"Drive an app (Android, iOS) or a web page: `look` to see the screen, `screenshot` for a picture, and, only when presto mcp was started with --allow-control, `run` to execute Maestro flow commands (tapOn, inputText, assertVisible, swipe...).","protocolVersion":"2024-11-05","serverInfo":{"name":"presto","version":"0.1.1"}}}"#);
+    assert_eq!(call(&mut s, 2, "initialize", json!({})).to_string(), r#"{"id":2,"jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"instructions":"Drive an app (Android, iOS) or a web page: `look` to see the screen, `screenshot` for a picture, and, only when presto mcp was started with --allow-control, `run` to execute Maestro flow commands (tapOn, inputText, assertVisible, swipe...).","protocolVersion":"2025-06-18","serverInfo":{"name":"presto","version":"0.1.1"}}}"#);
     assert_eq!(call(&mut s, 1, "ping", json!({})).to_string(), r#"{"id":1,"jsonrpc":"2.0","result":{}}"#);
     assert_eq!(call(&mut s, 3, "tools/list", json!({})).to_string(), r#"{"id":3,"jsonrpc":"2.0","result":{"tools":[{"description":"List what is on the device's screen: one line per element with its text, id, position and whether it is clickable.","inputSchema":{"properties":{},"type":"object"},"name":"look"},{"description":"Run Maestro flow commands (YAML list) on the device, e.g. \"- tapOn: Sign in\\n- inputText: hello\". Returns each step's result and the screen afterwards.","inputSchema":{"properties":{"appId":{"description":"The app for launchApp / stopApp (on the web, the page's URL); remembered for later calls","type":"string"},"commands":{"description":"A YAML list of Maestro commands","type":"string"},"timeoutMs":{"description":"How long a command waits for its element (default 10000)","type":"integer"}},"required":["commands"],"type":"object"},"name":"run"},{"description":"A PNG screenshot of the device's screen.","inputSchema":{"properties":{},"type":"object"},"name":"screenshot"}]}}"#);
     assert_eq!(call(&mut s, 4, "prompts/get", json!({})).to_string(), r#"{"error":{"code":-32601,"message":"method prompts/get is not supported"},"id":4,"jsonrpc":"2.0"}"#);

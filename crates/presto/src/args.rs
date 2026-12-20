@@ -29,7 +29,7 @@ pub enum Command {
     Test(Box<TestArgs>),
     Lint(LintArgs),
     Devices,
-    Mcp,
+    Mcp { allow_control: bool },
     Screenshot { path: Option<PathBuf> },
     Skills { dir: Option<PathBuf>, print: bool },
     Doctor,
@@ -150,6 +150,7 @@ const TEST: &[Opt] = &[
 
 const LINT: &[Opt] = &[flag("headless", "")];
 const SKILLS: &[Opt] = &[opt("dir", "DIR", "Folder to write SKILL.md into"), flag("print", "Print the skill instead of installing it")];
+const MCP: &[Opt] = &[flag("allow-control", "Offer the run tool")];
 const UPDATE: &[Opt] = &[flag("check", "Say whether a newer release exists, and do not install it")];
 const ALL: &[Opt] = &[flag("all", "Every node, not only those a selector would match")];
 const LATENCY: &[Opt] = &[opt("count", "N", "Round trips per operation [default: 20]")];
@@ -180,7 +181,7 @@ const COMMANDS: &[Spec] = &[
     spec("test", "Run flows (files or folders)", TEST, Pos::Many("PATHS")),
     spec("lint", "Check flows (and the flows they run) without a device", LINT, Pos::Many("PATHS")),
     spec("devices", "List the devices presto can use", &[], Pos::None),
-    spec("mcp", "Serve the Model Context Protocol on stdio, for AI agents", &[], Pos::None),
+    spec("mcp", "Serve the Model Context Protocol on stdio, for AI agents", MCP, Pos::None),
     spec("screenshot", "Save a screenshot of the device (default screenshot.png)", &[], Pos::Optional("PATH")),
     spec("skills", "Install the presto skill for AI coding agents (default ~/.claude/skills/presto)", SKILLS, Pos::None),
     spec("doctor", "Check what presto needs: adb, a device, curl for scripts' http (on iOS, the agent, built if it is not yet)", &[], Pos::None),
@@ -450,7 +451,7 @@ fn build(path: &[&Spec], global: Given, g: Given) -> Result<Cli, String> {
         })),
         "lint" => Command::Lint(LintArgs { paths: paths(), headless: g.flag("headless") }),
         "devices" => Command::Devices,
-        "mcp" => Command::Mcp,
+        "mcp" => Command::Mcp { allow_control: g.flag("allow-control") },
         "screenshot" => Command::Screenshot { path: g.positional.first().map(PathBuf::from) },
         "skills" => Command::Skills { dir: g.path("dir"), print: g.flag("print") },
         "doctor" => Command::Doctor,

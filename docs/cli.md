@@ -92,10 +92,18 @@ and prints p50, p95 and max. Android only: other platforms exit 2.
 Installs the presto skill for AI coding agents as `SKILL.md` in `DIR` (default
 `~/.claude/skills/presto`). `--print` prints it instead.
 
-### `presto mcp`
+### `presto mcp [--allow-control]`
 
 Serves the Model Context Protocol (JSON-RPC, one message per line) on stdin and stdout, for AI
 agents. The device is connected when a tool first needs it: `--device`, or the first one found.
+
+By default the server only looks: it offers the `look` and `screenshot` tools. The `run` tool,
+which taps, types, launches apps and changes the device, is not listed, and a call to it is
+refused with an error that names `--allow-control`. Start `presto mcp --allow-control` to offer
+`run` as well.
+
+**Breaking change:** earlier releases offered `run` always. An MCP client that drives the device
+through `run` must now add `--allow-control` to the arguments it starts `presto mcp` with.
 
 **Security:** the MCP `run` tool takes flow YAML, and a flow can run host code (`runShell`,
 `runScript`, `http`). Connect only MCP clients you trust, and run an agent in a sandbox. See

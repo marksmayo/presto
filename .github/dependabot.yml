@@ -38,6 +38,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
+    # 2026-12-20: Appium stays on 3.x. UiAutomator2 8.0.0, which the setup scripts install, needs
+    # Appium 3 (4.1.0 failed every Linux setup); move both together, by hand, with a new run.
+    ignore:
+      - dependency-name: appium
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: gradle
     directories: ["/bench/uiautomator", "/bench/uiautomator/apk"]

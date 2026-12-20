@@ -67,7 +67,7 @@ final class Server {
         } catch (Exception e) {
             // the host asks for `info` itself
         }
-        String ready = "listening on 127.0.0.1:" + port + " " + display.close();
+        String ready = "listening on 127.0.0.1:" + port + " token=" + new String(token, StandardCharsets.UTF_8) + " " + display.close();
         if (instr != null) {
             instr.ready(ready);
         } else {

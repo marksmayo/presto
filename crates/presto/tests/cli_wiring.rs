@@ -522,8 +522,13 @@ fn ios_simulators_named_are_asked_for_and_without_macos_that_is_refused() {
 
 /// `presto mcp` given `lines` on stdin: the replies it wrote, one JSON value each.
 fn mcp_replies(args: &[&str], envs: &[(&str, &Path)], lines: &[&str]) -> Vec<serde_json::Value> {
+    mcp_replies_with(args, &[], envs, lines)
+}
+
+/// The same, with `mcp_args` (like `--allow-control`) after `mcp`.
+fn mcp_replies_with(args: &[&str], mcp_args: &[&str], envs: &[(&str, &Path)], lines: &[&str]) -> Vec<serde_json::Value> {
     let mut c = Command::new(env!("CARGO_BIN_EXE_presto"));
-    c.args(args).arg("mcp").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+    c.args(args).arg("mcp").args(mcp_args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
     for (k, v) in envs {
         c.env(k, v);
     }
@@ -538,6 +543,17 @@ fn mcp_replies(args: &[&str], envs: &[(&str, &Path)], lines: &[&str]) -> Vec<ser
 }
 
 const LOOK: &str = r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"look","arguments":{}}}"#;
+
+#[test]
+fn mcp_lists_no_run_tool_unless_allow_control_is_given() {
+    let list = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+    let names = |args: &[&str]| -> Vec<String> {
+        let r = mcp_replies_with(&[], args, &[], &[list]);
+        r[0]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(names(&[]), ["look", "screenshot"]);
+    assert_eq!(names(&["--allow-control"]), ["look", "run", "screenshot"]);
+}
 
 #[test]
 fn mcp_skips_blank_lines_between_requests() {
