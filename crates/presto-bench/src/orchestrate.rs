@@ -614,6 +614,53 @@ impl Plan<'_> {
     }
 }
 
+/// The folder a failed Android run's captures go to (capture_failure), when set; off otherwise.
+pub const FAILURE_CAPTURES_VAR: &str = "PRESTO_BENCH_FAILURE_CAPTURES";
+
+/// When set (and not empty or 0), every Android run is captured, passed or failed, into the same
+/// folder as FAILURE_CAPTURES_VAR, the folder's name ending -pass or -fail.
+pub const CAPTURE_ALL_VAR: &str = "PRESTO_BENCH_CAPTURE_ALL";
+
+/// The folder name for a run's captures under `base`: `<scenario>-<tool>-<i>`, with `-pass` or
+/// `-fail` after it when `all` (CAPTURE_ALL_VAR is on); None when this run is not captured.
+fn capture_dir(base: &std::path::Path, scenario: &str, tool: &str, i: usize, ok: bool, all: bool) -> Option<std::path::PathBuf> {
+    if ok && !all {
+        return None;
+    }
+    let suffix = if !all { "" } else if ok { "-pass" } else { "-fail" };
+    Some(base.join(format!("{}-{tool}-{i}{suffix}", scenario.replace('/', "_"))))
+}
+
+/// The agent's gesture log lives in logcat (tag presto-gesture, from an agent built with
+/// PRESTO_AGENT_GESTURE_LOG=1; a shipped agent writes none): cleared before each captured run, so
+/// the capture holds that run's events alone.
+pub fn clear_gesture_log(adb: &std::path::Path, serial: &str) {
+    let _ = Command::new(adb).args(["-s", serial, "logcat", "-c"]).stdin(Stdio::null()).output();
+}
+
+/// What the device shows right after a failed run, for why it failed, into `dir`: the input
+/// state (a pointer still down), the frames the benchmark app drew, the focused window, and two
+/// screenshots `pause` apart (`shots.txt` says whether their bytes are the same, a frozen screen),
+/// and the gesture log (`gestures.txt`: each event the agent injected, empty from a shipped agent).
+/// Each is what adb answered, empty when it could not be run.
+pub fn capture_failure(adb: &std::path::Path, serial: &str, dir: &std::path::Path, pause: Duration) {
+    let ask = |args: &[&str]| Command::new(adb).args(["-s", serial]).args(args).stdin(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+    let _ = std::fs::create_dir_all(dir);
+    let save = |name: &str, bytes: &[u8]| {
+        let _ = std::fs::write(dir.join(name), bytes);
+    };
+    save("input.txt", &ask(&["shell", "dumpsys", "input"]));
+    save("gfxinfo.txt", &ask(&["shell", "dumpsys", "gfxinfo", "dev.speedrun.bench", "framestats"]));
+    save("window.txt", &ask(&["shell", "dumpsys", "window", "windows"]));
+    save("gestures.txt", &ask(&["logcat", "-d", "-s", "presto-gesture:I"]));
+    let first = ask(&["exec-out", "screencap", "-p"]);
+    std::thread::sleep(pause);
+    let second = ask(&["exec-out", "screencap", "-p"]);
+    save("shot1.png", &first);
+    save("shot2.png", &second);
+    save("shots.txt", if first == second { b"identical\n" } else { b"different\n" });
+}
+
 pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
     let mut runs = Vec::new();
     let tools: Vec<Tool> = plan.tools.iter().map(|t| t.on_device(plan.serial)).collect();
@@ -690,6 +737,9 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                         on_device = Some(a.clone());
                     }
                     plan.reset();
+                    if android && std::env::var_os(FAILURE_CAPTURES_VAR).is_some() {
+                        clear_gesture_log(std::path::Path::new("adb"), plan.serial);
+                    }
                     let sampler = (scenario != "invalid" && samples_agent_memory(plan.platform, tool)).then(|| AgentSampler::start(plan.serial, tool.agent_processes.clone(), meminfo_wanted(std::env::var_os("PRESTO_BENCH_AGENT_MEMINFO").as_deref())));
                     let m = measured(run(&tool.runner, &argv, &tool.env, &dir));
                     let (agent, breakdown) = sampler.map_or((None, None), AgentSampler::finish_with_breakdown);
@@ -697,6 +747,15 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                     let ok = passed(scenario, &m);
                     failed = !ok;
                     plan.keep(scenario, &format!("{}-{i}", tool.name), &m);
+                    // After the timed run, before the next reset: the device is as the failure left it.
+                    if android {
+                        if let Some(base) = std::env::var_os(FAILURE_CAPTURES_VAR) {
+                            let all = std::env::var(CAPTURE_ALL_VAR).is_ok_and(|v| !v.is_empty() && v != "0");
+                            if let Some(dir) = capture_dir(std::path::Path::new(&base), scenario, &tool.name, i, ok, all) {
+                                capture_failure(std::path::Path::new("adb"), plan.serial, &dir, Duration::from_secs(1));
+                            }
+                        }
+                    }
                     (plan.progress)(&format!(
                         "{scenario:<11} {:<16} #{i} {:>8.0} ms  {}{}",
                         tool.name,

@@ -10,6 +10,12 @@ foreach ($home_ in @($env:HOME, $env:USERPROFILE) | Where-Object { $_ } | Select
         Copy-Item $tests (Join-Path $dir.FullName "windows") -Recurse -Force
     }
 }
+# What the harness saved after each failed run (PRESTO_BENCH_FAILURE_CAPTURES; after every run, the
+# folders ending -pass or -fail, with PRESTO_BENCH_CAPTURE_ALL=1): the device's input state,
+# frames and screenshots.
+if ($env:PRESTO_BENCH_FAILURE_CAPTURES -and (Test-Path $env:PRESTO_BENCH_FAILURE_CAPTURES)) {
+    Copy-Item $env:PRESTO_BENCH_FAILURE_CAPTURES (Join-Path $dir.FullName "captures") -Recurse -Force
+}
 Get-ChildItem $dir.FullName -Recurse -Filter *.mp4 | Remove-Item -Force
 if ($env:WSL_DISTRO) {
     $to = (wsl -d $env:WSL_DISTRO -u root -- wslpath -a ($dir.FullName -replace '\\', '/'))

@@ -989,3 +989,31 @@ fn a_traced_web_run_also_prints_each_steps_time() {
     assert!(block.contains("export PRESTO_TIMINGS=1"), "{block}");
 }
 
+#[test]
+fn keeping_animations_adds_the_flag_to_presto_only_and_otherwise_changes_nothing() {
+    use presto_bench::tools::{keep_animations, keeps_animations};
+    assert!(keeps_animations(Some("true")) && keeps_animations(Some("1")));
+    assert!(!keeps_animations(None) && !keeps_animations(Some("")) && !keeps_animations(Some("false")));
+    let before = tools(Path::new("/work/presto"), &Host::WindowsWsl { distro: "D".into() });
+    let mut same = before.clone();
+    keep_animations(&mut same, false);
+    assert!(before.iter().zip(&same).all(|(a, b)| a.test_argv == b.test_argv), "off: argv as before");
+    keep_animations(&mut same, true);
+    for (a, b) in before.iter().zip(&same) {
+        if a.name.starts_with("presto") {
+            assert!(b.test_argv.iter().any(|x| x == "--keep-animations"), "{}: {:?}", b.name, b.test_argv);
+            assert_eq!(b.test_argv.len(), a.test_argv.len() + 1);
+        } else {
+            assert_eq!(a.test_argv, b.test_argv, "{}", a.name);
+        }
+    }
+}
+
+#[test]
+fn the_windows_android_workflow_keeps_animations_only_when_asked() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let wf = std::fs::read_to_string(root.join(".github/workflows/android-bench-windows.yml")).unwrap();
+    let input = wf.find("      animations:").expect("an animations input");
+    assert!(wf[input..].lines().take(4).any(|l| l.trim() == "default: false"), "off by default");
+    assert!(wf.contains("PRESTO_BENCH_KEEP_ANIMATIONS: ${{ inputs.animations }}"), "handed to the harness");
+}
