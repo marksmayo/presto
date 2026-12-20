@@ -28,7 +28,14 @@ FLOWS = sorted(f[: -len(".yaml")] for f in os.listdir(SOURCE) if f.endswith(".ya
 # (Maestro's `back` is Android's key). Each is (the step as the flow has it, as Safari names it).
 REWRITES = {
     "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
-    "playbook_cleanup": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
+    # The no-match message wraps on the phone; presto joins wrapped lines only for a pattern that is
+    # plain text, which a bare "." at the end is not.
+    "playbook_cleanup": [
+        ("    text: '\u22ef'\n", "    text: 'More actions for.*'\n"),
+        ("Draft\".'\n", "Draft\"\\.'\n"),
+    ],
+    # Presto scrolls this table at about 16 rows a second on the phone: row 4322 is about 270 s down.
+    "virtualized_table": [("    timeout: 140000\n", "    timeout: 360000\n")],
     # Safari's Back did not return to the first tab (5 of 5 runs of 49750626329), so the code was typed
     # on the second tab's page. The page checks only the code typed, so the copied code is typed into
     # the page opened again where the tool is, which is the same page in either tab.
@@ -85,7 +92,7 @@ REWRITES = {
         ("- assertNotVisible:\n    id: chat-panel\n", "- assertNotVisible: Hi! How can we help?\n"),
     ],
     "otp_auto_advance": [
-        ("- tapOn:\n    id: otp-input-0\n", "- tapOn: Enter code\n"),
+        ("- tapOn:\n    id: otp-input-0\n", "- tapOn:\n    point: 18%,30%\n"),
         ("- assertVisible:\n    id: otp-input-1\n    focused: true\n", ""),
         ("- assertVisible:\n    id: otp-input-5\n    focused: true\n", ""),
     ],
@@ -104,6 +111,13 @@ REWRITES = {
 }
 
 
+# A sheet with a "Not Now" button can be in front of the page when a flow starts (3 of 5 login_form
+# runs: the Email tap took 20 s and the typed email was lost to the sheet). Each is (the step, the
+# optional dismissal put before it); a run with no sheet waits only a moment on the tap.
+SHEET_FIRST = {
+    "login_form": ("- tapOn: Email\n", "- tapOn:\n    text: Not Now\n    optional: true\n"),
+}
+
 
 def translate(name):
     text = open(os.path.join(SOURCE, f"{name}.yaml"), encoding="utf8", newline="").read().replace("\r\n", "\n")
@@ -114,6 +128,10 @@ def translate(name):
     for old, new in REWRITES.get(name, []):
         assert old in steps, f"{name}: {old!r} is not in its steps"
         steps = steps.replace(old, new)
+    for name_, (step, sheet) in SHEET_FIRST.items():
+        if name_ == name:
+            assert step in steps, f"{name}: {step!r} is not in its steps"
+            steps = steps.replace(step, sheet + step, 1)
     head = f"# {title.group(1).strip()} in the simulator's Safari: the flow of bench/web-flows/{name}.yaml, translated by bench/ci/safari-ios-flows.py.\n" if title else ""
     return f"{head}appId: com.apple.mobilesafari\n---\n- launchApp:\n    stopApp: false\n- openLink: {url}\n{steps}"
 
