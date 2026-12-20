@@ -1472,7 +1472,7 @@ fn scrolling_sideways_drags_across_the_list_that_scrolls_sideways() {
     let r = run(&mut d, "appId: a\n---\n- scrollUntilVisible:\n    element: Card 25\n    direction: RIGHT\n    timeout: 1\n");
     assert_eq!(r.status, FlowStatus::Failed);
     let swipe = d.log.iter().find(|l| l.starts_with("swipe")).expect("a swipe");
-    assert!(swipe.contains(",450 -> ") && swipe.ends_with(",450 50ms"), "{swipe}");
+    assert!(swipe.contains(",450 -> ") && swipe.ends_with(",450 120ms"), "a sideways drag spans 200 ms at least with the agent's 80 ms hold: {swipe}");
 }
 
 #[test]
