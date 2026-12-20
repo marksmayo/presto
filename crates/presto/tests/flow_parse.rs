@@ -311,9 +311,9 @@ fn a_field_a_command_does_not_have_is_an_error_naming_each_one() {
 }
 
 #[test]
-fn an_empty_file_is_not_a_flow() {
+fn an_empty_file_is_not_a_flow_it_has_no_header() {
     let err = parse_flow("", None).unwrap_err();
-    assert!(err.to_string().contains("empty"), "{err}");
+    assert!(err.to_string().contains("header must be a map"), "{err}");
 }
 
 #[test]
