@@ -533,6 +533,20 @@ fn output_bounded_never_follows_a_planted_symlink_at_a_predictable_name() {
     assert_eq!(String::from_utf8_lossy(&o.unwrap().stdout).trim(), "hi");
 }
 
+#[test]
+fn private_file_makes_distinct_new_files_readable_only_by_the_owner() {
+    let (p1, _f1) = presto::android::private_file("presto-test", "jar").unwrap();
+    let (p2, _f2) = presto::android::private_file("presto-test", "jar").unwrap();
+    assert_ne!(p1, p2);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&p1).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let _ = std::fs::remove_file(p1);
+    let _ = std::fs::remove_file(p2);
+}
+
 #[cfg(unix)]
 #[test]
 fn output_bounded_kills_a_command_that_runs_too_long() {
