@@ -69,17 +69,29 @@ class Translation(unittest.TestCase):
     def test_the_save_password_sheet_is_dismissed_where_safari_puts_it_up(self):
         text = flows.translate("login_form")
         before_password = text.index("- tapOn: Password\n")
-        sheet = text.index("- tapOn:\n    text: Not Now\n    optional: true\n")
+        sheet = text.rindex("- tapOn:\n    text: Not Now\n    optional: true\n")
         self.assertLess(sheet, before_password)
         self.assertLess(text.index("- inputText: tester@tester.army"), sheet, "after the email is in")
 
-    def test_the_code_boxes_are_typed_into_through_their_label(self):
-        # Safari's tree has no digit boxes or ids, only the "Enter code" label above them.
+    def test_the_code_boxes_are_tapped_by_a_point_under_the_instruction_line(self):
+        # Safari's tree has no digit boxes or ids, and a tap on the "Enter code" text focuses
+        # nothing (no keyboard came up in 5 of 5 runs), so the digits had no target.
         text = flows.translate("otp_auto_advance")
-        self.assertIn("- tapOn: Enter code\n", text)
+        self.assertIn("- tapOn:\n    point: 18%,30%\n- inputText: '4'\n", text)
+        self.assertNotIn("- tapOn: Enter code\n", text)
         self.assertNotIn("otp-input", text)
         self.assertIn("- assertVisible: Code verified\n", text)
         self.assertEqual(text.count("- inputText:"), 3, "the digits are typed as before")
+
+    def test_a_sheet_in_front_of_the_login_page_is_dismissed_before_the_email_is_typed(self):
+        # In the failing runs a "Not Now" sheet took the email; it is an optional tap, so a run
+        # without the sheet only waits a moment.
+        text = flows.translate("login_form")
+        sheet = "- tapOn:\n    text: Not Now\n    optional: true\n"
+        self.assertEqual(text.count(sheet), 2)
+        self.assertLess(text.index(sheet), text.index("- tapOn: Email\n"))
+        self.assertLess(text.index("- tapOn: Email\n"), text.index("- inputText: tester@tester.army"))
+        self.assertLess(text.index("- openLink"), text.index(sheet))
 
     # The no-match message wraps over two lines on the phone; presto joins wrapped lines only for a
     # plain-text pattern, and an unescaped "." makes the pattern a regex.
