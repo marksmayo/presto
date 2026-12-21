@@ -10,6 +10,9 @@ flows = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(flows)
 
 
+CONTINUE = "- tapOn:\n    text: Continue\n    optional: true\n"
+
+
 class Translation(unittest.TestCase):
     def test_every_web_flow_is_translated(self):
         self.assertEqual(len(flows.FLOWS), len([f for f in os.listdir(flows.SOURCE) if f.endswith(".yaml")]))
@@ -176,7 +179,21 @@ class Translation(unittest.TestCase):
         self.assertIsNotNone(m, text)
         self.assertTrue(40 <= int(m.group(1)) <= 60 and 76 <= int(m.group(2)) <= 80, m.groups())
         arrow = r"- tapOn:\n    point: 24%,58%\n"
-        self.assertRegex(text, rf"- inputText: Maria Novak\n(?:- takeScreenshot: .*\n)?{arrow}- inputText: maria.novak@example.com\n(?:- takeScreenshot: .*\n)?{arrow}- inputText: \+48 601 222 333\n")
+        self.assertRegex(text, rf"- inputText: Maria Novak\n(?:- takeScreenshot: .*\n)?{CONTINUE}{arrow}- inputText: maria.novak@example.com\n(?:- takeScreenshot: .*\n)?{arrow}- inputText: \+48 601 222 333\n")
+
+    # Check run 50727416851 (4 iterations of 5 per tool failed here): step 2's first field was a guess (40%).
+    # The page is not where step 1 left it (presto: Street at 166 pt, Maestro: 292 pt), and 40% was the City
+    # field in Maestro's picture, so Krucza 12 went into City and the arrows moved on from there: Street
+    # stayed empty ("Street does not match the brief", 10 of 10 runs). The page is swiped to its top first,
+    # where Street's box is at 359 to 420 pt of 896 (40 to 47%), and tapped there.
+    def test_step_two_is_swiped_to_the_top_so_the_street_box_is_where_it_is_tapped(self):
+        text = flows.translate("onboarding_wizard")
+        swipe = r"- swipe:\n    start: 50%,\d+%\n    end: 50%,\d+%\n"
+        m = re.search(r"- assertVisible: Street\n(?:" + swipe + r"){2}- waitForAnimationToEnd\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: (\d+)%,(\d+)%\n", text)
+        self.assertIsNotNone(m, text)
+        self.assertTrue(40 <= int(m.group(1)) <= 60 and 41 <= int(m.group(2)) <= 45, m.groups())
+        for start, end in re.findall(r"- swipe:\n    start: 50%,(\d+)%\n    end: 50%,(\d+)%\n", text):
+            self.assertLess(int(start), int(end), "a finger moving down takes the page to its top")
 
     def test_the_address_fields_are_reached_the_same_way_and_the_keyboard_is_put_away_before_the_country(self):
         text = flows.translate("onboarding_wizard")
@@ -184,14 +201,48 @@ class Translation(unittest.TestCase):
         self.assertNotIn("- tapOn: City\n", text)
         self.assertNotIn("- tapOn: Postal code\n", text)
         arrow = r"- tapOn:\n    point: 24%,58%\n"
-        m = re.search(r"- assertVisible: Street\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: (\d+)%,(\d+)%\n(?:- takeScreenshot: .*\n)?- inputText: Krucza 12\n" + arrow + r"- inputText: Warsaw\n" + arrow + r"- inputText: 00-585\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: 89%,58%\n- tapOn: Choose\n", text)
-        self.assertIsNotNone(m, text)
-        self.assertTrue(40 <= int(m.group(1)) <= 60 and 36 <= int(m.group(2)) <= 44, m.groups())
+        self.assertRegex(text, r"- inputText: Krucza 12\n(?:- takeScreenshot: .*\n)?" + CONTINUE + arrow + r"- inputText: Warsaw\n" + arrow + r"- inputText: 00-585\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: 89%,58%\n- tapOn: Choose\n")
 
-    def test_no_wizard_field_but_the_pin_is_typed_after_a_tab(self):
+    # Check run 50727416851, presto's picture: iOS puts its "Speed up your typing" tip over the keyboard the
+    # first time one is up in step 2, which covers the arrow bar (516 pt); its Continue button closes it.
+    def test_the_keyboard_tip_is_closed_if_it_is_there_before_the_first_arrow_of_each_step(self):
         text = flows.translate("onboarding_wizard")
-        self.assertEqual(text.count("- pressKey: Tab\n"), 1, text)
-        self.assertIn("- tapOn: Support PIN from the brief\n- pressKey: Tab\n", text)
+        self.assertEqual(len(re.findall(re.escape(CONTINUE), text)), 2, text)
+        self.assertRegex(text, r"- inputText: Maria Novak\n(?:- takeScreenshot: .*\n)?" + CONTINUE)
+
+    # Check run 50727416851: the PIN has no Tab to come after (the wizard's other fields found that out) and
+    # its box is not in the tree while it is empty, so it is tapped by the places it can be in on the review
+    # page (at its top), a step of 4% (36 pt, the box is 42) from the first until the keyboard is up.
+    def test_the_pin_box_is_found_by_tapping_down_the_review_page_until_the_keyboard_is_up(self):
+        text = flows.translate("onboarding_wizard")
+        self.assertNotIn("- pressKey: Tab\n", text)
+        self.assertNotIn("- tapOn: Support PIN from the brief\n", text)
+        guarded = re.findall(r"- runFlow:\n    when:\n      notVisible: space\n    commands:\n      - tapOn:\n          point: 50%,(\d+)%\n      - inputText: '8412'\n", text)
+        ys = [int(y) for y in guarded]
+        self.assertGreaterEqual(len(ys), 8, text)
+        self.assertEqual(ys, sorted(ys))
+        self.assertTrue(all(b - a <= 4 for a, b in zip(ys, ys[1:])), ys)
+        self.assertTrue(ys[0] <= 40 and ys[-1] >= 68, ys)
+        self.assertEqual(text.count("inputText: '8412'"), len(ys), "typed after each tap, in the same guarded step")
+        self.assertIn("- takeScreenshot: dbg-wizard-review-top", text)
+
+    # Check run 50727416851, Maestro's last picture: its tree has "Order placed with code " and "GIFT-7" as two
+    # elements, so the whole message matched none (5 of 5 runs failed on the last assert, with it on the screen).
+    def test_the_end_message_is_asserted_in_its_two_parts(self):
+        text = flows.translate("native_dialogs")
+        self.assertNotIn("- assertVisible: Order placed with code GIFT-7\n", text)
+        self.assertTrue(text.endswith("- tapOn: Close\n- assertVisible: Order placed with code.*\n- assertVisible: GIFT-7\n"), text)
+
+    # Check run 50727416851, presto: the confirm never showed ("Order was cancelled" on the page, 5 of 5 runs):
+    # presto taps an element again when the screen has not changed after the tap, and the second tap, at the
+    # button's middle, lands on the confirm's Cancel. A tap on a point is not taken again; the button is at 219
+    # to 263 pt (24 to 29%) on the page just loaded.
+    def test_place_order_is_tapped_by_its_point_so_it_is_not_tapped_again_through_the_confirm(self):
+        text = flows.translate("native_dialogs")
+        self.assertNotIn("- tapOn: Place order\n", text)
+        m = re.search(r"- tapOn:\n    point: (\d+)%,(\d+)%\n(?:- takeScreenshot: .*\n)?- assertVisible: Place this order\?\n", text)
+        self.assertIsNotNone(m, text)
+        self.assertTrue(40 <= int(m.group(1)) <= 60 and 25 <= int(m.group(2)) <= 28, m.groups())
 
     # Run 50691816312, presto's screenshots: the prompt's box has no cursor and no keyboard when the
     # code is typed, so the text went nowhere ("Invalid gift code" in both tools). The box is tapped first.
