@@ -66,9 +66,7 @@ impl Js {
                         let _ = ctx.globals().set(k, v);
                     }
                     if let Some(t) = self.copied.borrow_mut().take() {
-                        if let Ok(m) = ctx.globals().get::<_, rquickjs::Object>("maestro") {
-                            let _ = m.set("copiedText", t);
-                        }
+                        let _ = ctx.globals().get::<_, rquickjs::Object>("maestro").and_then(|m| m.set("copiedText", t));
                     }
                 });
                 e
