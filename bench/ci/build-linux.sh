@@ -10,6 +10,9 @@
 #   ~0.3 ms in WSL against ~0.7-0.9 ms for the dynamic glibc PIE;
 # - QuickJS compiled without unwind tables, without its asserts and debug dumps (-DNDEBUG), and
 #   identical functions folded by lld;
+# - QuickJS's lookups of a Unicode property by name (`\p{Greek}` in a script's regular expression)
+#   linked to stand-ins in js.rs that find nothing, so its general-category, script and property
+#   tables are dropped (~20 KB); a script's `\p{...}` is then a SyntaxError;
 # - no build id, and build paths taken out of panic messages;
 # - std rebuilt on a pinned nightly without its backtrace code, panics that abort at once (see
 #   the build step below);
@@ -40,7 +43,7 @@ nightly=${PRESTO_NIGHTLY:-nightly-2026-12-14}
 features='--features instrument'
 if [ -n "$PRESTO_BUILD_APK" ]; then features=; fi
 rustup toolchain install "$nightly" --profile minimal --component rust-src --target $target >/dev/null
-RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--build-id=none -C link-arg=-Wl,-z,noseparate-code --remap-path-prefix=$registry/= --remap-path-prefix=$repo/= -Zlocation-detail=none -Zfmt-debug=none -Cpanic=immediate-abort -Zunstable-options -Cllvm-args=-enable-machine-outliner=always" \
+RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--wrap=unicode_script -C link-arg=-Wl,--wrap=unicode_general_category -C link-arg=-Wl,--wrap=unicode_prop -C link-arg=-Wl,--build-id=none -C link-arg=-Wl,-z,noseparate-code --remap-path-prefix=$registry/= --remap-path-prefix=$repo/= -Zlocation-detail=none -Zfmt-debug=none -Cpanic=immediate-abort -Zunstable-options -Cllvm-args=-enable-machine-outliner=always" \
   cargo "+$nightly" build --release -p presto --target $target -Zbuild-std=std,panic_abort -Zbuild-std-features= $features
 cp "${CARGO_TARGET_DIR:-target}/$target/release/presto" "$out"
 objcopy --remove-section .eh_frame --remove-section .eh_frame_hdr --remove-section .comment \

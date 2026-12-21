@@ -340,3 +340,13 @@ fn what_scripts_do_with_text_is_the_same_in_every_build() {
     assert_eq!(v(r"/[\u00e0-\u00ff]/.test('\u00e9')"), "true");
     assert_eq!(v(r"(() => { var \u00e9 = 3; return \u00e9 + 1 })()"), "4");
 }
+
+#[test]
+fn the_stand_ins_for_the_property_lookups_find_nothing() {
+    use presto::js::{__wrap_unicode_general_category, __wrap_unicode_prop, __wrap_unicode_script};
+    let (cr, name) = (std::ptr::null_mut(), std::ptr::null());
+    assert_eq!(__wrap_unicode_script(cr, name, false), -2);
+    assert_eq!(__wrap_unicode_script(cr, name, true), -2);
+    assert_eq!(__wrap_unicode_general_category(cr, name), -2);
+    assert_eq!(__wrap_unicode_prop(cr, name), -2);
+}

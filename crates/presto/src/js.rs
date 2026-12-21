@@ -19,6 +19,29 @@ use std::rc::Rc;
 // JSON). Both are packed into the binary (embedded.rs).
 use crate::embedded::{FAKER_DATA, PRELUDE};
 
+// QuickJS's lookups of a Unicode property by name, for `\p{...}` and `\P{...}` in a regular
+// expression: a general category (`L`, `Lu`), a script (`Script=Greek`) or a property (`Emoji`).
+// Their tables and names are ~20 KB of the Linux release, so bench/ci/build-linux.sh links
+// QuickJS's calls to these (`-Wl,--wrap=unicode_script` and the others), which find nothing: -2
+// is "no such name", and QuickJS then gives the SyntaxError "unknown unicode property name" (or
+// "script", "general category"), at the regular expression's compile time, as for any name it
+// does not know. Present in every build, called only in that one. Case conversion, `\w`, `\s`,
+// `/i`, `normalize()`, `localeCompare()` and identifiers with accents use other tables, kept.
+#[no_mangle]
+pub extern "C" fn __wrap_unicode_script(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char, _extensions: bool) -> std::ffi::c_int {
+    -2
+}
+
+#[no_mangle]
+pub extern "C" fn __wrap_unicode_general_category(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char) -> std::ffi::c_int {
+    -2
+}
+
+#[no_mangle]
+pub extern "C" fn __wrap_unicode_prop(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char) -> std::ffi::c_int {
+    -2
+}
+
 /// The engine starts on first use: most flows have no JavaScript, and a QuickJS runtime with
 /// the prelude costs ~150 KB of heap and ~1 ms.
 pub struct Js {
