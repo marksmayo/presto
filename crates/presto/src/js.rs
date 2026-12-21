@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Result};
 use rquickjs::{CatchResultExt, Context, Function, Runtime};
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -27,19 +28,25 @@ use crate::embedded::{FAKER_DATA, PRELUDE};
 // "script", "general category"), at the regular expression's compile time, as for any name it
 // does not know. Present in every build, called only in that one. Case conversion, `\w`, `\s`,
 // `/i`, `normalize()`, `localeCompare()` and identifiers with accents use other tables, kept.
+// Each answers from a static of its own, so the optimiser cannot fold the three into one function
+// (coverage then reports the folded ones as never run).
+static SCRIPT_ANSWER: AtomicI32 = AtomicI32::new(-2);
+static CATEGORY_ANSWER: AtomicI32 = AtomicI32::new(-2);
+static PROP_ANSWER: AtomicI32 = AtomicI32::new(-2);
+
 #[no_mangle]
 pub extern "C" fn __wrap_unicode_script(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char, _extensions: bool) -> std::ffi::c_int {
-    -2
+    SCRIPT_ANSWER.load(Ordering::Relaxed)
 }
 
 #[no_mangle]
 pub extern "C" fn __wrap_unicode_general_category(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char) -> std::ffi::c_int {
-    -2
+    CATEGORY_ANSWER.load(Ordering::Relaxed)
 }
 
 #[no_mangle]
 pub extern "C" fn __wrap_unicode_prop(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char) -> std::ffi::c_int {
-    -2
+    PROP_ANSWER.load(Ordering::Relaxed)
 }
 
 /// The engine starts on first use: most flows have no JavaScript, and a QuickJS runtime with
