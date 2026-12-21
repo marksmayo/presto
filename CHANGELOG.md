@@ -39,6 +39,8 @@ change behaviour).
   stay at 50 ms (#405).
 - The embedded QuickJS engine is built with `-DNDEBUG`, which cuts the size of the Linux
   binary (#350).
+- The release workflow's smoke test checks the real `presto doctor` output, publishing waits
+  for the verify job, and the release gate requires the Windows check (#416).
 
 ### Added
 
@@ -69,6 +71,13 @@ change behaviour).
 
 - The Android agent's token is no longer in the agent's command line (where `ps` on the device
   showed it): the agent makes it and says it on its ready line, which only the host reads.
+- The Android agent's temporary files (the copy presto pushes to a device, and the files that
+  bound an `adb` command's output) are created with an unpredictable name, exclusively and
+  owner-only (mode 0600 on Unix), so a file or symlink planted at a guessable path can no longer
+  become the agent that runs on a phone (#414).
+- `runShell`: on Unix a timeout now kills the shell's whole process group, so a background
+  child no longer outlives it, and stdout and stderr are each capped at 1 MiB (the rest is read
+  and dropped); Windows is unchanged (#415).
 
 ## [0.1.0] - 2026-12-15
 
