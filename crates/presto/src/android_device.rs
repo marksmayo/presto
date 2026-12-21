@@ -133,6 +133,17 @@ pub fn permission_names(app: &str, ungranted: bool) -> String {
     format!("dumpsys package {app} | sed -n '/runtime permissions:/,/^ *User [0-9]/s/^ *\\([^:]*\\): granted={state}.*/\\1/p'")
 }
 
+/// The clear's permission list, kept on the device between launches: `dumpsys package` is most
+/// of the ~290 ms a clear-state launch waits before the app starts, and the manifest's list
+/// changes only with an install, which changes the apk. Keyed by the apk's path, time and size,
+/// on one line (`key|names`); with no stamp for the apk, listed as ever and not kept.
+fn cached_permission_names(app: &str) -> String {
+    format!(
+        "f=/data/local/tmp/.pp-{app}; set -- $(cmd package path {app}); m=$(stat -c %Y%s ${{1#package:}} 2>/dev/null); k=\"$1 $m\"; read -r l <$f 2>/dev/null; if [ -n \"$m\" ] && [ \"${{l%%|*}}\" = \"$k\" ]; then echo ${{l#*|}}; else r=$(echo $({})); [ -n \"$m\" ] && echo \"$k|$r\" >$f 2>/dev/null; echo $r; fi",
+        permission_names(app, false)
+    )
+}
+
 /// The one device shell script that stops (or clears), grants and starts `app` at `activity`:
 /// each as a command of its own would cost a round trip and a process start. `app` is a
 /// plain name (the caller checks). With no `activity` known yet, the script looks up the
@@ -159,7 +170,7 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
         // emulator, side by side ~290 ms. The clear revokes them all, so all are granted.
         script.push_str(&format!(
             "cmd package clear {app} >/dev/null & c=$!; ps=$({}); wait $c || {clear_failed}; ",
-            permission_names(app, false)
+            cached_permission_names(app)
         ));
     } else if o.clear_state {
         script.push_str(&format!("cmd package clear {app} >/dev/null || {clear_failed}; "));
