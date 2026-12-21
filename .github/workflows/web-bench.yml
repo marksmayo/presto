@@ -38,6 +38,9 @@ on:
       ab_base:
         description: "A/B: a ref whose presto each job runs in turn with this one's, run by run on the same runner (presto alone; read with presto-bench ab). Every flow in one job per system and field unless only names some"
         default: ""
+      nav:
+        description: "Safari diagnostic: plain = presto navigates without the 1 ms page-load timeout (PRESTO_SAFARI_NAV=plain); empty = as today"
+        default: ""
 
 env:
   # The tester-army benchmark app, built from this commit of tester-army/e2e.
