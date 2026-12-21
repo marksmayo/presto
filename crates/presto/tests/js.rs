@@ -301,3 +301,42 @@ fn a_variable_set_again_before_the_engine_starts_has_its_last_value_in_its_first
     let order = js.expand("${Object.keys(globalThis).filter(k => k === 'A' || k === 'B').join()}").unwrap();
     assert_eq!(order, "A,B");
 }
+
+// QuickJS's Unicode property names (`\p{...}`: general categories, scripts and the property
+// list, ~20 KB of tables) are left out of the Linux release, which links its three name lookups
+// to stand-ins that find nothing (bench/ci/build-linux.sh; js::__wrap_unicode_*). Everything
+// else a script does with text is the same in every build.
+fn slim() -> bool {
+    std::env::var_os("PRESTO_SLIM_UNICODE").is_some()
+}
+
+#[test]
+fn property_escapes_follow_the_build() {
+    let js = Js::new("android");
+    let r = js.run_script(r"output.ok = /\p{L}+/u.test('h\u00e9llo'); output.s = /\p{Script=Greek}/u.test('\u03b1')", &[]);
+    if slim() {
+        let e = r.unwrap_err().to_string();
+        assert!(e.contains("unknown unicode"), "{e}");
+    } else {
+        r.unwrap();
+        assert_eq!(js.expand("${output.ok} ${output.s}").unwrap(), "true true");
+    }
+}
+
+#[test]
+fn what_scripts_do_with_text_is_the_same_in_every_build() {
+    let js = Js::new("android");
+    let v = |e: &str| js.expand(&format!("${{{e}}}")).unwrap().to_string();
+    assert_eq!(v(r"/\w+@\w+\.com/.test('a@b.com')"), "true");
+    assert_eq!(v(r"/\u00c9/i.test('\u00e9')"), "true");
+    assert_eq!(v(r"/\u00e9/iu.test('\u00c9')"), "true");
+    assert_eq!(v(r"'stra\u00dfe'.toUpperCase()"), "STRASSE");
+    assert_eq!(v(r"'\u00c0B'.toLowerCase()"), "\u{e0}b");
+    assert_eq!(v(r"['b','a','\u00e9','e'].sort((x, y) => x.localeCompare(y)).join()"), "a,b,e,\u{e9}");
+    assert_eq!(v(r"'e\u0301'.normalize('NFC') === '\u00e9'"), "true");
+    assert_eq!(v(r"'a1 b2'.replace(/[a-z]\d/g, m => m.toUpperCase())"), "A1 B2");
+    assert_eq!(v(r"'x'.match(/(?<n>x)/).groups.n"), "x");
+    assert_eq!(v(r"/^\s+$/.test(' \u00a0')"), "true");
+    assert_eq!(v(r"/[\u00e0-\u00ff]/.test('\u00e9')"), "true");
+    assert_eq!(v(r"(() => { var \u00e9 = 3; return \u00e9 + 1 })()"), "4");
+}

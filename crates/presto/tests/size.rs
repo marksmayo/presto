@@ -213,6 +213,29 @@ mod linux {
     }
 
     #[test]
+    fn quickjs_carries_no_unicode_property_names() {
+        // `\p{Greek}` and its kin (general categories, scripts, the property list: ~20 KB of
+        // tables and their names) are left out of the Linux release: build-linux.sh links
+        // QuickJS's three name lookups to stand-ins (js::__wrap_unicode_*). Only the build of
+        // bench/ci/build-linux.sh is checked.
+        if std::env::var_os("PRESTO_SIZE_BIN").is_none() {
+            return;
+        }
+        let b = binary();
+        for text in ["Egyptian_Hieroglyphs", "Sentence_Terminal", "Cased_Letter"] {
+            assert!(!contains(&b, text.as_bytes()), "the Linux release still contains {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_linux_build_script_wraps_the_property_lookups() {
+        let script = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../bench/ci/build-linux.sh")).unwrap();
+        for f in ["unicode_script", "unicode_general_category", "unicode_prop"] {
+            assert!(script.contains(&format!("-Wl,--wrap={f} ")), "build-linux.sh does not wrap {f}");
+        }
+    }
+
+    #[test]
     fn panic_messages_carry_no_build_paths() {
         assert!(!contains(&binary(), b"/.cargo/registry/src/"));
     }

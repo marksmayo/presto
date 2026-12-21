@@ -61,6 +61,10 @@ jobs:
         env:
           CC_x86_64_unknown_linux_musl: musl-gcc
           CFLAGS_x86_64_unknown_linux_musl: -fno-asynchronous-unwind-tables -fno-unwind-tables -fcf-protection=none -DNDEBUG
+          # The release's link of QuickJS's \p{...} lookups to stand-ins (build-linux.sh), so the
+          # script tests there expect the SyntaxError a property escape then gives.
+          RUSTFLAGS: -C link-arg=-Wl,--wrap=unicode_script -C link-arg=-Wl,--wrap=unicode_general_category -C link-arg=-Wl,--wrap=unicode_prop
+          PRESTO_SLIM_UNICODE: "1"
         run: |
           flags="--release -p presto --test js --target x86_64-unknown-linux-musl"
           cargo test --locked $flags
