@@ -218,9 +218,15 @@ impl<D: Driver> Classic<D> {
                     Some([]) => None,
                     _ => self.driver.command("GET", "/window", None).map_err(wd)?.as_str().map(String::from),
                 };
-                let url = match self.driver.command("GET", "/url", None).map_err(wd)? {
-                    Value::String(u) if !u.is_empty() => u,
-                    _ => "about:blank".to_string(),
+                // A new session's only window is blank: its address is not asked (a round trip
+                // for nothing). With more windows the current one's is.
+                let url = if handles.as_array().is_some_and(|h| h.len() == 1) {
+                    "about:blank".to_string()
+                } else {
+                    match self.driver.command("GET", "/url", None).map_err(wd)? {
+                        Value::String(u) if !u.is_empty() => u,
+                        _ => "about:blank".to_string(),
+                    }
                 };
                 self.handles = handles.as_array().into_iter().flatten().filter_map(|h| h.as_str().map(String::from)).collect();
                 let infos: Vec<Value> = self.handles.iter().map(|h| json!({"targetId": h, "type": "page", "url": if Some(h) == self.current.as_ref() { url.as_str() } else { "" }})).collect();
@@ -619,15 +625,26 @@ mod tests {
         // One window: it is the current one, so `GET /window` is a round trip for nothing.
         let mut c = cdp(|m, p, _| match (m, p) {
             ("GET", "/window/handles") => Ok(json!(["tab-9"])),
-            ("GET", "/window") => Ok(json!("tab-9")),
-            ("GET", "/url") => Ok(json!("https://example.test/")),
             _ => Ok(Value::Null),
         });
         let t = c.call(None, "Target.getTargets", json!({})).unwrap();
-        assert_eq!(t, json!({"targetInfos": [{"targetId": "tab-9", "type": "page", "url": "https://example.test/"}]}));
+        assert_eq!(t["targetInfos"][0]["targetId"], "tab-9");
         assert_eq!(c.transport().current.as_deref(), Some("tab-9"));
         let paths: Vec<String> = sent(&c).into_iter().map(|s| s.1).collect();
-        assert_eq!(paths, ["/window/handles", "/url"], "{paths:?}");
+        assert!(!paths.contains(&"/window".to_string()), "{paths:?}");
+    }
+
+    #[test]
+    fn one_window_is_taken_as_blank_without_asking_its_address() {
+        // A new session's only window is blank: `GET /url` is a round trip for nothing.
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("GET", "/window/handles") => Ok(json!(["tab-9"])),
+            _ => Ok(Value::Null),
+        });
+        let t = c.call(None, "Target.getTargets", json!({})).unwrap();
+        assert_eq!(t, json!({"targetInfos": [{"targetId": "tab-9", "type": "page", "url": "about:blank"}]}));
+        let paths: Vec<String> = sent(&c).into_iter().map(|s| s.1).collect();
+        assert_eq!(paths, ["/window/handles"], "{paths:?}");
     }
 
     #[test]

@@ -2506,7 +2506,15 @@ impl Device for WebDevice {
                 return Ok(Settled { changed, timed_out: true });
             }
             if state.is_null() {
-                // No tracker yet (a document still coming): looked for again shortly.
+                // No tracker yet (a document still coming): looked for again shortly. The wait
+                // may have failed because a dialog opened (Safari: "unexpected alert open"), so
+                // the queue is looked at first: a dialog there ends the settle with no sleep
+                // (a 10 ms sleep took 45-65 ms on the CI Mac).
+                self.pump()?;
+                if self.dialog.is_some() {
+                    crate::safari::mark_took(began, "settle ended on a dialog");
+                    return Ok(Settled { changed: true, timed_out: false });
+                }
                 let slept = crate::safari::timing_start();
                 std::thread::sleep(SETTLE_POLL);
                 crate::safari::mark_took(slept, "settle sleep of 10 ms");
@@ -3206,6 +3214,22 @@ mod tests {
         // Read with no frame at all, the table was still moving and the tap missed what it saw.
         assert_eq!(scroll_frames(false), 1);
         assert_eq!(scroll_frames(true), 2);
+    }
+
+    #[test]
+    fn a_settle_a_dialog_held_up_is_not_slept_on_before_it_is_told() {
+        // The wait in the page fails (Safari: "unexpected alert open") and the dialog's opening
+        // follows it. The settle looks at once, and does not sleep a poll first: 20 of them
+        // take about 200 ms with the sleep, and well under 100 ms without.
+        let mut took = Duration::ZERO;
+        for _ in 0..20 {
+            let mut d = firefox_on(|m, _| vec![dialog_opened("Sure?"), json!({"id": m["id"], "error": {"message": "unexpected alert open"}})]);
+            let start = Instant::now();
+            let s = d.settle(Duration::from_millis(300), Duration::from_millis(1000)).unwrap();
+            took += start.elapsed();
+            assert!(s.changed && !s.timed_out && d.dialog.is_some(), "{s:?}");
+        }
+        assert!(took < Duration::from_millis(100), "20 settles took {took:?}");
     }
 
     #[test]
