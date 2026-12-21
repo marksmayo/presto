@@ -3209,6 +3209,22 @@ mod tests {
     }
 
     #[test]
+    fn a_settle_a_dialog_held_up_is_not_slept_on_before_it_is_told() {
+        // The wait in the page fails (Safari: "unexpected alert open") and the dialog's opening
+        // follows it. The settle looks at once, and does not sleep a poll first: 20 of them
+        // take about 200 ms with the sleep, and well under 100 ms without.
+        let mut took = Duration::ZERO;
+        for _ in 0..20 {
+            let mut d = firefox_on(|m, _| vec![dialog_opened("Sure?"), json!({"id": m["id"], "error": {"message": "unexpected alert open"}})]);
+            let start = Instant::now();
+            let s = d.settle(Duration::from_millis(300), Duration::from_millis(1000)).unwrap();
+            took += start.elapsed();
+            assert!(s.changed && !s.timed_out && d.dialog.is_some(), "{s:?}");
+        }
+        assert!(took < Duration::from_millis(100), "20 settles took {took:?}");
+    }
+
+    #[test]
     fn a_busy_page_is_looked_at_every_10_ms() {
         // A settle sees the work end within 10 ms of it (it looks in the page: no round trip).
         assert_eq!(SETTLE_POLL, Duration::from_millis(10));

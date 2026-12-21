@@ -917,6 +917,16 @@ mod tests {
     }
 
     #[test]
+    fn a_server_not_ready_yet_is_asked_every_10_ms() {
+        // A 50 ms poll overshoots the moment safaridriver is ready by 25 ms on average. At 10 ms,
+        // 200 ms holds about 18 asks (at most 5 at 50 ms).
+        let (a, rx) = stand_in(vec![ok(json!({"ready": false})); 60]);
+        assert!(WebDriver::new(a).wait_ready(Duration::from_millis(200)).is_err());
+        let asked = rx.try_iter().count();
+        assert!(asked >= 8, "asked {asked} times in 200 ms");
+    }
+
+    #[test]
     fn a_server_that_never_answers_is_given_up_on() {
         let a = SocketAddr::from(([127, 0, 0, 1], free_port().unwrap()));
         let t = Instant::now();

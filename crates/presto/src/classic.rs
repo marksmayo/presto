@@ -631,6 +631,20 @@ mod tests {
     }
 
     #[test]
+    fn one_window_is_taken_as_blank_without_asking_its_address() {
+        // A new session's only window is blank: `GET /url` is a round trip for nothing.
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("GET", "/window/handles") => Ok(json!(["tab-9"])),
+            ("GET", "/url") => panic!("the address of the one window is not asked"),
+            _ => Ok(Value::Null),
+        });
+        let t = c.call(None, "Target.getTargets", json!({})).unwrap();
+        assert_eq!(t, json!({"targetInfos": [{"targetId": "tab-9", "type": "page", "url": "about:blank"}]}));
+        let paths: Vec<String> = sent(&c).into_iter().map(|s| s.1).collect();
+        assert_eq!(paths, ["/window/handles"], "{paths:?}");
+    }
+
+    #[test]
     fn no_windows_leaves_no_current_window() {
         let mut c = cdp(|m, p, _| match (m, p) {
             ("GET", "/window/handles") => Ok(json!([])),
