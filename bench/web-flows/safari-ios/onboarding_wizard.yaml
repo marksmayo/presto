@@ -9,10 +9,24 @@ appId: com.apple.mobilesafari
 # one, as a keyboard user goes (Chrome starts Tab from the point tapped; a place on the screen
 # moves with the fonts); what is out of the window scrolled in first (Maestro taps only what is
 # in it). A toggle is the On/Off to the right of its label, in its row.
+- repeat:
+    times: 3
+    while:
+      notVisible: Onboarding Wizard
+    commands:
+      - openLink: http://127.0.0.1:4280/e/onboarding-wizard
 - assertVisible: Account
 # Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.
 - tapOn:
     point: 50%,77%
+- repeat:
+    times: 2
+    while:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 50%,77%
 - takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}
 - inputText: Maria Novak
 - takeScreenshot: dbg-wizard-after-name-${Date.now()}
@@ -27,16 +41,24 @@ appId: com.apple.mobilesafari
     point: 24%,58%
 - inputText: +48 601 222 333
 - takeScreenshot: dbg-wizard-after-phone-${Date.now()}
+- tapOn: Done
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
 - assertVisible: Street
+- repeat:
+    times: 20
+    while:
+      notVisible: Onboarding Wizard
+    commands:
+      - swipe:
+          start: 50%,40%
+          end: 50%,55%
+          duration: 1500
 - swipe:
-    start: 50%,35%
-    end: 50%,85%
-- swipe:
-    start: 50%,35%
-    end: 50%,85%
+    start: 50%,40%
+    end: 50%,48%
+    duration: 1200
 - waitForAnimationToEnd
 - takeScreenshot: dbg-wizard-step2-top-${Date.now()}
 - tapOn:
@@ -54,8 +76,7 @@ appId: com.apple.mobilesafari
     point: 24%,58%
 - inputText: 00-585
 - takeScreenshot: dbg-wizard-after-postal-${Date.now()}
-- tapOn:
-    point: 89%,58%
+- tapOn: Done
 - tapOn: Choose
 - scrollUntilVisible:
     element: Poland
@@ -125,78 +146,95 @@ appId: com.apple.mobilesafari
 - assertVisible: Born March 14, 1990 · Product designer · 7 years
 - assertVisible: 'Plan: Studio'
 - takeScreenshot: dbg-wizard-review-${Date.now()}
+- repeat:
+    times: 20
+    while:
+      notVisible: Onboarding Wizard
+    commands:
+      - swipe:
+          start: 50%,40%
+          end: 50%,55%
+          duration: 1500
 - swipe:
-    start: 50%,35%
-    end: 50%,85%
-- swipe:
-    start: 50%,35%
-    end: 50%,85%
+    start: 50%,40%
+    end: 50%,48%
+    duration: 1200
 - waitForAnimationToEnd
 - takeScreenshot: dbg-wizard-review-top-${Date.now()}
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,40%
       - inputText: '8412'
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,44%
       - inputText: '8412'
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,48%
       - inputText: '8412'
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,52%
       - inputText: '8412'
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,56%
       - inputText: '8412'
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,60%
       - inputText: '8412'
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,64%
       - inputText: '8412'
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,68%
       - inputText: '8412'
 - runFlow:
     when:
-      notVisible: space
+      notVisible:
+        id: space
     commands:
       - tapOn:
           point: 94%,72%
       - inputText: '8412'
 - takeScreenshot: dbg-wizard-pin-typed-${Date.now()}
+- tapOn: Done
 - tapOn:
     text: 'Off'
     rightOf: I confirm the details are correct

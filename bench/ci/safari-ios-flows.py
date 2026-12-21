@@ -28,8 +28,16 @@ FLOWS = sorted(f[: -len(".yaml")] for f in os.listdir(SOURCE) if f.endswith(".ya
 # (Maestro's `back` is Android's key). Each is (the step as the flow has it, as Safari names it).
 # iOS's "Speed up your typing" tip covers the keyboard's arrow bar once; its button closes it, when it is there.
 CONTINUE = "- tapOn:\n    text: Continue\n    optional: true\n"
-# A finger moving down twice takes a page to its top, whatever the keyboard and a step before left it at.
-SWIPE_TO_TOP = "- swipe:\n    start: 50%,35%\n    end: 50%,85%\n" * 2
+# Check run 50748069742: two long swipes down took the page to its top and pulled it past it, and Safari's
+# pull-to-refresh reloaded the wizard (step 1, empty). A page is taken to its top by short slow swipes (134 pt,
+# 1.5 s: no glide) while the page title is out of sight, then one nudge of 72 pt to the very top.
+TO_TOP = ("- repeat:\n    times: 20\n    while:\n      notVisible: Onboarding Wizard\n    commands:\n      - swipe:\n          start: 50%,40%\n          end: 50%,55%\n          duration: 1500\n"
+          "- swipe:\n    start: 50%,40%\n    end: 50%,48%\n    duration: 1200\n")
+# The key bar above the keyboard has its own Previous, Next and Done (a tap on "Next" with the keyboard up is its
+# down arrow, not the page's button); Done puts the keyboard away.
+DONE = "- tapOn: Done\n"
+# The keyboard's space key is the id "space" (its text is a blank), so a keyboard is up when that id is.
+NO_KEYBOARD = "notVisible:\n        id: space\n"
 
 REWRITES = {
     "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
@@ -96,7 +104,8 @@ REWRITES = {
     # Maestro's tree splits "Step 1 of 5" into "Step ", "1" and " of 5" (run 50627848030: 5 of 5 runs
     # failed on the first assert with the text on the screen), so a step is known by its section title.
     "onboarding_wizard": [
-        ("- assertVisible: Step 1 of 5\n", "- assertVisible: Account\n"),
+        # Check run 50748069742: after a failed run every presto rewarm found the page blank (OpenLink 23 to 36 s).
+        ("- assertVisible: Step 1 of 5\n", "- repeat:\n    times: 3\n    while:\n      notVisible: Onboarding Wizard\n    commands:\n      - openLink: http://127.0.0.1:4280/e/onboarding-wizard\n- assertVisible: Account\n"),
         ("- assertVisible: Step 2 of 5\n", "- assertVisible: Street\n"),
         ("- assertVisible: Step 3 of 5\n", "- assertVisible: Profile\n"),
         ("- assertVisible: Step 4 of 5\n", "- assertVisible: Preferences\n"),
@@ -111,15 +120,17 @@ REWRITES = {
         # first, where Street's box is at 359 to 420 pt, and tapped at 43% (385 pt). iOS's "Speed up your
         # typing" tip covers the arrow bar once (its Continue closes it, when it is there).
         ("- tapOn: Full name\n- pressKey: Tab\n- inputText: Maria Novak\n- pressKey: Tab\n- inputText: maria.novak@example.com\n- pressKey: Tab\n- inputText: +48 601 222 333\n",
-         "# Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.\n- tapOn:\n    point: 50%,77%\n- takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}\n"
+         "# Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.\n- tapOn:\n    point: 50%,77%\n"
+         "- repeat:\n    times: 2\n    while:\n      " + NO_KEYBOARD + "    commands:\n      - tapOn:\n          point: 50%,77%\n"
+         "- takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}\n"
          "- inputText: Maria Novak\n- takeScreenshot: dbg-wizard-after-name-${Date.now()}\n" + CONTINUE +
          "- tapOn:\n    point: 24%,58%\n- inputText: maria.novak@example.com\n- takeScreenshot: dbg-wizard-after-email-${Date.now()}\n"
-         "- tapOn:\n    point: 24%,58%\n- inputText: +48 601 222 333\n- takeScreenshot: dbg-wizard-after-phone-${Date.now()}\n"),
+         "- tapOn:\n    point: 24%,58%\n- inputText: +48 601 222 333\n- takeScreenshot: dbg-wizard-after-phone-${Date.now()}\n" + DONE),
         ("- tapOn: Street\n- pressKey: Tab\n- inputText: Krucza 12\n- pressKey: Tab\n- inputText: Warsaw\n- pressKey: Tab\n- inputText: 00-585\n- tapOn: Choose\n",
-         SWIPE_TO_TOP + "- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-step2-top-${Date.now()}\n- tapOn:\n    point: 50%,43%\n- takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}\n"
+         TO_TOP + "- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-step2-top-${Date.now()}\n- tapOn:\n    point: 50%,43%\n- takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}\n"
          "- inputText: Krucza 12\n- takeScreenshot: dbg-wizard-after-street-${Date.now()}\n" + CONTINUE +
          "- tapOn:\n    point: 24%,58%\n- inputText: Warsaw\n- tapOn:\n    point: 24%,58%\n- inputText: 00-585\n- takeScreenshot: dbg-wizard-after-postal-${Date.now()}\n"
-         "- tapOn:\n    point: 89%,58%\n- tapOn: Choose\n"),
+         + DONE + "- tapOn: Choose\n"),
         ("- assertVisible: Profile\n", "- assertVisible: Profile\n- takeScreenshot: dbg-wizard-profile-${Date.now()}\n"),
         ("- assertVisible: Preferences\n", "- assertVisible: Preferences\n- takeScreenshot: dbg-wizard-preferences-${Date.now()}\n"),
         # Check run 50727416851: the PIN has no Tab to come after and its box is not in the tree while it is
@@ -127,9 +138,9 @@ REWRITES = {
         # 42 pt) at 94% across (clear of the summary's text and its phone-number link), and the PIN typed
         # at the first tap that brings the keyboard up (its space key is then in the tree).
         ("- tapOn: Support PIN from the brief\n- pressKey: Tab\n- inputText: '8412'\n",
-         "- takeScreenshot: dbg-wizard-review-${Date.now()}\n" + SWIPE_TO_TOP + "- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-review-top-${Date.now()}\n"
-         + "".join(f"- runFlow:\n    when:\n      notVisible: space\n    commands:\n      - tapOn:\n          point: 94%,{y}%\n      - inputText: '8412'\n" for y in range(40, 76, 4))
-         + "- takeScreenshot: dbg-wizard-pin-typed-${Date.now()}\n"),
+         "- takeScreenshot: dbg-wizard-review-${Date.now()}\n" + TO_TOP + "- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-review-top-${Date.now()}\n"
+         + "".join(f"- runFlow:\n    when:\n      {NO_KEYBOARD}    commands:\n      - tapOn:\n          point: 94%,{y}%\n      - inputText: '8412'\n" for y in range(40, 76, 4))
+         + "- takeScreenshot: dbg-wizard-pin-typed-${Date.now()}\n" + DONE),
     ],
     # Run 50707601843: the alert's button in Safari is Close, not OK (the flow waited 20 s for an OK, 4 of 5
     # Maestro runs and the warm-up, and left the alert up: the next run's confirm was cancelled by it).

@@ -204,7 +204,7 @@ class Translation(unittest.TestCase):
             self.assertLess(int(start), int(end), "a finger moving down takes the page to its top")
             self.assertLessEqual(int(end) - int(start), 20)
             self.assertGreaterEqual(int(duration), 1000, "slow: a quick swipe glides on past the top")
-        self.assertEqual(text.count("- swipe:\n    "), 2, "the two nudges are outside any loop")
+        self.assertEqual(len(re.findall(r"^- swipe:$", text, re.M)), 2, "the two nudges are outside any loop")
         self.assertEqual(text.count("      - swipe:\n"), 2, "the two loops")
 
     def test_the_address_fields_are_reached_the_same_way_and_the_keyboard_is_put_away_before_the_country(self):
