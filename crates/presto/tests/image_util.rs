@@ -1,6 +1,6 @@
 //! The PNG helpers screenshots go through: cropOn writes crops, assertScreenshot compares.
 
-use presto::image_util::{crop, crop_png, decode, encode, similarity, similarity_png, Rgba};
+use presto::image_util::{crop, crop_png, decode, encode, inflate_zlib, similarity, similarity_png, Rgba};
 
 /// A phone screen's worth of pixels that are not all alike.
 fn screen(width: u32, height: u32) -> Rgba {
@@ -431,4 +431,92 @@ fn a_full_screen_screenshot_decodes_quickly() {
     let (got, took) = quickest(|| decode(&png_bytes).unwrap());
     assert_eq!(got, img);
     assert!(!timed() || took < std::time::Duration::from_millis(1500), "{took:?}");
+}
+
+/// A zlib stream of one final stored block holding `data` (its Adler-32 is not read).
+fn stored_zlib(data: &[u8]) -> Vec<u8> {
+    let len = data.len() as u16;
+    let mut z = vec![0x78, 0x01, 0x01];
+    z.extend_from_slice(&len.to_le_bytes());
+    z.extend_from_slice(&(!len).to_le_bytes());
+    z.extend_from_slice(data);
+    z.extend_from_slice(&[0, 0, 0, 1]);
+    z
+}
+
+fn error_of(r: anyhow::Result<impl std::fmt::Debug>) -> String {
+    format!("{:#}", r.expect_err("an error"))
+}
+
+#[test]
+fn a_color_type_and_depth_the_png_format_has_no_such_pair_for_is_refused_by_name() {
+    let png = png_file(header(1, 1, 8, 1, false), None, None, &stored_zlib(&[0, 1]));
+    assert!(error_of(decode(&png)).contains("color type 1 at 8 bits"));
+    let png = png_file(header(1, 1, 16, 3, false), Some(&[0, 0, 0]), None, &stored_zlib(&[0, 1]));
+    assert!(error_of(decode(&png)).contains("color type 3 at 16 bits"));
+}
+
+#[test]
+fn a_header_that_cannot_describe_an_image_is_refused() {
+    let data = stored_zlib(&[0, 0, 0, 0, 0]);
+    let zero_width = png_file(header(0, 1, 8, 6, false), None, None, &data);
+    assert!(error_of(decode(&zero_width)).contains("a header it cannot read"));
+    let no_palette = png_file(header(1, 1, 8, 3, false), None, None, &data);
+    assert!(error_of(decode(&no_palette)).contains("a header it cannot read"));
+    let mut compression = header(1, 1, 8, 6, false);
+    compression[10] = 1;
+    assert!(error_of(decode(&png_file(compression, None, None, &data))).contains("a header it cannot read"));
+    let mut interlace = header(1, 1, 8, 6, false);
+    interlace[12] = 2;
+    assert!(error_of(decode(&png_file(interlace, None, None, &data))).contains("a header it cannot read"));
+    // Transparency has no place in an image that already has an alpha channel.
+    let alpha_and_trns = png_file(header(1, 1, 8, 6, false), None, Some(&[0, 0]), &data);
+    assert!(error_of(decode(&alpha_and_trns)).contains("a header it cannot read"));
+}
+
+#[test]
+fn a_transparency_chunk_too_short_for_the_color_type_is_refused() {
+    let png = png_file(header(1, 1, 8, 2, false), None, Some(&[0, 0, 0]), &stored_zlib(&[0, 1, 2, 3]));
+    assert!(error_of(decode(&png)).contains("a short tRNS"));
+}
+
+#[test]
+fn chunks_the_decoder_has_no_use_for_are_skipped() {
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    put_chunk(&mut png, b"IHDR", &header(1, 1, 8, 6, false));
+    put_chunk(&mut png, b"tEXt", b"Comment\0hello");
+    put_chunk(&mut png, b"IDAT", &stored_zlib(&[0, 10, 20, 30, 40]));
+    put_chunk(&mut png, b"IEND", &[]);
+    assert_eq!(decode(&png).unwrap(), Rgba { width: 1, height: 1, pixels: vec![10, 20, 30, 40] });
+}
+
+#[test]
+fn a_scanline_with_a_filter_type_png_does_not_have_is_an_error() {
+    let png = png_file(header(1, 1, 8, 6, false), None, None, &stored_zlib(&[7, 1, 2, 3, 4]));
+    assert!(error_of(decode(&png)).contains("filter type 7"));
+}
+
+#[test]
+fn a_stream_that_is_not_zlib_is_refused() {
+    // Not deflate, then a preset dictionary (which PNG never uses).
+    assert!(error_of(inflate_zlib(&[0x00, 0x00, 0x01], 1)).contains("not a zlib stream"));
+    assert!(error_of(inflate_zlib(&[0x78, 0x20, 0x01], 1)).contains("not a zlib stream"));
+}
+
+#[test]
+fn a_stored_block_whose_length_does_not_match_its_complement_is_refused() {
+    let z = [0x78, 0x01, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 2, 3, 0, 0, 0, 1];
+    assert!(error_of(inflate_zlib(&z, 3)).contains("a stored block's length does not match"));
+}
+
+#[test]
+fn asking_for_more_than_the_stream_holds_is_an_error() {
+    assert_eq!(inflate_zlib(&stored_zlib(&[1, 2, 3]), 3).unwrap(), vec![1, 2, 3]);
+    assert!(error_of(inflate_zlib(&stored_zlib(&[1, 2, 3]), 4)).contains("its image data ends early"));
+}
+
+#[test]
+fn a_png_whose_image_data_is_shorter_than_its_header_says_is_an_error() {
+    let png = png_file(header(4, 4, 8, 6, false), None, None, &stored_zlib(&[0, 1, 2, 3, 4]));
+    assert!(error_of(decode(&png)).contains("ends early"));
 }
