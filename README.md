@@ -196,11 +196,11 @@ Each of the 182 performance events and 53 features is a medal event. A performan
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 215 | 11 | 0 | 226 |
+| [presto](https://github.com/marksmayo/presto) | 217 | 9 | 0 | 226 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 36 | 26 | 39 | 101 |
-| [speedrun](https://github.com/hubastard/speedrun) | 34 | 77 | 13 | 124 |
+| [speedrun](https://github.com/hubastard/speedrun) | 33 | 78 | 13 | 124 |
 | [maestro](https://github.com/mobile-dev-inc/maestro) | 23 | 4 | 8 | 35 |
-| uiautomator | 5 | 6 | 33 | 44 |
+| uiautomator | 4 | 7 | 33 | 44 |
 | [argent](https://github.com/software-mansion/argent) | 3 | 28 | 30 | 61 |
 | [e2e](https://github.com/tester-army/e2e) | 3 | 8 | 35 | 46 |
 | [appium](https://github.com/appium/appium) | 3 | 2 | 13 | 18 |
@@ -209,9 +209,9 @@ Each of the 182 performance events and 53 features is a medal event. A performan
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 169 | 11 | 0 | 180 |
-| [speedrun](https://github.com/hubastard/speedrun) | 14 | 76 | 11 | 101 |
-| uiautomator | 5 | 6 | 33 | 44 |
+| [presto](https://github.com/marksmayo/presto) | 171 | 9 | 0 | 180 |
+| [speedrun](https://github.com/hubastard/speedrun) | 13 | 77 | 11 | 101 |
+| uiautomator | 4 | 7 | 33 | 44 |
 | [argent](https://github.com/software-mansion/argent) | 3 | 28 | 30 | 61 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 3 | 25 | 36 | 64 |
 | [e2e](https://github.com/tester-army/e2e) | 3 | 8 | 35 | 46 |
@@ -226,9 +226,9 @@ emulator-5554: sdk_gphone64_x86_64 Android 16 (API 36), x86_64 emulator, softwar
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 59 | 2 | 0 | 61 |
-| uiautomator | 5 | 6 | 33 | 44 |
-| [speedrun](https://github.com/hubastard/speedrun) | 4 | 46 | 7 | 57 |
+| [presto](https://github.com/marksmayo/presto) | 61 | 0 | 0 | 61 |
+| uiautomator | 4 | 7 | 33 | 44 |
+| [speedrun](https://github.com/hubastard/speedrun) | 3 | 47 | 7 | 57 |
 | [e2e](https://github.com/tester-army/e2e) | 2 | 0 | 9 | 11 |
 | [argent](https://github.com/software-mansion/argent) | 1 | 1 | 3 | 5 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 1 | 0 | 4 | 5 |
@@ -280,9 +280,9 @@ emulator-5554: sdk_gphone64_x86_64 Android 16 (API 36), x86_64 emulator, softwar
 | app/App flows passed | 41% | 94% | **98%** | 62% | 83% | 87% | 79% | 70% |
 | tam/async_states | 25.92 s | 17.37 s | **10.23 s** | 36.94 s | 21.37 s | 12.22 s | 20.32 s | 17.09 s |
 | tam/bottom_tabs | 8.92 s | 2.85 s | **2.42 s** | 21.18 s | 11.84 s | 5.04 s | 11.49 s | 8.88 s |
-| tam/broken_accessibility | 9.20 s | **3.18 s** | 3.37 s | 23.02 s | 13.08 s | 5.16 s | 11.29 s | 12.21 s |
+| tam/broken_accessibility | 9.20 s | 3.18 s | **3.02 s** | 23.02 s | 13.08 s | 5.16 s | 11.29 s | 12.20 s |
 | tam/choice_controls | 14.80 s | 3.86 s | **3.46 s** | 27.12 s | 14.27 s | 5.84 s | 13.07 s | 11.59 s |
-| tam/control_inventory | 16.42 s | 11.87 s | 10.66 s | 58.70 s | — | **10.35 s** | 19.75 s | 25.31 s |
+| tam/control_inventory | 16.42 s | 11.67 s | **10.49 s** | 58.70 s | — | 10.82 s | 19.75 s | 23.86 s |
 | tam/debounced_search | 10.46 s | 5.11 s | **4.75 s** | 28.51 s | 16.71 s | 6.76 s | 12.99 s | 14.36 s |
 | tam/error_recovery | 13.17 s | 7.07 s | **6.20 s** | 30.97 s | 18.11 s | 9.95 s | 18.09 s | 14.25 s |
 | tam/flattened_login | 11.44 s | 6.98 s | **6.60 s** | 35.51 s | 18.74 s | 7.81 s | 14.62 s | 18.41 s |
@@ -300,8 +300,8 @@ emulator-5554: sdk_gphone64_x86_64 Android 16 (API 36), x86_64 emulator, softwar
 | tam/text_input_variations | 15.26 s | 7.56 s | **6.37 s** | 36.39 s | 16.66 s | **6.47 s** | 13.06 s | 19.45 s |
 | tam/vision_only | 10.50 s | 3.47 s | **3.11 s** | 24.70 s | 14.05 s | 5.96 s | 13.62 s | — |
 | tam/webview_accessibility | 19.34 s | 7.37 s | **6.81 s** | 34.59 s | 21.07 s | 9.41 s | 16.25 s | 16.61 s |
-| tam/Whole app suite (sum) | — | 157.86 s | **126.10 s** | — | — | 472.81 s | 396.87 s | — |
-| tam/App flows passed | 94% | **100%** | **100%** | 95% | 94% | **99%** | **100%** | 85% |
+| tam/Whole app suite (sum) | — | 157.66 s | **125.56 s** | — | — | 473.27 s | 396.87 s | — |
+| tam/App flows passed | 94% | **100%** | **100%** | 95% | 94% | **100%** | **100%** | 85% |
 
 </details>
 
