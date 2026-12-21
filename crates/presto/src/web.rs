@@ -2463,11 +2463,20 @@ impl Device for WebDevice {
         let hint = if hint_on { settle_hint(self.expects.as_deref(), self.expects_id.as_deref(), self.last.as_ref()) } else { "null, null".to_string() };
         let deadline = Instant::now() + timeout;
         let mut changed = false;
+        let mut nap = false;
         loop {
             self.pump()?;
             if self.dialog.is_some() {
                 // The page is held by its dialog: the screen will not change until it is answered.
                 return Ok(Settled { changed: true, timed_out: false });
+            }
+            if std::mem::take(&mut nap) {
+                // No tracker yet (a document still coming): looked for again shortly. The nap
+                // follows the look for a dialog (the wait may have failed because one opened,
+                // as in Safari: "unexpected alert open"), so a dialog open ends the settle with
+                // no sleep (a 10 ms sleep took 45-65 ms on the CI Mac).
+                std::thread::sleep(SETTLE_POLL);
+                continue;
             }
             // A tab just opened still on its blank first document is not still: its page is
             // waited for (as the page that opened it would have waited, up to OPENED_WAIT).
@@ -2503,17 +2512,7 @@ impl Device for WebDevice {
             if Instant::now() >= deadline {
                 return Ok(Settled { changed, timed_out: true });
             }
-            if state.is_null() {
-                // No tracker yet (a document still coming): looked for again shortly. But the
-                // wait may have failed because a dialog opened (Safari: "unexpected alert
-                // open"), whose opening is queued by now: look at once, and a dialog open ends
-                // the settle at the loop's top with no sleep (a 10 ms sleep took 45-65 ms on the
-                // CI Mac). Otherwise it sleeps as before, so the poll is no faster than 10 ms.
-                self.pump()?;
-                if self.dialog.is_none() {
-                    std::thread::sleep(SETTLE_POLL);
-                }
-            }
+            nap = state.is_null();
         }
     }
 
