@@ -51,7 +51,13 @@ REWRITES = {
     # Run 50627848030: Maestro's own scroll reached the Claim button in 5 of 5 runs; presto's did not
     # move the feed. #404's 16 swipes first made Maestro's search fail in 0 of 5 (run 50619215102), so
     # the flow has none: the search alone, with the longer wait.
-    "infinite_scroll": [("- scrollUntilVisible:\n    element: Claim\n", "- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n")],
+    # Run 50691816312: both tools found the button and tapped it, and the page never said it was claimed:
+    # a touch on a feed that is still gliding only stops it, so the button is tapped twice (a second tap
+    # on a claimed ticket changes nothing).
+    "infinite_scroll": [
+        ("- scrollUntilVisible:\n    element: Claim\n", "- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n"),
+        ("- tapOn: Claim\n", "- tapOn: Claim\n- tapOn: Claim\n"),
+    ],
     # The tree names a button by its aria-label, and this page's labels lie on purpose: the button
     # that says Pay now is "Cancel order" there, the field that says Amount is "Reference" (the
     # first of that name), and Submit payment is "Discard draft". The tree is what both tools read.
@@ -81,6 +87,12 @@ REWRITES = {
         ("- assertVisible: Step 3 of 5\n", "- assertVisible: Profile\n"),
         ("- assertVisible: Step 4 of 5\n", "- assertVisible: Preferences\n"),
         ("- assertVisible: Step 5 of 5\n", "- assertVisible: Review\n"),
+        # Run 50691816312: a Tab typed after a field took the focus and the keyboard away (Email and Phone
+        # stayed empty), while a tap on a label and one Tab reached the Full name box. Each field is reached so.
+        ("- pressKey: Tab\n- inputText: maria.novak@example.com\n", "- tapOn: Email\n- pressKey: Tab\n- inputText: maria.novak@example.com\n"),
+        ("- pressKey: Tab\n- inputText: +48 601 222 333\n", "- tapOn: Phone\n- pressKey: Tab\n- inputText: +48 601 222 333\n"),
+        ("- pressKey: Tab\n- inputText: Warsaw\n", "- tapOn: City\n- pressKey: Tab\n- inputText: Warsaw\n"),
+        ("- pressKey: Tab\n- inputText: 00-585\n", "- tapOn: Postal code\n- pressKey: Tab\n- inputText: 00-585\n"),
         # Temporary (the files are in /tmp/presto-shots, which the workflow uploads): pictures of where a field tap leaves the page and of what the Tabs did.
         ("- tapOn: Full name\n", "- tapOn: Full name\n- takeScreenshot: /tmp/presto-shots/dbg-wizard-after-label-tap-${Date.now()}\n"),
         ("- inputText: Maria Novak\n", "- inputText: Maria Novak\n- takeScreenshot: /tmp/presto-shots/dbg-wizard-after-first-input-${Date.now()}\n"),
@@ -88,7 +100,7 @@ REWRITES = {
     ],
     # Temporary: pictures of the prompt before and after the code is typed.
     "native_dialogs": [
-        ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- takeScreenshot: /tmp/presto-shots/dbg-dialog-prompt-${Date.now()}\n- inputText: GIFT-7\n- takeScreenshot: /tmp/presto-shots/dbg-dialog-typed-${Date.now()}\n"),
+        ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- takeScreenshot: /tmp/presto-shots/dbg-dialog-prompt-${Date.now()}\n- tapOn:\n    point: 50%,47%\n- inputText: GIFT-7\n- takeScreenshot: /tmp/presto-shots/dbg-dialog-typed-${Date.now()}\n"),
     ],
     "debounced_search": [
         ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),

@@ -15,9 +15,11 @@ appId: com.apple.mobilesafari
 - pressKey: Tab
 - inputText: Maria Novak
 - takeScreenshot: /tmp/presto-shots/dbg-wizard-after-first-input-${Date.now()}
+- tapOn: Email
 - pressKey: Tab
 - inputText: maria.novak@example.com
 - takeScreenshot: /tmp/presto-shots/dbg-wizard-after-second-input-${Date.now()}
+- tapOn: Phone
 - pressKey: Tab
 - inputText: +48 601 222 333
 - scrollUntilVisible:
@@ -27,8 +29,10 @@ appId: com.apple.mobilesafari
 - tapOn: Street
 - pressKey: Tab
 - inputText: Krucza 12
+- tapOn: City
 - pressKey: Tab
 - inputText: Warsaw
+- tapOn: Postal code
 - pressKey: Tab
 - inputText: 00-585
 - tapOn: Choose

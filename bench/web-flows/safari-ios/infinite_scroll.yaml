@@ -10,4 +10,5 @@ appId: com.apple.mobilesafari
     timeout: 60000
 - assertVisible: Golden Ticket
 - tapOn: Claim
+- tapOn: Claim
 - assertVisible: Golden Ticket claimed

@@ -10,6 +10,8 @@ appId: com.apple.mobilesafari
 - tapOn: OK
 - assertVisible: Enter your gift code
 - takeScreenshot: /tmp/presto-shots/dbg-dialog-prompt-${Date.now()}
+- tapOn:
+    point: 50%,47%
 - inputText: GIFT-7
 - takeScreenshot: /tmp/presto-shots/dbg-dialog-typed-${Date.now()}
 - tapOn: OK

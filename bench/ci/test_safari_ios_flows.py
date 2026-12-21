@@ -136,6 +136,30 @@ class Translation(unittest.TestCase):
         titles = re.findall(r"^- assertVisible: (Account|Street|Profile|Preferences|Review)$", text, re.M)
         self.assertEqual(titles, ["Account", "Street", "Profile", "Preferences", "Review"])
 
+    # Run 50691816312, presto's screenshots: a tap on the first label and one Tab put the cursor in the
+    # Full name box (keyboard up), but the Tab after the typing took the focus and the keyboard away, and
+    # the next text went nowhere (Email and Phone stayed empty). What worked is a tap on a label and one
+    # Tab, so each field is reached that way.
+    def test_each_wizard_field_is_reached_by_a_tap_on_its_label_and_one_tab(self):
+        text = flows.translate("onboarding_wizard")
+        self.assertNotRegex(text, r"- inputText: .*\n(- takeScreenshot: .*\n)?- pressKey: Tab\n")
+        for label, value in (("Email", "maria.novak@example.com"), ("Phone", "+48 601 222 333"), ("City", "Warsaw"), ("Postal code", "00-585")):
+            self.assertRegex(text, rf"- tapOn: {label}\n- pressKey: Tab\n- inputText: {re.escape(value)}\n")
+
+    # Run 50691816312, presto's screenshots: the prompt's box has no cursor and no keyboard when the
+    # code is typed, so the text went nowhere ("Invalid gift code" in both tools). The box is tapped first.
+    def test_the_prompts_box_is_tapped_before_the_gift_code_is_typed(self):
+        text = flows.translate("native_dialogs")
+        m = re.search(r"- assertVisible: Enter your gift code\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: (\d+)%,(\d+)%\n(?:- takeScreenshot: .*\n)?- inputText: GIFT-7\n", text)
+        self.assertIsNotNone(m, text)
+        self.assertTrue(40 <= int(m.group(1)) <= 60 and 44 <= int(m.group(2)) <= 50, m.groups())
+
+    # Run 50691816312: both tools found the Claim button and tapped it, and the page never said it was
+    # claimed: a touch while the feed is still gliding only stops it, so the button is tapped twice.
+    def test_the_claim_button_is_tapped_twice_the_first_may_only_stop_the_glide(self):
+        text = flows.translate("infinite_scroll")
+        self.assertIn("- tapOn: Claim\n- tapOn: Claim\n", text)
+
     def test_a_sheet_in_front_of_the_login_page_is_dismissed_before_the_email_is_typed(self):
         # In the failing runs a "Not Now" sheet took the email; it is an optional tap, so a run
         # without the sheet only waits a moment.
