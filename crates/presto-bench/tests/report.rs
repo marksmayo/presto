@@ -471,3 +471,60 @@ fn the_web_tools_link_to_their_repositories_too() {
         }
     }
 }
+
+/// The sample's runs, renamed to `names` (one for each of its three tools).
+fn results_named(names: [&str; 3]) -> Results {
+    let mut r = results();
+    for run in &mut r.runs {
+        let k = r.tools.iter().position(|t| *t == run.tool).unwrap();
+        run.tool = names[k].to_string();
+    }
+    r.statics = r.statics.into_iter().enumerate().map(|(k, (_, s))| (names[k].to_string(), s)).collect();
+    r.tools = names.iter().map(|s| s.to_string()).collect();
+    r
+}
+
+#[test]
+fn a_tool_with_no_repository_is_named_plain_and_e2e_and_argent_link_to_theirs() {
+    let r = results_named(["e2e", "argent", "mystery-tool"]);
+    let none = FeatureMatrix { tools: vec![], categories: vec![] };
+    let h = render(&r, &none);
+    let table = &h[h.find("id=\"overall\"").expect("overall table")..];
+    let table = &table[..table.find("</table>").unwrap()];
+    assert!(table.contains(r#"<a href="https://github.com/tester-army/e2e">e2e</a>"#), "{table}");
+    assert!(table.contains(r#"<a href="https://github.com/software-mansion/argent">argent</a>"#), "{table}");
+    assert!(table.contains("mystery-tool") && !table.contains(">mystery-tool</a>"), "no link for a tool with no repository: {table}");
+    // The README's tables the same: a link where there is a repository, the bare name where not.
+    let md = presto_bench::report::readme_summary(&r, &none);
+    assert!(md.contains("| [e2e](https://github.com/tester-army/e2e) |"), "{md}");
+    assert!(md.contains("| [argent](https://github.com/software-mansion/argent) |"), "{md}");
+    assert!(md.contains("| mystery-tool |") && !md.contains("[mystery-tool]"), "{md}");
+}
+
+#[test]
+fn the_readme_says_when_results_are_partial_and_on_which_device() {
+    let mut r = results();
+    r.meta.insert("Status".into(), "Partial: 3 of 8 scenarios".into());
+    r.meta.insert("Device".into(), "Pixel 7 emulator".into());
+    let md = presto_bench::report::readme_summary(&r, &features());
+    assert!(md.starts_with("> **Partial results.** Partial: 3 of 8 scenarios\n"), "{md}");
+    assert!(md.contains(" Device: Pixel 7 emulator. Written by `presto-bench report`"), "{md}");
+    let plain = presto_bench::report::readme_summary(&results(), &features());
+    assert!(!plain.contains("Partial results") && !plain.contains("Device:"), "{plain}");
+}
+
+#[test]
+fn a_fields_section_names_its_device_and_host() {
+    let mut r = results();
+    r.meta.insert("Device".into(), "Pixel 7 emulator".into());
+    r.meta.insert("Host".into(), "ubuntu-24.04".into());
+    let fields = vec![presto_bench::fields::Field { name: "Android (Linux runner)".into(), results: r }];
+    let md = presto_bench::report::readme_fields_summary(&fields, &features(), "docs/bench");
+    let section = &md[md.find("### Android (Linux runner)").unwrap()..];
+    assert!(section.contains("\nPixel 7 emulator; ubuntu-24.04.\n"), "{section}");
+    let mut only_host = results();
+    only_host.meta.insert("Host".into(), "ubuntu-24.04".into());
+    let fields = vec![presto_bench::fields::Field { name: "Android (Linux runner)".into(), results: only_host }];
+    let md = presto_bench::report::readme_fields_summary(&fields, &features(), "docs/bench");
+    assert!(md.contains("\nubuntu-24.04.\n"), "{md}");
+}
