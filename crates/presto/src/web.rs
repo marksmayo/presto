@@ -2504,8 +2504,17 @@ impl Device for WebDevice {
                 return Ok(Settled { changed, timed_out: true });
             }
             if state.is_null() {
-                // No tracker yet (a document still coming): looked for again shortly.
-                std::thread::sleep(SETTLE_POLL);
+                // No tracker yet (a document still coming): looked for again shortly. But the
+                // wait may have failed because a dialog opened (Safari: "unexpected alert
+                // open"), whose opening is queued by now: look at once, and a dialog open ends
+                // the settle at the loop's top with no sleep (a 10 ms sleep took 45-65 ms on the
+                // CI Mac). Otherwise it sleeps as before, so the poll is no faster than 10 ms.
+                self.pump()?;
+                let open = self.dialog.is_some();
+                crate::phases::Steps::run().mark(if open { "settle: dialog open, no sleep" } else { "settle: no tracker, sleep" });
+                if !open {
+                    std::thread::sleep(SETTLE_POLL);
+                }
             }
         }
     }
