@@ -1321,18 +1321,14 @@ fn until_expression(quiet: Duration, up_to: Duration, hint: &str, screen: Option
 /// or hint holding the text in any case, none with the id in any case. Nothing read, nothing to
 /// look for: none.
 fn settle_hint(text: Option<&str>, id: Option<&str>, before: Option<&ScreenTree>) -> String {
-    const NONE: &str = "null, null";
-    let Some(before) = before else { return NONE.to_string() };
-    if text.is_none() && id.is_none() {
-        return NONE.to_string();
-    }
     let lower = text.map(str::to_lowercase);
-    let seen = before.elements.iter().any(|e| {
-        lower.as_deref().is_some_and(|t| [&e.text, &e.desc, &e.hint].iter().any(|v| v.to_lowercase().contains(t))) || id.is_some_and(|id| e.id.eq_ignore_ascii_case(id))
+    let seen = before.is_none_or(|before| {
+        before.elements.iter().any(|e| {
+            lower.as_deref().is_some_and(|t| [&e.text, &e.desc, &e.hint].iter().any(|v| v.to_lowercase().contains(t))) || id.is_some_and(|id| e.id.eq_ignore_ascii_case(id))
+        })
     });
-    if seen {
-        return NONE.to_string();
-    }
+    // Nothing to wait for, or it shows already: no hint.
+    let (text, id) = if seen { (None, None) } else { (text, id) };
     let js = |v: Option<&str>| v.map_or_else(|| "null".to_string(), |v| Value::from(v).to_string());
     format!("{}, {}", js(text), js(id))
 }
