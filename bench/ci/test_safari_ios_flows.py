@@ -11,6 +11,9 @@ spec.loader.exec_module(flows)
 
 
 CONTINUE = "- tapOn:\n    text: Continue\n    optional: true\n"
+TO_TOP = r"- repeat:\n    times: (\d+)\n    while:\n      notVisible: Onboarding Wizard\n    commands:\n      - swipe:\n          start: 50%,\d+%\n          end: 50%,\d+%\n          duration: \d+\n- swipe:\n    start: 50%,\d+%\n    end: 50%,\d+%\n    duration: \d+\n"
+# Check run 50748069742: the key bar's Next, Previous and Done are named in both tools' trees; the space key is an id, not a text.
+RETRY_NAME = r"(?:- repeat:\n    times: \d+\n    while:\n      notVisible:\n        id: space\n    commands:\n      - tapOn:\n          point: \d+%,\d+%\n)?"
 
 
 class Translation(unittest.TestCase):
@@ -175,25 +178,34 @@ class Translation(unittest.TestCase):
         self.assertNotIn("- tapOn: Full name\n", text)
         self.assertNotIn("- tapOn: Email\n", text)
         self.assertNotIn("- tapOn: Phone\n", text)
-        m = re.search(r"- tapOn:\n    point: (\d+)%,(\d+)%\n(?:- takeScreenshot: .*\n)?- inputText: Maria Novak\n", text)
+        m = re.search(r"- tapOn:\n    point: (\d+)%,(\d+)%\n" + RETRY_NAME + r"(?:- takeScreenshot: .*\n)?- inputText: Maria Novak\n", text)
         self.assertIsNotNone(m, text)
         self.assertTrue(40 <= int(m.group(1)) <= 60 and 76 <= int(m.group(2)) <= 80, m.groups())
         arrow = r"- tapOn:\n    point: 24%,58%\n"
         self.assertRegex(text, rf"- inputText: Maria Novak\n(?:- takeScreenshot: .*\n)?{CONTINUE}{arrow}- inputText: maria.novak@example.com\n(?:- takeScreenshot: .*\n)?{arrow}- inputText: \+48 601 222 333\n")
 
-    # Check run 50727416851 (4 iterations of 5 per tool failed here): step 2's first field was a guess (40%).
-    # The page is not where step 1 left it (presto: Street at 166 pt, Maestro: 292 pt), and 40% was the City
-    # field in Maestro's picture, so Krucza 12 went into City and the arrows moved on from there: Street
-    # stayed empty ("Street does not match the brief", 10 of 10 runs). The page is swiped to its top first,
-    # where Street's box is at 359 to 420 pt of 896 (40 to 47%), and tapped there.
-    def test_step_two_is_swiped_to_the_top_so_the_street_box_is_where_it_is_tapped(self):
+    # Check run 50748069742: Maestro 9 of 10 and presto 4 of 11 got to step 2 (Street asserted) and then the two
+    # bare swipes down took the page to its top and pulled it past: Safari's pull-to-refresh reloaded the wizard
+    # (step 1, every field empty, in the picture after the swipes; "Choose" not on the page, 10 of 10 failed
+    # there). Each swipe is now short and slow, in a loop that stops when the page title is in sight, followed by
+    # one small nudge to the very top: nothing pulls far past the top. Street's box is then at 359 to 420 pt of 896.
+    def test_step_two_is_taken_to_its_top_by_short_slow_swipes_that_stop_at_the_title(self):
         text = flows.translate("onboarding_wizard")
-        swipe = r"- swipe:\n    start: 50%,\d+%\n    end: 50%,\d+%\n"
-        m = re.search(r"- assertVisible: Street\n(?:" + swipe + r"){2}- waitForAnimationToEnd\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: (\d+)%,(\d+)%\n", text)
+        m = re.search(r"- assertVisible: Street\n" + TO_TOP + r"- waitForAnimationToEnd\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: (\d+)%,(\d+)%\n", text)
         self.assertIsNotNone(m, text)
-        self.assertTrue(40 <= int(m.group(1)) <= 60 and 41 <= int(m.group(2)) <= 45, m.groups())
-        for start, end in re.findall(r"- swipe:\n    start: 50%,(\d+)%\n    end: 50%,(\d+)%\n", text):
+        self.assertTrue(40 <= int(m.group(2)) <= 60 and 41 <= int(m.group(3)) <= 45, m.groups())
+
+    def test_no_swipe_of_the_wizard_is_bare_or_longer_than_a_fifth_of_the_screen_or_quick(self):
+        text = flows.translate("onboarding_wizard")
+        swipes = re.findall(r"- swipe:\n( +)start: 50%,(\d+)%\n +end: 50%,(\d+)%\n +duration: (\d+)\n", text)
+        self.assertEqual(len(swipes), 4, "two swipes (the loop's and the nudge) at each of the two page tops")
+        self.assertEqual(text.count("- swipe:"), len(swipes), "every swipe has a duration")
+        for indent, start, end, duration in swipes:
             self.assertLess(int(start), int(end), "a finger moving down takes the page to its top")
+            self.assertLessEqual(int(end) - int(start), 20)
+            self.assertGreaterEqual(int(duration), 1000, "slow: a quick swipe glides on past the top")
+        self.assertEqual(text.count("- swipe:\n    "), 2, "the two nudges are outside any loop")
+        self.assertEqual(text.count("      - swipe:\n"), 2, "the two loops")
 
     def test_the_address_fields_are_reached_the_same_way_and_the_keyboard_is_put_away_before_the_country(self):
         text = flows.translate("onboarding_wizard")
@@ -201,7 +213,7 @@ class Translation(unittest.TestCase):
         self.assertNotIn("- tapOn: City\n", text)
         self.assertNotIn("- tapOn: Postal code\n", text)
         arrow = r"- tapOn:\n    point: 24%,58%\n"
-        self.assertRegex(text, r"- inputText: Krucza 12\n(?:- takeScreenshot: .*\n)?" + CONTINUE + arrow + r"- inputText: Warsaw\n" + arrow + r"- inputText: 00-585\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: 89%,58%\n- tapOn: Choose\n")
+        self.assertRegex(text, r"- inputText: Krucza 12\n(?:- takeScreenshot: .*\n)?" + CONTINUE + arrow + r"- inputText: Warsaw\n" + arrow + r"- inputText: 00-585\n(?:- takeScreenshot: .*\n)?- tapOn: Done\n- tapOn: Choose\n")
 
     # Check run 50727416851, presto's picture: iOS puts its "Speed up your typing" tip over the keyboard the
     # first time one is up in step 2, which covers the arrow bar (516 pt); its Continue button closes it.
@@ -217,7 +229,7 @@ class Translation(unittest.TestCase):
         text = flows.translate("onboarding_wizard")
         self.assertNotIn("- pressKey: Tab\n", text)
         self.assertNotIn("- tapOn: Support PIN from the brief\n", text)
-        guarded = re.findall(r"- runFlow:\n    when:\n      notVisible: space\n    commands:\n      - tapOn:\n          point: 94%,(\d+)%\n      - inputText: '8412'\n", text)
+        guarded = re.findall(r"- runFlow:\n    when:\n      notVisible:\n        id: space\n    commands:\n      - tapOn:\n          point: 94%,(\d+)%\n      - inputText: '8412'\n", text)
         ys = [int(y) for y in guarded]
         self.assertGreaterEqual(len(ys), 8, text)
         self.assertEqual(ys, sorted(ys))
@@ -225,6 +237,36 @@ class Translation(unittest.TestCase):
         self.assertTrue(ys[0] <= 40 and ys[-1] >= 68, ys)
         self.assertEqual(text.count("inputText: '8412'"), len(ys), "typed after each tap, in the same guarded step")
         self.assertIn("- takeScreenshot: dbg-wizard-review-top", text)
+
+    # Check run 50748069742: the keyboard's space key is the id "space" with the text " " (both trees), so
+    # `notVisible: space` (a text) was true with the keyboard up: every guarded tap would have typed 8412 again.
+    def test_the_keyboard_is_known_by_the_space_keys_id_not_a_text(self):
+        for name in flows.FLOWS:
+            self.assertNotIn("notVisible: space\n", flows.translate(name), name)
+
+    def test_the_review_page_is_taken_to_its_top_the_same_way_and_the_keyboard_put_away_after_the_pin(self):
+        text = flows.translate("onboarding_wizard")
+        self.assertRegex(text, r"- takeScreenshot: dbg-wizard-review-\$\{Date.now\(\)\}\n" + TO_TOP + r"- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-review-top-")
+        self.assertRegex(text, r"- takeScreenshot: dbg-wizard-pin-typed-\$\{Date.now\(\)\}\n- tapOn: Done\n- tapOn:\n    text: 'Off'\n    rightOf: I confirm")
+
+    # Check run 50748069742, presto's tree with the keyboard up: the key bar has its own "Previous", "Next" and
+    # "Done", so `tapOn: Next` (and the scroll to it, finished at 0 ms) was the bar's down arrow: the page's Next
+    # was never pressed (presto-3: still step 1, keyboard up, all three fields filled).
+    def test_the_keyboard_is_put_away_by_its_done_before_the_pages_next_is_pressed(self):
+        text = flows.translate("onboarding_wizard")
+        self.assertRegex(text, r"- inputText: \+48 601 222 333\n(?:- takeScreenshot: .*\n)?- tapOn: Done\n- scrollUntilVisible:\n    element: Next\n- tapOn: Next\n- assertVisible: Street\n")
+
+    # Check run 50748069742, presto-0: the tap on the name box brought no keyboard up (Full name stayed empty,
+    # "Full name does not match the brief"); it is tapped again, twice at most, while no space key is on screen.
+    def test_the_name_box_is_tapped_again_while_there_is_no_keyboard(self):
+        text = flows.translate("onboarding_wizard")
+        self.assertIn("- tapOn:\n    point: 50%,77%\n- repeat:\n    times: 2\n    while:\n      notVisible:\n        id: space\n    commands:\n      - tapOn:\n          point: 50%,77%\n", text)
+
+    # Check run 50748069742: every rewarm of presto found the page blank (OpenLink 23 to 36 s, "Account" never
+    # there) after a failed run, as in infinite_scroll.
+    def test_the_wizards_link_is_opened_again_while_the_page_is_blank(self):
+        text = flows.translate("onboarding_wizard")
+        self.assertIn("- repeat:\n    times: 3\n    while:\n      notVisible: Onboarding Wizard\n    commands:\n      - openLink: http://127.0.0.1:4280/e/onboarding-wizard\n- assertVisible: Account\n", text)
 
     # Check run 50727416851, Maestro's last picture: its tree has "Order placed with code " and "GIFT-7" as two
     # elements, so the whole message matched none (5 of 5 runs failed on the last assert, with it on the screen).
