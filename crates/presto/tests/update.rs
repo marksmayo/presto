@@ -1,7 +1,7 @@
 //! `presto update`: finds the latest release, checks the download against its checksum, and
 //! replaces the running binary.
 
-use presto::update::{asset_for, is_newer, parse_release, sha256_hex};
+use presto::update::{asset_for, is_newer, parse_release, sha256_hex, windows_tar};
 
 const RELEASE: &str = r#"{
   "tag_name": "v0.2.0",
@@ -331,4 +331,11 @@ fn a_binary_that_is_not_there_to_replace_is_an_error() {
     std::fs::write(&new, "new").unwrap();
     assert!(presto::update::replace(&dir.path().join("missing"), &new, true).is_err());
     assert!(presto::update::replace(&dir.path().join("missing"), &dir.path().join("also-missing"), false).is_err());
+}
+
+#[test]
+fn windows_runs_the_systems_own_tar_not_one_found_on_the_path() {
+    let tar = |root: Option<&str>| windows_tar(root.map(std::ffi::OsStr::new)).to_string_lossy().replace('\\', "/");
+    assert_eq!(tar(Some("D:/Windows")), "D:/Windows/System32/tar.exe");
+    assert_eq!(tar(None), "C:/Windows/System32/tar.exe");
 }
