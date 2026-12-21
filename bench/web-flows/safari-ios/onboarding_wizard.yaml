@@ -11,14 +11,14 @@ appId: com.apple.mobilesafari
 # in it). A toggle is the On/Off to the right of its label, in its row.
 - assertVisible: Account
 - tapOn: Full name
-- takeScreenshot: /tmp/presto-shots/dbg-wizard-after-label-tap-${Date.now()}
+- takeScreenshot: dbg-wizard-after-label-tap-${Date.now()}
 - pressKey: Tab
 - inputText: Maria Novak
-- takeScreenshot: /tmp/presto-shots/dbg-wizard-after-first-input-${Date.now()}
+- takeScreenshot: dbg-wizard-after-first-input-${Date.now()}
 - tapOn: Email
 - pressKey: Tab
 - inputText: maria.novak@example.com
-- takeScreenshot: /tmp/presto-shots/dbg-wizard-after-second-input-${Date.now()}
+- takeScreenshot: dbg-wizard-after-second-input-${Date.now()}
 - tapOn: Phone
 - pressKey: Tab
 - inputText: +48 601 222 333

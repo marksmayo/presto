@@ -9,11 +9,11 @@ appId: com.apple.mobilesafari
 - assertVisible: Place this order?
 - tapOn: OK
 - assertVisible: Enter your gift code
-- takeScreenshot: /tmp/presto-shots/dbg-dialog-prompt-${Date.now()}
+- takeScreenshot: dbg-dialog-prompt-${Date.now()}
 - tapOn:
     point: 50%,47%
 - inputText: GIFT-7
-- takeScreenshot: /tmp/presto-shots/dbg-dialog-typed-${Date.now()}
+- takeScreenshot: dbg-dialog-typed-${Date.now()}
 - tapOn: OK
 - assertVisible: Order placed. Thank you!
 - tapOn: OK

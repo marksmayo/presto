@@ -93,14 +93,14 @@ REWRITES = {
         ("- pressKey: Tab\n- inputText: +48 601 222 333\n", "- tapOn: Phone\n- pressKey: Tab\n- inputText: +48 601 222 333\n"),
         ("- pressKey: Tab\n- inputText: Warsaw\n", "- tapOn: City\n- pressKey: Tab\n- inputText: Warsaw\n"),
         ("- pressKey: Tab\n- inputText: 00-585\n", "- tapOn: Postal code\n- pressKey: Tab\n- inputText: 00-585\n"),
-        # Temporary (the files are in /tmp/presto-shots, which the workflow uploads): pictures of where a field tap leaves the page and of what the Tabs did.
-        ("- tapOn: Full name\n", "- tapOn: Full name\n- takeScreenshot: /tmp/presto-shots/dbg-wizard-after-label-tap-${Date.now()}\n"),
-        ("- inputText: Maria Novak\n", "- inputText: Maria Novak\n- takeScreenshot: /tmp/presto-shots/dbg-wizard-after-first-input-${Date.now()}\n"),
-        ("- inputText: maria.novak@example.com\n", "- inputText: maria.novak@example.com\n- takeScreenshot: /tmp/presto-shots/dbg-wizard-after-second-input-${Date.now()}\n"),
+        # Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where a field tap leaves the page and of what the Tabs did.
+        ("- tapOn: Full name\n", "- tapOn: Full name\n- takeScreenshot: dbg-wizard-after-label-tap-${Date.now()}\n"),
+        ("- inputText: Maria Novak\n", "- inputText: Maria Novak\n- takeScreenshot: dbg-wizard-after-first-input-${Date.now()}\n"),
+        ("- inputText: maria.novak@example.com\n", "- inputText: maria.novak@example.com\n- takeScreenshot: dbg-wizard-after-second-input-${Date.now()}\n"),
     ],
     # Temporary: pictures of the prompt before and after the code is typed.
     "native_dialogs": [
-        ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- takeScreenshot: /tmp/presto-shots/dbg-dialog-prompt-${Date.now()}\n- tapOn:\n    point: 50%,47%\n- inputText: GIFT-7\n- takeScreenshot: /tmp/presto-shots/dbg-dialog-typed-${Date.now()}\n"),
+        ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- takeScreenshot: dbg-dialog-prompt-${Date.now()}\n- tapOn:\n    point: 50%,47%\n- inputText: GIFT-7\n- takeScreenshot: dbg-dialog-typed-${Date.now()}\n"),
     ],
     "debounced_search": [
         ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),
