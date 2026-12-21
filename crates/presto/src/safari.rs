@@ -137,6 +137,42 @@ pub fn command_timing_line(method: &str, path: &str, ms: u128) -> String {
     format!("timing: wd {ms} ms {method} {}", parts.join("/"))
 }
 
+/// A phase's line for PRESTO_TIMINGS: the time since the session's start, and what happened.
+pub fn phase_line(at: Duration, what: std::fmt::Arguments) -> String {
+    format!("timing: safari {} ms {what}", at.as_millis())
+}
+
+/// The phase's line when timings are `on`, timed from `began`.
+pub fn phase_report(on: bool, began: Instant, what: std::fmt::Arguments) -> Option<String> {
+    on.then(|| phase_line(began.elapsed(), what))
+}
+
+/// A phase marked on stderr under PRESTO_TIMINGS, timed from the first mark of the run.
+pub fn mark(what: std::fmt::Arguments) {
+    static BEGAN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let on = std::env::var_os("PRESTO_TIMINGS").is_some();
+    if let Some(l) = phase_report(on, *BEGAN.get_or_init(Instant::now), what) {
+        eprintln!("{l}");
+    }
+}
+
+/// The start of a stretch to time, when PRESTO_TIMINGS is set.
+pub fn timing_start() -> Option<Instant> {
+    std::env::var_os("PRESTO_TIMINGS").map(|_| Instant::now())
+}
+
+/// A stretch's line: what it was and how long it took.
+pub fn took_line(what: &str, took: Duration) -> String {
+    format!("{what} took {} ms", took.as_millis())
+}
+
+/// A stretch begun at `began` (see `timing_start`), marked with its time when it was timed.
+pub fn mark_took(began: Option<Instant>, what: &str) {
+    if let Some(t) = began {
+        mark(format_args!("{}", took_line(what, t.elapsed())));
+    }
+}
+
 fn http_once(addr: SocketAddr, method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<(u16, String)> {
     let mut s = match idle_connection(addr) {
         Some(s) => s,
@@ -305,12 +341,17 @@ impl WebDriver {
     pub fn wait_ready_while(&self, timeout: Duration, ended: &mut dyn FnMut() -> Option<String>) -> Result<()> {
         let end = Instant::now() + timeout;
         let mut last = String::from("nothing");
+        let mut polls = 0u32;
         while Instant::now() < end {
             if let Some(how) = ended() {
                 bail!("safaridriver on {} ended before it answered ready: {how}", self.addr)
             }
+            polls += 1;
             match http(self.addr, "GET", "/status", None, Duration::from_secs(2)).and_then(|(s, b)| webdriver_value(s, &b)) {
-                Ok(v) if v["ready"] == true => return Ok(()),
+                Ok(v) if v["ready"] == true => {
+                    mark(format_args!("status ready after {polls} polls"));
+                    return Ok(());
+                }
                 Ok(v) => last = v.to_string(),
                 Err(e) => last = format!("{e:#}"),
             }
@@ -468,11 +509,13 @@ impl Safari {
         for start in 1..=STARTS {
             let port = free_port()?;
             let process = spawn(port)?;
+            mark(format_args!("safaridriver spawned (start {start})"));
             // From here a failure drops the Safari, which stops the process.
             let mut s = Safari { driver: WebDriver::new(SocketAddr::from(([127, 0, 0, 1], port))), capabilities: Value::Null, process: Some(process) };
             match s.wait_ready(ready) {
                 Ok(()) => match s.driver.new_session(always_match.clone()) {
                     Ok(capabilities) => {
+                        mark(format_args!("session created"));
                         s.capabilities = capabilities;
                         return Ok(s);
                     }
@@ -518,10 +561,13 @@ impl Drop for Safari {
     fn drop(&mut self) {
         // One session at a time: a session left open keeps the next launch from opening one.
         self.driver.timeout = self.driver.timeout.min(TEARDOWN_TIMEOUT);
+        let closing = timing_start();
         let _ = self.driver.delete_session();
+        mark_took(closing, "session delete");
         if let Some(mut p) = self.process.take() {
             p.stop();
         }
+        mark_took(closing, "close");
     }
 }
 
@@ -692,6 +738,34 @@ mod tests {
         let e = http(a, "GET", "/session/S/title", None, Duration::from_millis(200)).unwrap_err();
         std::env::remove_var("PRESTO_TIMINGS");
         assert_eq!(format!("{e:#}"), format!("safaridriver on {a} did not answer GET /session/S/title within 200ms"));
+    }
+
+    #[test]
+    fn a_phase_line_says_the_time_since_the_start_and_what_happened() {
+        assert_eq!(phase_line(Duration::from_millis(1234), format_args!("status ready after {} polls", 5)), "timing: safari 1234 ms status ready after 5 polls");
+    }
+
+    #[test]
+    fn a_phase_is_reported_only_when_timings_are_on() {
+        let began = Instant::now();
+        assert_eq!(phase_report(false, began, format_args!("x")), None);
+        assert!(phase_report(true, began, format_args!("x")).unwrap().starts_with("timing: safari "));
+        assert!(phase_report(true, began, format_args!("x")).unwrap().ends_with(" ms x"));
+    }
+
+    #[test]
+    fn a_stretchs_line_says_what_it_was_and_how_long_it_took() {
+        assert_eq!(took_line("settle sleep", Duration::from_millis(11)), "settle sleep took 11 ms");
+    }
+
+    #[test]
+    fn marks_with_timings_on_or_off_change_nothing_but_stderr() {
+        mark_took(None, "nothing timed");
+        std::env::set_var("PRESTO_TIMINGS", "1");
+        let began = timing_start();
+        mark(format_args!("a phase"));
+        mark_took(began, "a stretch");
+        std::env::remove_var("PRESTO_TIMINGS");
     }
 
     #[test]
