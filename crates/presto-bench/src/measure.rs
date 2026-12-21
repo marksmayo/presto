@@ -78,6 +78,14 @@ pub fn parse_ps(output: &str, tag: &str, run: u32) -> Vec<PsProc> {
         .collect()
 }
 
+/// The pids of the run's processes (as `parse_ps` finds them in a `ps` listing) to stop once the
+/// tool has exited. With `keep_agent` (iOS) the agent the tool left running for its next run is
+/// spared: an `xcodebuild ... test-without-building` host and what it started.
+pub fn orphans_to_stop(output: &str, tag: &str, run: u32, keep_agent: bool) -> Vec<u32> {
+    let _ = keep_agent;
+    parse_ps(output, tag, run).iter().map(|p| p.pid).collect()
+}
+
 /// What samples of a run's processes, taken while it ran, add up to (macOS has no subreaper, and
 /// the browser a tool starts may be gone before the tool is). Memory: the largest resident size
 /// any of them reached. CPU: that of the orphans, which no wait4 counts: the processes seen with

@@ -1,7 +1,7 @@
 //! Measuring tool runs.
 
 use std::time::{Duration, Instant};
-use presto_bench::measure::{parse_cputime, parse_ps, parse_time_line, run, run_for, total_cpu, PsProc, Runner, Seen};
+use presto_bench::measure::{orphans_to_stop, parse_cputime, parse_ps, parse_time_line, run, run_for, total_cpu, PsProc, Runner, Seen};
 
 #[test]
 fn gnu_time_output_is_read_from_among_other_lines() {
@@ -90,6 +90,38 @@ fn a_ps_listing_gives_the_processes_carrying_a_runs_tag() {
     assert_eq!(found[1].ppid, 101);
     assert_eq!(found[1].rss_kb, 180_000.0);
     assert_eq!(found[1].cpu_ms, 754_560.0);
+}
+
+const IOS_LISTING: &str = "\
+  201     1  90000   0:00.50 /usr/bin/xcodebuild -xctestrun /x/agent.xctestrun test-without-building -destination id=U PRESTO_BENCH_RUN=9-1 HOME=/Users/x
+  202   201 120000   0:03.00 /Xcode/XCBBuildService PRESTO_BENCH_RUN=9-1
+  203   202   5000   0:00.10 /Xcode/helper PRESTO_BENCH_RUN=9-1
+  204     1  70000   0:01.00 /usr/bin/xcodebuild -xctestrun /y test-without-building -destination id=U PRESTO_BENCH_RUN=9-2
+  205     1   4000   0:00.20 /usr/bin/vibium serve PRESTO_BENCH_RUN=9-1
+  206     1   4000   0:00.20 /usr/bin/xcodebuild -version PRESTO_BENCH_RUN=9-1
+  207     1   4000   0:00.20 /bin/sh -c echo test-without-building PRESTO_BENCH_RUN=9-1
+  208     1   4000   0:00.20 /usr/bin/awk xcodebuild test-without-building PRESTO_BENCH_RUN=9-1
+  299    50   6000   0:02.00 /bin/tool PRESTO_BENCH_RUN=9-1
+";
+
+#[test]
+fn without_keep_agent_every_orphan_of_the_run_is_stopped() {
+    assert_eq!(orphans_to_stop(IOS_LISTING, "9-1", 299, false), vec![201, 202, 203, 205, 206, 207, 208]);
+}
+
+#[test]
+fn with_keep_agent_the_xcodebuild_host_and_what_it_started_are_spared_and_the_rest_stopped() {
+    // The host (201), its build service (202) and that one's helper (203) stay; another tool's
+    // run (9-2) is not this run's; an xcodebuild that is no test host, a shell that only
+    // mentions it and an unrelated process are stopped.
+    assert_eq!(orphans_to_stop(IOS_LISTING, "9-1", 299, true), vec![205, 206, 207, 208]);
+}
+
+#[test]
+fn with_keep_agent_and_no_agent_left_everything_is_stopped() {
+    let out = "  301     1  4000   0:00.20 /usr/bin/vibium serve PRESTO_BENCH_RUN=9-1\n";
+    assert_eq!(orphans_to_stop(out, "9-1", 299, true), vec![301]);
+    assert!(orphans_to_stop("", "9-1", 299, true).is_empty());
 }
 
 fn proc(pid: u32, ppid: u32, rss_kb: f64, cpu_ms: f64) -> PsProc {
