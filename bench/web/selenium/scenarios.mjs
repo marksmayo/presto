@@ -3,6 +3,7 @@
 // waits explicitly for its element, visible, as a Selenium suite's page helpers do.
 import { By, until } from 'selenium-webdriver';
 import { scrollsByScript } from '../browser.mjs';
+import { trace } from './steptrace.mjs';
 
 const TIMEOUT = 17000;
 // An XPath string literal of t: XPath 1 has no escapes, so a text with both quotes is a concat().
@@ -30,16 +31,16 @@ async function tap(driver, by) {
   }
 }
 // Once the element with data-testid `id` reads exactly `value`.
-const testIdReads = (driver, id, value) =>
+let testIdReads = (driver, id, value) =>
   driver.wait(async () => (await (await visible(driver, By.css(`[data-testid="${id}"]`))).getText()).trim() === value, TIMEOUT, `${id} is not ${value}`);
 // Once no element `by` finds is on screen.
-const gone = (driver, by) =>
+let gone = (driver, by) =>
   driver.wait(async () => {
     for (const el of await driver.findElements(by)) if (await el.isDisplayed().catch(() => false)) return false;
     return true;
   }, TIMEOUT, 'still visible');
 // The element with the focus, once it is the one with data-testid `id`.
-const focused = (driver, id) => driver.wait(async () => (await driver.switchTo().activeElement().getAttribute('data-testid')) === id, TIMEOUT, `${id} not focused`);
+let focused = (driver, id) => driver.wait(async () => (await driver.switchTo().activeElement().getAttribute('data-testid')) === id, TIMEOUT, `${id} not focused`);
 async function type(driver, by, value) {
   const el = await visible(driver, by);
   await el.clear();
@@ -66,7 +67,7 @@ async function frame(driver, title) {
 // WebDriver BiDi preload script (run.mjs gives its driver addPreloadScript).
 const SHADOWS_OPEN = `{ const attach = Element.prototype.attachShadow;
       Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: 'open' }); }; }`;
-const openShadows = (driver) =>
+let openShadows = (driver) =>
   driver.addPreloadScript
     ? driver.addPreloadScript(`() => ${SHADOWS_OPEN}`)
     : driver.sendDevToolsCommand('Page.addScriptToEvaluateOnNewDocument', { source: SHADOWS_OPEN });
@@ -98,6 +99,9 @@ async function scrollUntilThere(driver, by, { over, timeout = 20000 } = {}) {
     else await driver.actions().scroll(0, 0, 0, step, box).perform();
   }
 }
+
+// SELENIUM_STEP_TIMES: each step helper's own wall time, printed (steptrace.mjs); unset, these stay as they are.
+({ visible, tap, testIdReads, gone, focused, type, textMatching, frame, openShadows, answerDialog, scrollUntilThere } = trace.wrapAll({ visible, tap, testIdReads, gone, focused, type, textMatching, frame, openShadows, answerDialog, scrollUntilThere }));
 
 export const SCENARIOS = {
   async login_form(driver, open) {
