@@ -85,7 +85,9 @@ fn agent_lost(e: &anyhow::Error) -> bool {
 
 /// The lines of `dumpsys package` that hold permission states, and the user headers that end
 /// a section.
-const PERMISSION_LINES: &str = "runtime permissions:|: granted=|^ *User [0-9]";
+fn permission_lines(app: &str) -> String {
+    format!("dumpsys package {} | grep -E 'runtime permissions:|: granted=|^ *User [0-9]'", sh_quote(app))
+}
 
 /// `s` as one shell word.
 fn sh_quote(s: &str) -> String {
@@ -139,7 +141,7 @@ pub fn permission_names(app: &str, ungranted: bool) -> String {
 /// on one line (`key|names`); with no stamp for the apk, listed as ever and not kept.
 fn cached_permission_names(app: &str) -> String {
     format!(
-        "f=/data/local/tmp/.pp-{app}; set -- $(cmd package path {app}); m=$(stat -c %Y%s ${{1#package:}} 2>/dev/null); k=\"$1 $m\"; read -r l <$f 2>/dev/null; if [ -n \"$m\" ] && [ \"${{l%%|*}}\" = \"$k\" ]; then echo ${{l#*|}}; else r=$(echo $({})); [ -n \"$m\" ] && echo \"$k|$r\" >$f 2>/dev/null; echo $r; fi",
+        "{{ f=/data/local/tmp/.pp-{app};set -- $(cmd package path {app});m=$(stat -c %n%Y%s ${{1#package:}});read -r k l<$f;[ \"$m\" -a \"$k\" = \"$m\" ]&&echo $l||{{ l=$(echo $({}));[ \"$m\" ]&&echo \"$m $l\">$f;echo $l;}};}} 2>/dev/null",
         permission_names(app, false)
     )
 }
@@ -742,7 +744,7 @@ impl AndroidDevice {
         if !plain_name(app) {
             bail!("unexpected app id {app}");
         }
-        let dump = self.exec_ok(&["sh", "-c", &format!("dumpsys package {app} | grep -E '{PERMISSION_LINES}'")])?;
+        let dump = self.exec_ok(&["sh", "-c", &permission_lines(app)])?;
         Ok(ungranted_runtime_permissions(&dump))
     }
 
@@ -1191,7 +1193,7 @@ impl Device for AndroidDevice {
                 continue;
             }
             let list = if all {
-                let dump = self.exec_ok(&["sh", "-c", &format!("dumpsys package {} | grep -E '{PERMISSION_LINES}'", sh_quote(app))])?;
+                let dump = self.exec_ok(&["sh", "-c", &permission_lines(app)])?;
                 runtime_permissions(&dump)
             } else {
                 android_permissions(name)
