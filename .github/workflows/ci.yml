@@ -50,7 +50,9 @@ jobs:
       - name: Build the Linux release
         run: sh bench/ci/build-linux.sh "$PWD/out-presto"
       - name: Its size
-        run: stat -c "the Linux release is %s bytes" "$PWD/out-presto"
+        run: |
+          stat -c "the Linux release is %s bytes" "$PWD/out-presto"
+          strings -a -t x "$PWD/out-presto" | grep -B3 -A3 -E 'Egyptian_Hieroglyphs|Sentence_Terminal|Cased_Letter' | head -60
       - name: It starts (no section table, still loads)
         run: $PWD/out-presto --version
       # No flow can run JavaScript without a device, so the JS tests (`${...}`, runScript,
