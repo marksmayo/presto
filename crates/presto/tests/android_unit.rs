@@ -633,3 +633,48 @@ fn the_instrumentation_makes_its_token_when_given_none_and_says_it_on_its_ready_
     assert!(main.contains("args.length > 1 ? args[1] : newToken()") && main.contains("new java.security.SecureRandom()"));
     assert!(server.contains("\" token=\" + new String(token"), "the ready line carries the token");
 }
+
+/// The `ps=$(...)` of a clear-state launch: the permission list, run here with the device's
+/// commands stood in for by functions (`cmd package path`, `stat`, `dumpsys`) and its cache
+/// kept in `dir`. Returns what it printed and how many times dumpsys ran.
+#[cfg(unix)]
+fn permission_list(dir: &std::path::Path, apk_stamp: &str) -> (String, usize) {
+    let script = launch(true);
+    let from = script.find("ps=$(").unwrap() + 5;
+    let list = &script[from..from + script[from..].find("); wait $c").unwrap()];
+    let list = list.replace("/data/local/tmp", dir.to_str().unwrap());
+    let calls = dir.join("calls");
+    let program = format!(
+        "cmd() {{ echo package:/data/app/x/base.apk; }}; stat() {{ echo {apk_stamp}; }}; \
+         dumpsys() {{ echo x >>{calls}; printf '  runtime permissions:\\n    android.permission.CAMERA: granted=false\\n    android.permission.RECORD_AUDIO: granted=true\\n  User 0: x\\n'; }}; \
+         {list}",
+        calls = calls.display()
+    );
+    let out = std::process::Command::new("sh").args(["-c", &program]).output().unwrap();
+    let dumps = std::fs::read_to_string(&calls).map(|c| c.lines().count()).unwrap_or(0);
+    (String::from_utf8_lossy(&out.stdout).trim().to_string(), dumps)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_clear_state_launch_lists_the_permissions_once_per_install() {
+    // dumpsys package is ~290 ms, most of a launch's wait before the app starts; the manifest's
+    // permissions only change with an install, which changes the apk. Kept on the device, keyed
+    // by the apk's path, time and size.
+    let dir = tempfile::tempdir().unwrap();
+    let want = "android.permission.CAMERA android.permission.RECORD_AUDIO";
+    assert_eq!(permission_list(dir.path(), "1700000000123"), (want.to_string(), 1));
+    // The same apk: read back, dumpsys not run again.
+    assert_eq!(permission_list(dir.path(), "1700000000123"), (want.to_string(), 1));
+    // Another install: listed again.
+    assert_eq!(permission_list(dir.path(), "1700000009999"), (want.to_string(), 2));
+}
+
+#[test]
+fn a_launch_that_cannot_tell_the_apk_apart_lists_the_permissions_every_time() {
+    // No apk stamp (stat failed): nothing is read from the cache or kept in it.
+    let script = launch(true);
+    assert!(script.contains("[ \"$m\" -a \"$k\" = \"$m\" ]") && script.contains("[ \"$m\" ]&&echo"), "{script}");
+    // A stop launch lists the ungranted ones, which change with each run: not cached.
+    assert!(!launch(false).contains(".pp-"), "{}", launch(false));
+}
