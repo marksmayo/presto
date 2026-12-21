@@ -83,3 +83,25 @@ fn an_agent_an_earlier_run_left_that_is_another_build_is_told_to_quit_before_a_n
     assert!(e.contains("the iOS agent exited"), "a new one was tried for: {e}");
     assert_eq!(runs(&dir, &udid), 1);
 }
+
+#[test]
+fn an_agent_an_earlier_run_left_that_is_this_build_but_no_longer_answers_is_let_go_and_a_new_one_started() {
+    let dir = fake_xcodebuild();
+    let udid = format!("start-silent-{}", std::process::id());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // The old agent: takes one connection and hangs up on it, and its port closes.
+    let old = std::thread::spawn(move || {
+        let (s, _) = listener.accept().unwrap();
+        drop(listener);
+        drop(s);
+    });
+    let build = dir.join("agent.xctestrun").to_string_lossy().into_owned();
+    let state = std::env::temp_dir().join(format!("presto-ios-agent-{udid}.json"));
+    std::fs::write(&state, serde_json::json!({"port": port, "token": "t", "build": build}).to_string()).unwrap();
+    let e = connect_error(&udid);
+    std::fs::remove_file(&state).unwrap();
+    old.join().unwrap();
+    assert!(e.contains("the iOS agent exited"), "a new one was tried for: {e}");
+    assert_eq!(runs(&dir, &udid), 1);
+}
