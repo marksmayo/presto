@@ -355,7 +355,7 @@ impl WebDriver {
                 Ok(v) => last = v.to_string(),
                 Err(e) => last = format!("{e:#}"),
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(10));
         }
         bail!("safaridriver on {} did not answer ready within {timeout:?} (last: {last})", self.addr)
     }
