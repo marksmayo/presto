@@ -138,30 +138,40 @@ pub fn command_timing_line(method: &str, path: &str, ms: u128) -> String {
 }
 
 /// A phase's line for PRESTO_TIMINGS: the time since the session's start, and what happened.
-pub fn phase_line(_at: Duration, _what: std::fmt::Arguments) -> String {
-    String::new()
+pub fn phase_line(at: Duration, what: std::fmt::Arguments) -> String {
+    format!("timing: safari {} ms {what}", at.as_millis())
 }
 
 /// The phase's line when timings are `on`, timed from `began`.
-pub fn phase_report(_on: bool, _began: Instant, _what: std::fmt::Arguments) -> Option<String> {
-    None
+pub fn phase_report(on: bool, began: Instant, what: std::fmt::Arguments) -> Option<String> {
+    on.then(|| phase_line(began.elapsed(), what))
 }
 
 /// A phase marked on stderr under PRESTO_TIMINGS, timed from the first mark of the run.
-pub fn mark(_what: std::fmt::Arguments) {}
+pub fn mark(what: std::fmt::Arguments) {
+    static BEGAN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let on = std::env::var_os("PRESTO_TIMINGS").is_some();
+    if let Some(l) = phase_report(on, *BEGAN.get_or_init(Instant::now), what) {
+        eprintln!("{l}");
+    }
+}
 
 /// The start of a stretch to time, when PRESTO_TIMINGS is set.
 pub fn timing_start() -> Option<Instant> {
-    None
+    std::env::var_os("PRESTO_TIMINGS").map(|_| Instant::now())
 }
 
 /// A stretch's line: what it was and how long it took.
-pub fn took_line(_what: &str, _took: Duration) -> String {
-    String::new()
+pub fn took_line(what: &str, took: Duration) -> String {
+    format!("{what} took {} ms", took.as_millis())
 }
 
 /// A stretch begun at `began` (see `timing_start`), marked with its time when it was timed.
-pub fn mark_took(_began: Option<Instant>, _what: &str) {}
+pub fn mark_took(began: Option<Instant>, what: &str) {
+    if let Some(t) = began {
+        mark(format_args!("{}", took_line(what, t.elapsed())));
+    }
+}
 
 fn http_once(addr: SocketAddr, method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<(u16, String)> {
     let mut s = match idle_connection(addr) {
@@ -331,12 +341,17 @@ impl WebDriver {
     pub fn wait_ready_while(&self, timeout: Duration, ended: &mut dyn FnMut() -> Option<String>) -> Result<()> {
         let end = Instant::now() + timeout;
         let mut last = String::from("nothing");
+        let mut polls = 0u32;
         while Instant::now() < end {
             if let Some(how) = ended() {
                 bail!("safaridriver on {} ended before it answered ready: {how}", self.addr)
             }
+            polls += 1;
             match http(self.addr, "GET", "/status", None, Duration::from_secs(2)).and_then(|(s, b)| webdriver_value(s, &b)) {
-                Ok(v) if v["ready"] == true => return Ok(()),
+                Ok(v) if v["ready"] == true => {
+                    mark(format_args!("status ready after {polls} polls"));
+                    return Ok(());
+                }
                 Ok(v) => last = v.to_string(),
                 Err(e) => last = format!("{e:#}"),
             }
@@ -494,11 +509,13 @@ impl Safari {
         for start in 1..=STARTS {
             let port = free_port()?;
             let process = spawn(port)?;
+            mark(format_args!("safaridriver spawned (start {start})"));
             // From here a failure drops the Safari, which stops the process.
             let mut s = Safari { driver: WebDriver::new(SocketAddr::from(([127, 0, 0, 1], port))), capabilities: Value::Null, process: Some(process) };
             match s.wait_ready(ready) {
                 Ok(()) => match s.driver.new_session(always_match.clone()) {
                     Ok(capabilities) => {
+                        mark(format_args!("session created"));
                         s.capabilities = capabilities;
                         return Ok(s);
                     }
@@ -544,10 +561,13 @@ impl Drop for Safari {
     fn drop(&mut self) {
         // One session at a time: a session left open keeps the next launch from opening one.
         self.driver.timeout = self.driver.timeout.min(TEARDOWN_TIMEOUT);
+        let closing = timing_start();
         let _ = self.driver.delete_session();
+        mark_took(closing, "session delete");
         if let Some(mut p) = self.process.take() {
             p.stop();
         }
+        mark_took(closing, "close");
     }
 }
 

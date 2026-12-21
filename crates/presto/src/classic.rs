@@ -150,19 +150,23 @@ impl<D: Driver> Classic<D> {
     fn install_until_loaded(&mut self, ctx: Option<&str>) -> bool {
         let end = std::time::Instant::now() + EARLY_LOAD_WAIT;
         let args = json!([LOADED_EXPRESSION, self.preload, false, true]);
-        loop {
+        let mut looks = 0u32;
+        let proved = loop {
+            looks += 1;
             match self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args}))) {
                 Ok(v) if v.get("value") == Some(&json!(true)) => {
                     self.preloaded.insert(ctx.unwrap_or_default().to_string());
-                    return true;
+                    break true;
                 }
-                Err(e) if e.error == HELD => return false,
+                Err(e) if e.error == HELD => break false,
                 _ => {}
             }
             if std::time::Instant::now() > end {
-                return false;
+                break false;
             }
-        }
+        };
+        crate::safari::mark(format_args!("page load looked at {looks} times, proved {proved}"));
+        proved
     }
 
     /// A dialog held a command up: told of, once, as Chrome's opening is. WebDriver tells a
@@ -251,6 +255,7 @@ impl<D: Driver> Classic<D> {
                     let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": EARLY_PAGE_LOAD_MS})));
                 }
                 let mut r = self.on(ctx, "POST", "/url", Some(&json!({"url": params["url"]})));
+                crate::safari::mark(format_args!("navigation answered"));
                 // A look that ran a script to the end proves no dialog was open (one holds scripts up).
                 let mut proved = false;
                 if early {

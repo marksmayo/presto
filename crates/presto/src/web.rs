@@ -2462,11 +2462,13 @@ impl Device for WebDevice {
         let hint_on = on_device && !self.browser.is_webdriver() && !no_change.is_zero() && self.read_since_launch;
         let hint = if hint_on { settle_hint(self.expects.as_deref(), self.expects_id.as_deref(), self.last.as_ref()) } else { "null, null".to_string() };
         let deadline = Instant::now() + timeout;
+        let began = crate::safari::timing_start();
         let mut changed = false;
         loop {
             self.pump()?;
             if self.dialog.is_some() {
                 // The page is held by its dialog: the screen will not change until it is answered.
+                crate::safari::mark_took(began, "settle ended on a dialog");
                 return Ok(Settled { changed: true, timed_out: false });
             }
             // A tab just opened still on its blank first document is not still: its page is
@@ -2505,7 +2507,9 @@ impl Device for WebDevice {
             }
             if state.is_null() {
                 // No tracker yet (a document still coming): looked for again shortly.
+                let slept = crate::safari::timing_start();
                 std::thread::sleep(SETTLE_POLL);
+                crate::safari::mark_took(slept, "settle sleep of 10 ms");
             }
         }
     }
