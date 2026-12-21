@@ -62,11 +62,13 @@ impl Js {
                 let e = start_engine(&self.platform, self.logs.clone(), self.module_dirs.clone());
                 e.ctx.with(|ctx| {
                     for (k, v) in self.pending.borrow_mut().drain(..) {
-                        ctx.globals().set(k, v).unwrap();
+                        // A read-only global (`undefined`) refuses it: left as it is, as in JavaScript.
+                        let _ = ctx.globals().set(k, v);
                     }
                     if let Some(t) = self.copied.borrow_mut().take() {
-                        let m: rquickjs::Object = ctx.globals().get("maestro").unwrap();
-                        m.set("copiedText", t).unwrap();
+                        if let Ok(m) = ctx.globals().get::<_, rquickjs::Object>("maestro") {
+                            let _ = m.set("copiedText", t);
+                        }
                     }
                 });
                 e
@@ -81,7 +83,10 @@ impl Js {
 
     pub fn set_var(&self, name: &str, value: &str) {
         match self.engine.get() {
-            Some(e) => e.ctx.with(|ctx| ctx.globals().set(name, value).unwrap()),
+            // A read-only global (`undefined`, `NaN`) refuses it: not set, as in JavaScript.
+            Some(e) => e.ctx.with(|ctx| {
+                let _ = ctx.globals().set(name, value);
+            }),
             None => {
                 // Set again (a loop's env): the value replaced in its place, not added again.
                 let mut pending = self.pending.borrow_mut();
@@ -99,8 +104,10 @@ impl Js {
     pub fn set_copied_text(&self, text: &str) {
         match self.engine.get() {
             Some(e) => e.ctx.with(|ctx| {
-                let m: rquickjs::Object = ctx.globals().get("maestro").unwrap();
-                m.set("copiedText", text).unwrap();
+                // `maestro` replaced by a script: nothing to put the text on.
+                if let Ok(m) = ctx.globals().get::<_, rquickjs::Object>("maestro") {
+                    let _ = m.set("copiedText", text);
+                }
             }),
             None => *self.copied.borrow_mut() = Some(text.to_string()),
         }
