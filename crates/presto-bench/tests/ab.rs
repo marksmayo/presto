@@ -94,3 +94,20 @@ fn the_table_reads_the_results_files_and_says_which_build_is_which() {
     assert!(command(&[]).is_err(), "no results file");
     assert!(command(&[d.path().join("missing.json").display().to_string()]).is_err());
 }
+
+#[test]
+fn a_change_is_a_percent_of_the_base_and_a_dash_where_there_is_no_base_to_compare_with() {
+    use presto_bench::ab::{render, Row, Side};
+    let side = |wall: Option<f64>| Side { runs: 3, passed: 3, wall, ..Default::default() };
+    let rows = [
+        Row { scenario: "faster".into(), base: side(Some(100.0)), pr: side(Some(90.0)), ..Default::default() },
+        Row { scenario: "zero_base".into(), base: side(Some(0.0)), pr: side(Some(10.0)), ..Default::default() },
+        Row { scenario: "no_base".into(), base: side(None), pr: side(Some(10.0)), ..Default::default() },
+    ];
+    let out = render(&rows, "pr", "base");
+    let columns = |flow: &str| -> Vec<String> { out.lines().find(|l| l.starts_with(flow)).unwrap().split_whitespace().map(String::from).collect() };
+    // flow, wall base, wall PR, change.
+    assert_eq!(columns("faster")[1..4], ["100", "90", "-10.0%"]);
+    assert_eq!(columns("zero_base")[1..4], ["0", "10", "-"]);
+    assert_eq!(columns("no_base")[1..4], ["-", "10", "-"]);
+}
