@@ -27,8 +27,6 @@ appId: com.apple.mobilesafari
     end: 50%,44%
     duration: 800
 - assertVisible: Golden Ticket
-# Temporary: where the button is when it is tapped.
-- takeScreenshot: dbg-feed-before-claim-${Date.now()}
 - tapOn: Claim
 - tapOn:
     text: Claim

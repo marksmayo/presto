@@ -178,11 +178,11 @@ class Translation(unittest.TestCase):
         self.assertNotIn("- tapOn: Full name\n", text)
         self.assertNotIn("- tapOn: Email\n", text)
         self.assertNotIn("- tapOn: Phone\n", text)
-        m = re.search(r"- tapOn:\n    point: (\d+)%,(\d+)%\n" + RETRY_NAME + r"(?:- takeScreenshot: .*\n)?- inputText: Maria Novak\n", text)
+        m = re.search(r"- tapOn:\n    point: (\d+)%,(\d+)%\n" + RETRY_NAME + r"- inputText: Maria Novak\n", text)
         self.assertIsNotNone(m, text)
         self.assertTrue(40 <= int(m.group(1)) <= 60 and 76 <= int(m.group(2)) <= 80, m.groups())
         arrow = r"- tapOn:\n    point: 24%,58%\n"
-        self.assertRegex(text, rf"- inputText: Maria Novak\n(?:- takeScreenshot: .*\n)?{CONTINUE}{arrow}- inputText: maria.novak@example.com\n(?:- takeScreenshot: .*\n)?{arrow}- inputText: \+48 601 222 333\n")
+        self.assertRegex(text, rf"- inputText: Maria Novak\n{CONTINUE}{arrow}- inputText: maria.novak@example.com\n{arrow}- inputText: \+48 601 222 333\n")
 
     # Check run 50748069742: Maestro 9 of 10 and presto 4 of 11 got to step 2 (Street asserted) and then the two
     # bare swipes down took the page to its top and pulled it past: Safari's pull-to-refresh reloaded the wizard
@@ -191,7 +191,7 @@ class Translation(unittest.TestCase):
     # one small nudge to the very top: nothing pulls far past the top. Street's box is then at 359 to 420 pt of 896.
     def test_step_two_is_taken_to_its_top_by_short_slow_swipes_that_stop_at_the_title(self):
         text = flows.translate("onboarding_wizard")
-        m = re.search(r"- assertVisible: Street\n" + TO_TOP + r"- waitForAnimationToEnd\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: (\d+)%,(\d+)%\n", text)
+        m = re.search(r"- assertVisible: Street\n" + TO_TOP + r"- waitForAnimationToEnd\n- tapOn:\n    point: (\d+)%,(\d+)%\n", text)
         self.assertIsNotNone(m, text)
         self.assertTrue(40 <= int(m.group(2)) <= 60 and 41 <= int(m.group(3)) <= 45, m.groups())
 
@@ -213,14 +213,14 @@ class Translation(unittest.TestCase):
         self.assertNotIn("- tapOn: City\n", text)
         self.assertNotIn("- tapOn: Postal code\n", text)
         arrow = r"- tapOn:\n    point: 24%,58%\n"
-        self.assertRegex(text, r"- inputText: Krucza 12\n(?:- takeScreenshot: .*\n)?" + CONTINUE + arrow + r"- inputText: Warsaw\n" + arrow + r"- inputText: 00-585\n(?:- takeScreenshot: .*\n)?- tapOn: Done\n- tapOn: Choose\n")
+        self.assertRegex(text, r"- inputText: Krucza 12\n" + CONTINUE + arrow + r"- inputText: Warsaw\n" + arrow + r"- inputText: 00-585\n- tapOn: Done\n- tapOn: Choose\n")
 
     # Check run 50727416851, presto's picture: iOS puts its "Speed up your typing" tip over the keyboard the
     # first time one is up in step 2, which covers the arrow bar (516 pt); its Continue button closes it.
     def test_the_keyboard_tip_is_closed_if_it_is_there_before_the_first_arrow_of_each_step(self):
         text = flows.translate("onboarding_wizard")
         self.assertEqual(len(re.findall(re.escape(CONTINUE), text)), 2, text)
-        self.assertRegex(text, r"- inputText: Maria Novak\n(?:- takeScreenshot: .*\n)?" + CONTINUE)
+        self.assertRegex(text, r"- inputText: Maria Novak\n" + CONTINUE)
 
     # Check run 50727416851: the PIN has no Tab to come after (the wizard's other fields found that out) and
     # its box is not in the tree while it is empty, so it is tapped by the places it can be in on the review
@@ -236,7 +236,6 @@ class Translation(unittest.TestCase):
         self.assertTrue(all(b - a <= 4 for a, b in zip(ys, ys[1:])), ys)
         self.assertTrue(ys[0] <= 40 and ys[-1] >= 68, ys)
         self.assertEqual(text.count("inputText: '8412'"), len(ys), "typed after each tap, in the same guarded step")
-        self.assertIn("- takeScreenshot: dbg-wizard-review-top", text)
 
     # Check run 50748069742: the keyboard's space key is the id "space" with the text " " (both trees), so
     # `notVisible: space` (a text) was true with the keyboard up: every guarded tap would have typed 8412 again.
@@ -246,15 +245,15 @@ class Translation(unittest.TestCase):
 
     def test_the_review_page_is_taken_to_its_top_the_same_way_and_the_keyboard_put_away_after_the_pin(self):
         text = flows.translate("onboarding_wizard")
-        self.assertRegex(text, r"- takeScreenshot: dbg-wizard-review-\$\{Date.now\(\)\}\n" + TO_TOP + r"- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-review-top-")
-        self.assertRegex(text, r"- takeScreenshot: dbg-wizard-pin-typed-\$\{Date.now\(\)\}\n- tapOn: Done\n- tapOn:\n    text: 'Off'\n    rightOf: I confirm")
+        self.assertRegex(text, TO_TOP + r"- waitForAnimationToEnd\n- runFlow:")
+        self.assertRegex(text, r"- inputText: '8412'\n- tapOn: Done\n- tapOn:\n    text: 'Off'\n    rightOf: I confirm")
 
     # Check run 50748069742, presto's tree with the keyboard up: the key bar has its own "Previous", "Next" and
     # "Done", so `tapOn: Next` (and the scroll to it, finished at 0 ms) was the bar's down arrow: the page's Next
     # was never pressed (presto-3: still step 1, keyboard up, all three fields filled).
     def test_the_keyboard_is_put_away_by_its_done_before_the_pages_next_is_pressed(self):
         text = flows.translate("onboarding_wizard")
-        self.assertRegex(text, r"- inputText: \+48 601 222 333\n(?:- takeScreenshot: .*\n)?- tapOn: Done\n- scrollUntilVisible:\n    element: Next\n- tapOn: Next\n- assertVisible: Street\n")
+        self.assertRegex(text, r"- inputText: \+48 601 222 333\n- tapOn: Done\n- scrollUntilVisible:\n    element: Next\n- tapOn: Next\n- assertVisible: Street\n")
 
     # Check run 50748069742, presto-0: the tap on the name box brought no keyboard up (Full name stayed empty,
     # "Full name does not match the brief"); it is tapped again, twice at most, while no space key is on screen.
@@ -282,7 +281,7 @@ class Translation(unittest.TestCase):
     def test_place_order_is_tapped_by_its_point_so_it_is_not_tapped_again_through_the_confirm(self):
         text = flows.translate("native_dialogs")
         self.assertNotIn("- tapOn: Place order\n", text)
-        m = re.search(r"- tapOn:\n    point: (\d+)%,(\d+)%\n(?:- takeScreenshot: .*\n)?- assertVisible: Place this order\?\n", text)
+        m = re.search(r"- tapOn:\n    point: (\d+)%,(\d+)%\n- assertVisible: Place this order\?\n", text)
         self.assertIsNotNone(m, text)
         self.assertTrue(40 <= int(m.group(1)) <= 60 and 25 <= int(m.group(2)) <= 28, m.groups())
 
@@ -290,7 +289,7 @@ class Translation(unittest.TestCase):
     # code is typed, so the text went nowhere ("Invalid gift code" in both tools). The box is tapped first.
     def test_the_prompts_box_is_tapped_before_the_gift_code_is_typed(self):
         text = flows.translate("native_dialogs")
-        m = re.search(r"- assertVisible: Enter your gift code\n(?:- takeScreenshot: .*\n)?- tapOn:\n    point: (\d+)%,(\d+)%\n(?:- takeScreenshot: .*\n)?- inputText: GIFT-7\n", text)
+        m = re.search(r"- assertVisible: Enter your gift code\n- tapOn:\n    point: (\d+)%,(\d+)%\n- inputText: GIFT-7\n", text)
         self.assertIsNotNone(m, text)
         self.assertTrue(40 <= int(m.group(1)) <= 60 and 44 <= int(m.group(2)) <= 50, m.groups())
 

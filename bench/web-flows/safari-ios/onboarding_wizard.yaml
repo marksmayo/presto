@@ -16,7 +16,6 @@ appId: com.apple.mobilesafari
     commands:
       - openLink: http://127.0.0.1:4280/e/onboarding-wizard
 - assertVisible: Account
-# Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.
 - tapOn:
     point: 50%,77%
 - repeat:
@@ -27,20 +26,16 @@ appId: com.apple.mobilesafari
     commands:
       - tapOn:
           point: 50%,77%
-- takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}
 - inputText: Maria Novak
-- takeScreenshot: dbg-wizard-after-name-${Date.now()}
 - tapOn:
     text: Continue
     optional: true
 - tapOn:
     point: 24%,58%
 - inputText: maria.novak@example.com
-- takeScreenshot: dbg-wizard-after-email-${Date.now()}
 - tapOn:
     point: 24%,58%
 - inputText: +48 601 222 333
-- takeScreenshot: dbg-wizard-after-phone-${Date.now()}
 - tapOn: Done
 - scrollUntilVisible:
     element: Next
@@ -60,12 +55,9 @@ appId: com.apple.mobilesafari
     end: 50%,48%
     duration: 1200
 - waitForAnimationToEnd
-- takeScreenshot: dbg-wizard-step2-top-${Date.now()}
 - tapOn:
     point: 50%,43%
-- takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}
 - inputText: Krucza 12
-- takeScreenshot: dbg-wizard-after-street-${Date.now()}
 - tapOn:
     text: Continue
     optional: true
@@ -75,7 +67,6 @@ appId: com.apple.mobilesafari
 - tapOn:
     point: 24%,58%
 - inputText: 00-585
-- takeScreenshot: dbg-wizard-after-postal-${Date.now()}
 - tapOn: Done
 - tapOn: Choose
 - scrollUntilVisible:
@@ -85,7 +76,6 @@ appId: com.apple.mobilesafari
     element: Next
 - tapOn: Next
 - assertVisible: Profile
-- takeScreenshot: dbg-wizard-profile-${Date.now()}
 # The calendar three decades back: years, then months.
 - assertVisible: June 2026
 - repeat:
@@ -119,7 +109,6 @@ appId: com.apple.mobilesafari
     element: Next
 - tapOn: Next
 - assertVisible: Preferences
-- takeScreenshot: dbg-wizard-preferences-${Date.now()}
 - tapOn:
     text: 'Off'
     rightOf: Product updates
@@ -145,7 +134,6 @@ appId: com.apple.mobilesafari
 - assertVisible: Krucza 12, 00-585 Warsaw, Poland
 - assertVisible: Born March 14, 1990 · Product designer · 7 years
 - assertVisible: 'Plan: Studio'
-- takeScreenshot: dbg-wizard-review-${Date.now()}
 - repeat:
     times: 20
     while:
@@ -160,7 +148,6 @@ appId: com.apple.mobilesafari
     end: 50%,48%
     duration: 1200
 - waitForAnimationToEnd
-- takeScreenshot: dbg-wizard-review-top-${Date.now()}
 - runFlow:
     when:
       notVisible:
@@ -233,7 +220,6 @@ appId: com.apple.mobilesafari
       - tapOn:
           point: 94%,72%
       - inputText: '8412'
-- takeScreenshot: dbg-wizard-pin-typed-${Date.now()}
 - tapOn: Done
 - tapOn:
     text: 'Off'

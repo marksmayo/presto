@@ -138,7 +138,6 @@ jobs:
           mkdir -p safari-debug
           if [ -d ~/.presto/tests ]; then rsync -a --exclude '*.mp4' ~/.presto/tests/ safari-debug/presto/; fi
           if [ -d ~/.maestro/tests ]; then rsync -a --exclude '*.mp4' ~/.maestro/tests/ safari-debug/maestro/; fi
-          mkdir -p safari-debug/shots; find bench -name 'dbg-*.png' -exec cp {} safari-debug/shots/ \;  # Temporary: presto's takeScreenshot files
           du -sh safari-debug || true
       - uses: ./.github/actions/upload-retry
         if: always()

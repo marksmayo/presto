@@ -7,15 +7,12 @@ appId: com.apple.mobilesafari
 # The browser's own dialogs, one after another: a confirm, a prompt, an alert.
 - tapOn:
     point: 50%,27%
-- takeScreenshot: dbg-dialog-confirm-${Date.now()}
 - assertVisible: Place this order?
 - tapOn: OK
 - assertVisible: Enter your gift code
-- takeScreenshot: dbg-dialog-prompt-${Date.now()}
 - tapOn:
     point: 50%,47%
 - inputText: GIFT-7
-- takeScreenshot: dbg-dialog-typed-${Date.now()}
 - tapOn: OK
 - assertVisible: Order placed. Thank you!
 - tapOn: Close

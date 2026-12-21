@@ -77,7 +77,6 @@ REWRITES = {
          "- repeat:\n    times: 60\n    while:\n      notVisible:\n        text: Claim\n        above: alert\n    commands:\n      - swipe:\n          start: 50%,70%\n          end: 50%,36%\n          duration: 1800\n"
          "- swipe:\n    start: 50%,55%\n    end: 50%,44%\n    duration: 800\n"
          "- assertVisible: Golden Ticket\n"
-         "# Temporary: where the button is when it is tapped.\n- takeScreenshot: dbg-feed-before-claim-${Date.now()}\n"
          "- tapOn: Claim\n- tapOn:\n    text: Claim\n    optional: true\n"),
     ],
     # The tree names a button by its aria-label, and this page's labels lie on purpose: the button
@@ -120,27 +119,24 @@ REWRITES = {
         # first, where Street's box is at 359 to 420 pt, and tapped at 43% (385 pt). iOS's "Speed up your
         # typing" tip covers the arrow bar once (its Continue closes it, when it is there).
         ("- tapOn: Full name\n- pressKey: Tab\n- inputText: Maria Novak\n- pressKey: Tab\n- inputText: maria.novak@example.com\n- pressKey: Tab\n- inputText: +48 601 222 333\n",
-         "# Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.\n- tapOn:\n    point: 50%,77%\n"
+         "- tapOn:\n    point: 50%,77%\n"
          "- repeat:\n    times: 2\n    while:\n      " + NO_KEYBOARD + "    commands:\n      - tapOn:\n          point: 50%,77%\n"
-         "- takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}\n"
-         "- inputText: Maria Novak\n- takeScreenshot: dbg-wizard-after-name-${Date.now()}\n" + CONTINUE +
-         "- tapOn:\n    point: 24%,58%\n- inputText: maria.novak@example.com\n- takeScreenshot: dbg-wizard-after-email-${Date.now()}\n"
-         "- tapOn:\n    point: 24%,58%\n- inputText: +48 601 222 333\n- takeScreenshot: dbg-wizard-after-phone-${Date.now()}\n" + DONE),
+         "- inputText: Maria Novak\n" + CONTINUE +
+         "- tapOn:\n    point: 24%,58%\n- inputText: maria.novak@example.com\n"
+         "- tapOn:\n    point: 24%,58%\n- inputText: +48 601 222 333\n" + DONE),
         ("- tapOn: Street\n- pressKey: Tab\n- inputText: Krucza 12\n- pressKey: Tab\n- inputText: Warsaw\n- pressKey: Tab\n- inputText: 00-585\n- tapOn: Choose\n",
-         TO_TOP + "- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-step2-top-${Date.now()}\n- tapOn:\n    point: 50%,43%\n- takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}\n"
-         "- inputText: Krucza 12\n- takeScreenshot: dbg-wizard-after-street-${Date.now()}\n" + CONTINUE +
-         "- tapOn:\n    point: 24%,58%\n- inputText: Warsaw\n- tapOn:\n    point: 24%,58%\n- inputText: 00-585\n- takeScreenshot: dbg-wizard-after-postal-${Date.now()}\n"
+         TO_TOP + "- waitForAnimationToEnd\n- tapOn:\n    point: 50%,43%\n"
+         "- inputText: Krucza 12\n" + CONTINUE +
+         "- tapOn:\n    point: 24%,58%\n- inputText: Warsaw\n- tapOn:\n    point: 24%,58%\n- inputText: 00-585\n"
          + DONE + "- tapOn: Choose\n"),
-        ("- assertVisible: Profile\n", "- assertVisible: Profile\n- takeScreenshot: dbg-wizard-profile-${Date.now()}\n"),
-        ("- assertVisible: Preferences\n", "- assertVisible: Preferences\n- takeScreenshot: dbg-wizard-preferences-${Date.now()}\n"),
         # Check run 50727416851: the PIN has no Tab to come after and its box is not in the tree while it is
         # empty, so the review page (swiped to its top) is tapped down in steps of 4% (36 pt; the box is
         # 42 pt) at 94% across (clear of the summary's text and its phone-number link), and the PIN typed
         # at the first tap that brings the keyboard up (its space key is then in the tree).
         ("- tapOn: Support PIN from the brief\n- pressKey: Tab\n- inputText: '8412'\n",
-         "- takeScreenshot: dbg-wizard-review-${Date.now()}\n" + TO_TOP + "- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-review-top-${Date.now()}\n"
+         TO_TOP + "- waitForAnimationToEnd\n"
          + "".join(f"- runFlow:\n    when:\n      {NO_KEYBOARD}    commands:\n      - tapOn:\n          point: 94%,{y}%\n      - inputText: '8412'\n" for y in range(40, 76, 4))
-         + "- takeScreenshot: dbg-wizard-pin-typed-${Date.now()}\n" + DONE),
+         + DONE),
     ],
     # Run 50707601843: the alert's button in Safari is Close, not OK (the flow waited 20 s for an OK, 4 of 5
     # Maestro runs and the warm-up, and left the alert up: the next run's confirm was cancelled by it).
@@ -148,11 +144,10 @@ REWRITES = {
     # the second tap, at the button's middle, landed on the confirm's Cancel ("Order was cancelled", 5 of 5
     # runs): the button is tapped by a point (219 to 263 pt on the page just loaded: 27% is 242 pt). Maestro's
     # tree has the end message as "Order placed with code " and "GIFT-7": two asserts.
-    # Temporary: pictures of the confirm and of the prompt before and after the code is typed.
     "native_dialogs": [
-        ("- tapOn: Place order\n- assertVisible: Place this order?\n", "- tapOn:\n    point: 50%,27%\n- takeScreenshot: dbg-dialog-confirm-${Date.now()}\n- assertVisible: Place this order?\n"),
+        ("- tapOn: Place order\n- assertVisible: Place this order?\n", "- tapOn:\n    point: 50%,27%\n- assertVisible: Place this order?\n"),
         ("- assertVisible: Order placed. Thank you!\n- tapOn: OK\n", "- assertVisible: Order placed. Thank you!\n- tapOn: Close\n"),
-        ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- takeScreenshot: dbg-dialog-prompt-${Date.now()}\n- tapOn:\n    point: 50%,47%\n- inputText: GIFT-7\n- takeScreenshot: dbg-dialog-typed-${Date.now()}\n"),
+        ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- tapOn:\n    point: 50%,47%\n- inputText: GIFT-7\n"),
         ("- assertVisible: Order placed with code GIFT-7\n", "- assertVisible: Order placed with code.*\n- assertVisible: GIFT-7\n"),
     ],
     "debounced_search": [
