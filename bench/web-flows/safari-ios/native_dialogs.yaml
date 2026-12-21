@@ -5,12 +5,16 @@ appId: com.apple.mobilesafari
     stopApp: false
 - openLink: http://127.0.0.1:4280/e/native-dialogs
 # The browser's own dialogs, one after another: a confirm, a prompt, an alert.
-- tapOn: Place order
+- tapOn:
+    point: 50%,27%
 - assertVisible: Place this order?
 - tapOn: OK
 - assertVisible: Enter your gift code
+- tapOn:
+    point: 50%,47%
 - inputText: GIFT-7
 - tapOn: OK
 - assertVisible: Order placed. Thank you!
-- tapOn: OK
-- assertVisible: Order placed with code GIFT-7
+- tapOn: Close
+- assertVisible: Order placed with code.*
+- assertVisible: GIFT-7

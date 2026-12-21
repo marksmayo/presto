@@ -4,10 +4,31 @@ appId: com.apple.mobilesafari
 - launchApp:
     stopApp: false
 - openLink: http://127.0.0.1:4280/e/infinite-scroll
+- repeat:
+    times: 3
+    while:
+      notVisible: Infinite Scroll
+    commands:
+      - openLink: http://127.0.0.1:4280/e/infinite-scroll
 # The feed loads more as it scrolls, until the Golden Ticket.
-- scrollUntilVisible:
-    element: Claim
-    timeout: 60000
+- repeat:
+    times: 60
+    while:
+      notVisible:
+        text: Claim
+        above: alert
+    commands:
+      - swipe:
+          start: 50%,70%
+          end: 50%,36%
+          duration: 1800
+- swipe:
+    start: 50%,55%
+    end: 50%,44%
+    duration: 800
 - assertVisible: Golden Ticket
 - tapOn: Claim
+- tapOn:
+    text: Claim
+    optional: true
 - assertVisible: Golden Ticket claimed

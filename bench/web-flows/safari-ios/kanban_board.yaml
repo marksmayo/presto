@@ -4,15 +4,17 @@ appId: com.apple.mobilesafari
 - launchApp:
     stopApp: false
 - openLink: http://127.0.0.1:4280/e/kanban-board
-# Maestro has no drag from one element to another: a swipe between their centres, in the
-# 1280 x 800 window every tool runs in (the second card has moved up when it is dragged).
+# Maestro has no drag from one element to another: a slow swipe between points, in percent of the
+# phone's screen (the second card has moved up when the first is dragged).
 - swipe:
-    start: 430,215
-    end: 833,267
+    start: 22%,33%
+    end: 82%,40%
+    duration: 1000
 - assertVisible: Fix payment bug
 - swipe:
-    start: 430,264
-    end: 632,267
+    start: 22%,42%
+    end: 50%,40%
+    duration: 1000
 - assertVisible: Update pricing page
 - tapOn: Submit board
 - assertVisible: Board matches the goal
