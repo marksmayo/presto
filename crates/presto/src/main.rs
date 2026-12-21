@@ -110,7 +110,7 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
     // The session outlives this command: its errors go to a log file, not to our pipes, and
     // it must not inherit our stdout and stderr (whoever reads them would wait for it to end).
     let log = file.with_extension("log");
-    serve.args(["session", "serve", "--app", app]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::fs::File::create(&log)?);
+    serve.args(["session", "serve", "--app", app]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(presto::secure::create_private(&log)?);
     #[cfg(windows)]
     presto::winstd::private_std_handles().keep();
     let mut child = serve.spawn()?;
