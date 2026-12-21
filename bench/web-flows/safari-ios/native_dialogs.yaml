@@ -16,5 +16,5 @@ appId: com.apple.mobilesafari
 - takeScreenshot: dbg-dialog-typed-${Date.now()}
 - tapOn: OK
 - assertVisible: Order placed. Thank you!
-- tapOn: OK
+- tapOn: Close
 - assertVisible: Order placed with code GIFT-7

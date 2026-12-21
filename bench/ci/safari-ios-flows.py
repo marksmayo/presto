@@ -48,15 +48,24 @@ REWRITES = {
     # span of the instruction paragraph above them, and it is that a tap on it would land on.
     # Item 138 of a feed that loads 20 at a time, after 400 ms: about 25 to 30 s at the rate seen,
     # over the default 20 s.
-    # Run 50627848030: Maestro's own scroll reached the Claim button in 5 of 5 runs; presto's did not
-    # move the feed. #404's 16 swipes first made Maestro's search fail in 0 of 5 (run 50619215102), so
-    # the flow has none: the search alone, with the longer wait.
-    # Run 50691816312: both tools found the button and tapped it, and the page never said it was claimed:
-    # a touch on a feed that is still gliding only stops it, so the button is tapped twice (a second tap
-    # on a claimed ticket changes nothing).
+    # Run 50707601843: Maestro's own scroll stopped as soon as the Claim button was inside the screen, but
+    # Safari's tree lists the rows the feed's box cuts off (the box ends at 671 pt of 896; the button was
+    # at 761 pt: a tap on the page's empty part, or on Safari's toolbar, whose More menu opened), and
+    # presto's own drag starts at 75% of the screen (672 pt), a point below the box, so its feed never
+    # moved. The feed is swiped inside its box (70% to 36%, 305 pt, slowly: a quick swipe glides on) until
+    # the button is above the page's "alert" line (729 pt), so it is 424 to 729 pt; one more swipe of 99 pt
+    # puts it at 325 to 630 pt, inside the box. The first tap may only stop a glide, so it is tapped again
+    # while there is a button. Five of eleven presto runs found the page blank (IsPageLoaded=false), so
+    # the link is opened again while the title is missing.
     "infinite_scroll": [
-        ("- scrollUntilVisible:\n    element: Claim\n", "- scrollUntilVisible:\n    element: Claim\n    timeout: 60000\n"),
-        ("- tapOn: Claim\n", "- tapOn: Claim\n- tapOn: Claim\n"),
+        ("# The feed loads more as it scrolls, until the Golden Ticket.\n- scrollUntilVisible:\n    element: Claim\n- assertVisible: Golden Ticket\n- tapOn: Claim\n",
+         "- repeat:\n    times: 3\n    while:\n      notVisible: Infinite Scroll\n    commands:\n      - openLink: http://127.0.0.1:4280/e/infinite-scroll\n"
+         "# The feed loads more as it scrolls, until the Golden Ticket.\n"
+         "- repeat:\n    times: 60\n    while:\n      notVisible:\n        text: Claim\n        above: alert\n    commands:\n      - swipe:\n          start: 50%,70%\n          end: 50%,36%\n          duration: 1800\n"
+         "- swipe:\n    start: 50%,55%\n    end: 50%,44%\n    duration: 800\n"
+         "- assertVisible: Golden Ticket\n"
+         "# Temporary: where the button is when it is tapped.\n- takeScreenshot: dbg-feed-before-claim-${Date.now()}\n"
+         "- tapOn: Claim\n- tapOn:\n    text: Claim\n    optional: true\n"),
     ],
     # The tree names a button by its aria-label, and this page's labels lie on purpose: the button
     # that says Pay now is "Cancel order" there, the field that says Amount is "Reference" (the
@@ -87,19 +96,28 @@ REWRITES = {
         ("- assertVisible: Step 3 of 5\n", "- assertVisible: Profile\n"),
         ("- assertVisible: Step 4 of 5\n", "- assertVisible: Preferences\n"),
         ("- assertVisible: Step 5 of 5\n", "- assertVisible: Review\n"),
-        # Run 50691816312: a Tab typed after a field took the focus and the keyboard away (Email and Phone
-        # stayed empty), while a tap on a label and one Tab reached the Full name box. Each field is reached so.
-        ("- pressKey: Tab\n- inputText: maria.novak@example.com\n", "- tapOn: Email\n- pressKey: Tab\n- inputText: maria.novak@example.com\n"),
-        ("- pressKey: Tab\n- inputText: +48 601 222 333\n", "- tapOn: Phone\n- pressKey: Tab\n- inputText: +48 601 222 333\n"),
-        ("- pressKey: Tab\n- inputText: Warsaw\n", "- tapOn: City\n- pressKey: Tab\n- inputText: Warsaw\n"),
-        ("- pressKey: Tab\n- inputText: 00-585\n", "- tapOn: Postal code\n- pressKey: Tab\n- inputText: 00-585\n"),
-        # Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where a field tap leaves the page and of what the Tabs did.
-        ("- tapOn: Full name\n", "- tapOn: Full name\n- takeScreenshot: dbg-wizard-after-label-tap-${Date.now()}\n"),
-        ("- inputText: Maria Novak\n", "- inputText: Maria Novak\n- takeScreenshot: dbg-wizard-after-first-input-${Date.now()}\n"),
-        ("- inputText: maria.novak@example.com\n", "- inputText: maria.novak@example.com\n- takeScreenshot: dbg-wizard-after-second-input-${Date.now()}\n"),
+        # Run 50707601843: a tap on a label (a div) puts the cursor nowhere (Maestro: no keyboard, nothing
+        # typed, and it cannot Tab into a field; presto: Email and Phone empty). The Full name box is
+        # tapped itself (unscrolled page: its field is at 697 pt of 896, 78%), and the next fields by
+        # Safari's next-field arrow in the bar above the keyboard (99 pt, 516 pt in presto's picture:
+        # 24%,58%); its check mark (89%,58%) puts the keyboard away. Step 2's first field is a guess from
+        # step 1's layout (about 360 pt, 40%): the pictures say.
+        ("- tapOn: Full name\n- pressKey: Tab\n- inputText: Maria Novak\n- pressKey: Tab\n- inputText: maria.novak@example.com\n- pressKey: Tab\n- inputText: +48 601 222 333\n",
+         "# Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.\n- tapOn:\n    point: 50%,78%\n- takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}\n"
+         "- inputText: Maria Novak\n- takeScreenshot: dbg-wizard-after-name-${Date.now()}\n"
+         "- tapOn:\n    point: 24%,58%\n- inputText: maria.novak@example.com\n- takeScreenshot: dbg-wizard-after-email-${Date.now()}\n"
+         "- tapOn:\n    point: 24%,58%\n- inputText: +48 601 222 333\n- takeScreenshot: dbg-wizard-after-phone-${Date.now()}\n"),
+        ("- tapOn: Street\n- pressKey: Tab\n- inputText: Krucza 12\n- pressKey: Tab\n- inputText: Warsaw\n- pressKey: Tab\n- inputText: 00-585\n- tapOn: Choose\n",
+         "- takeScreenshot: dbg-wizard-step2-${Date.now()}\n- tapOn:\n    point: 50%,40%\n- takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}\n"
+         "- inputText: Krucza 12\n- tapOn:\n    point: 24%,58%\n- inputText: Warsaw\n- tapOn:\n    point: 24%,58%\n- inputText: 00-585\n- takeScreenshot: dbg-wizard-after-postal-${Date.now()}\n"
+         "- tapOn:\n    point: 89%,58%\n- tapOn: Choose\n"),
+        ("- tapOn: Support PIN from the brief\n", "- takeScreenshot: dbg-wizard-review-${Date.now()}\n- tapOn: Support PIN from the brief\n"),
     ],
+    # Run 50707601843: the alert's button in Safari is Close, not OK (the flow waited 20 s for an OK, 4 of 5
+    # Maestro runs and the warm-up, and left the alert up: the next run's confirm was cancelled by it).
     # Temporary: pictures of the prompt before and after the code is typed.
     "native_dialogs": [
+        ("- assertVisible: Order placed. Thank you!\n- tapOn: OK\n", "- assertVisible: Order placed. Thank you!\n- tapOn: Close\n"),
         ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- takeScreenshot: dbg-dialog-prompt-${Date.now()}\n- tapOn:\n    point: 50%,47%\n- inputText: GIFT-7\n- takeScreenshot: dbg-dialog-typed-${Date.now()}\n"),
     ],
     "debounced_search": [

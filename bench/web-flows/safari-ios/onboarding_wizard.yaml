@@ -10,31 +10,38 @@ appId: com.apple.mobilesafari
 # moves with the fonts); what is out of the window scrolled in first (Maestro taps only what is
 # in it). A toggle is the On/Off to the right of its label, in its row.
 - assertVisible: Account
-- tapOn: Full name
-- takeScreenshot: dbg-wizard-after-label-tap-${Date.now()}
-- pressKey: Tab
+# Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.
+- tapOn:
+    point: 50%,78%
+- takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}
 - inputText: Maria Novak
-- takeScreenshot: dbg-wizard-after-first-input-${Date.now()}
-- tapOn: Email
-- pressKey: Tab
+- takeScreenshot: dbg-wizard-after-name-${Date.now()}
+- tapOn:
+    point: 24%,58%
 - inputText: maria.novak@example.com
-- takeScreenshot: dbg-wizard-after-second-input-${Date.now()}
-- tapOn: Phone
-- pressKey: Tab
+- takeScreenshot: dbg-wizard-after-email-${Date.now()}
+- tapOn:
+    point: 24%,58%
 - inputText: +48 601 222 333
+- takeScreenshot: dbg-wizard-after-phone-${Date.now()}
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
 - assertVisible: Street
-- tapOn: Street
-- pressKey: Tab
+- takeScreenshot: dbg-wizard-step2-${Date.now()}
+- tapOn:
+    point: 50%,40%
+- takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}
 - inputText: Krucza 12
-- tapOn: City
-- pressKey: Tab
+- tapOn:
+    point: 24%,58%
 - inputText: Warsaw
-- tapOn: Postal code
-- pressKey: Tab
+- tapOn:
+    point: 24%,58%
 - inputText: 00-585
+- takeScreenshot: dbg-wizard-after-postal-${Date.now()}
+- tapOn:
+    point: 89%,58%
 - tapOn: Choose
 - scrollUntilVisible:
     element: Poland
@@ -101,6 +108,7 @@ appId: com.apple.mobilesafari
 - assertVisible: Krucza 12, 00-585 Warsaw, Poland
 - assertVisible: Born March 14, 1990 · Product designer · 7 years
 - assertVisible: 'Plan: Studio'
+- takeScreenshot: dbg-wizard-review-${Date.now()}
 - tapOn: Support PIN from the brief
 - pressKey: Tab
 - inputText: '8412'
