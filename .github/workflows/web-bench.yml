@@ -8,7 +8,8 @@ name: web-bench
 # drives stock Firefox, Playwright's own Firefox build for Playwright (as its users run Firefox)
 # and e2e (its engine launches only that), and no Maestro. With `browser: safari`, the macOS
 # runner image's Safari over safaridriver, desktop only, driven by presto and Selenium (the only
-# tools with a Safari mode); results and reports are named safari-<field>-<system>.
+# tools with a Safari mode); results and reports are named safari-<field>-<system>. The `nav` input
+# switches on presto's plain Safari navigation experiment (a diagnostic; empty changes nothing).
 on:
   # By hand (once on the default branch): the full runs of both fields are in the README.
   workflow_dispatch:
@@ -187,6 +188,9 @@ jobs:
             export PRESTO_TIMINGS=1
             # Selenium's steps timed too (bench/web/selenium/steptrace.mjs), to set beside presto's.
             export SELENIUM_STEP_TIMES=1
+          fi
+          if [ -n "${{ inputs.nav }}" ]; then
+            export PRESTO_SAFARI_NAV="${{ inputs.nav }}"
           fi
           if [ "$PRESTO_BENCH_WEB_BROWSER" = firefox ]; then
             export PRESTO_BENCH_NOT_MEASURED="maestro: its web mode drives Chrome only (chromedriver and the Chrome DevTools Protocol)"
