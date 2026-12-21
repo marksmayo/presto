@@ -120,3 +120,26 @@ fn a_form_value_that_looks_like_a_file_is_text_and_a_file_without_a_type_is_sent
     assert!(req.contains("name=\"count\"") && req.contains("\r\n3\r\n"), "{req}");
     assert!(req.contains("name=\"doc\"; filename=\"note.txt\"") && req.contains("hello file"), "{req}");
 }
+
+#[test]
+fn a_read_only_global_set_as_a_variable_is_left_alone_before_and_after_the_engine_started() {
+    for name in ["undefined", "NaN", "Infinity"] {
+        let before = Js::new("android");
+        before.set_var(name, "1");
+        assert_eq!(before.expand(&format!("${{{name}}}")).unwrap(), name);
+        let after = Js::new("android");
+        after.expand("${1}").unwrap();
+        after.set_var(name, "1");
+        assert_eq!(after.expand(&format!("${{{name}}}")).unwrap(), name);
+        after.set_var("ok", "fine");
+        assert_eq!(after.expand("${ok}").unwrap(), "fine");
+    }
+}
+
+#[test]
+fn copied_text_is_ignored_when_a_script_replaced_maestro() {
+    let js = Js::new("android");
+    js.run_script("maestro = 1", &[]).unwrap();
+    js.set_copied_text("text");
+    assert_eq!(js.expand("${maestro}").unwrap(), "1");
+}
