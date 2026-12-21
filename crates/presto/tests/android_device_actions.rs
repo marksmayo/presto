@@ -439,3 +439,47 @@ fn connecting_to_a_device_by_its_serial_starts_its_agent_in_the_background() {
     let e = d.screen().unwrap_err().to_string();
     assert!(e.contains("the agent did not start"), "{e}");
 }
+
+#[test]
+fn a_system_error_dialog_over_the_app_is_answered_and_the_screen_read_again() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let reads = AtomicUsize::new(0);
+    let (mut d, seen) = device(move |req| {
+        if req["op"] != "screen" {
+            return quiet(req);
+        }
+        if reads.fetch_add(1, Ordering::SeqCst) > 0 {
+            return screen(3);
+        }
+        json!({"ok": true, "seq": 1, "windows": [{"pkg": "com.app", "type": 1}, {"pkg": "android", "type": 2}], "nodes": [
+            {"d": 0, "w": 1, "b": [28, 979, 1052, 1493], "f": 34, "k": "android.widget.FrameLayout", "t": ""},
+            {"d": 1, "w": 1, "b": [60, 1000, 1000, 1100], "f": 34, "k": "android.widget.TextView", "t": "System UI isn't responding"},
+            {"d": 1, "w": 1, "b": [60, 1350, 1000, 1450], "f": 34, "k": "android.widget.Button", "t": "Wait"}
+        ]})
+    });
+    let tree = d.screen().unwrap();
+    assert_eq!(tree.elements.len(), 3);
+    assert!(tree.elements.iter().all(|e| e.text.starts_with("Row")), "the app's screen, not the dialog's");
+    let taps: Vec<(i64, i64)> = seen.lock().unwrap().iter().filter(|r| r["op"] == "tap").map(|r| (r["x"].as_i64().unwrap(), r["y"].as_i64().unwrap())).collect();
+    assert_eq!(taps, [(530, 1400)], "Wait was tapped");
+}
+
+#[test]
+fn a_launch_that_shows_a_system_window_first_reads_the_screen_then_waits_for_the_apps_window() {
+    let (mut d, seen) = device(|req| match req["op"].as_str() {
+        Some("exec") => json!({"ok": true, "code": 0, "out": "", "seq": 1, "windows": [{"pkg": "android", "type": 2}]}),
+        Some("windows") => json!({"ok": true, "seq": 2, "windows": [{"pkg": "com.app", "type": 1, "active": true}]}),
+        Some("screen") => screen(1),
+        _ => quiet(req),
+    });
+    d.launch_app("com.app", &LaunchOptions::default()).unwrap();
+    let ops: Vec<String> = seen.lock().unwrap().iter().map(|r| r["op"].as_str().unwrap().to_string()).collect();
+    assert!(ops.windows(2).any(|w| w == ["screen", "windows"]), "a full read for the system window, then the windows again: {ops:?}");
+}
+
+#[test]
+fn a_screenshot_the_agent_sends_nothing_for_is_an_error() {
+    let (mut d, _) = device(quiet);
+    let e = d.screenshot().unwrap_err().to_string();
+    assert_eq!(e, "the agent sent no screenshot");
+}

@@ -224,3 +224,17 @@ fn a_field_with_no_native_windows_build_is_scored_as_it_was() {
     let twice = Field::new("Android (Windows runner)", Field::new("Android (Windows runner)", windows_results()).results);
     assert_eq!(twice.results.runs.iter().filter(|x| x.tool == "presto" && x.wall_ms == 37_010.0).count(), 3);
 }
+
+#[test]
+fn the_charts_rows_run_fastest_first_then_the_tools_with_no_value_by_name() {
+    let times: Vec<(String, Option<f64>)> = [("zed", None), ("slow", Some(3.0)), ("alpha", None), ("fast", Some(1.5)), ("mid", Some(2.0))]
+        .into_iter()
+        .map(|(t, v)| (t.to_string(), v))
+        .collect();
+    let svg = relative_chart_svg("Field", &times, "fast");
+    let at = |tool: &str| svg.find(&format!(">{tool}</text>")).unwrap_or_else(|| panic!("no row for {tool}"));
+    let order = ["fast", "mid", "slow", "alpha", "zed"];
+    for pair in order.windows(2) {
+        assert!(at(pair[0]) < at(pair[1]), "{} above {}", pair[0], pair[1]);
+    }
+}
