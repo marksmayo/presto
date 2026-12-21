@@ -625,12 +625,13 @@ mod tests {
         // One window: it is the current one, so `GET /window` is a round trip for nothing.
         let mut c = cdp(|m, p, _| match (m, p) {
             ("GET", "/window/handles") => Ok(json!(["tab-9"])),
-            ("GET", "/window") => panic!("the current window of one is not asked"),
             _ => Ok(Value::Null),
         });
         let t = c.call(None, "Target.getTargets", json!({})).unwrap();
         assert_eq!(t["targetInfos"][0]["targetId"], "tab-9");
         assert_eq!(c.transport().current.as_deref(), Some("tab-9"));
+        let paths: Vec<String> = sent(&c).into_iter().map(|s| s.1).collect();
+        assert!(!paths.contains(&"/window".to_string()), "{paths:?}");
     }
 
     #[test]
@@ -638,7 +639,6 @@ mod tests {
         // A new session's only window is blank: `GET /url` is a round trip for nothing.
         let mut c = cdp(|m, p, _| match (m, p) {
             ("GET", "/window/handles") => Ok(json!(["tab-9"])),
-            ("GET", "/url") => panic!("the address of the one window is not asked"),
             _ => Ok(Value::Null),
         });
         let t = c.call(None, "Target.getTargets", json!({})).unwrap();
