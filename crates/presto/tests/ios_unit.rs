@@ -849,3 +849,17 @@ fn simctl_where_there_is_no_xcode_is_an_error_naming_what_was_run() {
     let e = presto::ios::run_simctl(&["list", "devices"]).unwrap_err();
     assert!(format!("{e:#}").contains("xcrun simctl"), "{e:#}");
 }
+
+#[test]
+fn a_settle_asks_the_agent_for_its_snapshot_log_only_when_tracing() {
+    use presto::ios::{settle_log, settle_request, Until};
+    use std::time::Duration;
+    // PRESTO_IOS_TRACE is not set in the tests: the request is the one sent today.
+    let req = settle_request(Duration::from_millis(200), Duration::from_secs(5), None, false, Until::default());
+    assert_eq!(req["op"], "settle");
+    assert!(req.get("log").is_none());
+    let on = settle_log(req.clone(), true);
+    assert_eq!(on["log"], true);
+    assert_eq!(on["nochange"], 200);
+    assert_eq!(settle_log(req.clone(), false), req);
+}
