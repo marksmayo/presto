@@ -12,10 +12,13 @@ appId: com.apple.mobilesafari
 - assertVisible: Account
 # Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.
 - tapOn:
-    point: 50%,78%
+    point: 50%,77%
 - takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}
 - inputText: Maria Novak
 - takeScreenshot: dbg-wizard-after-name-${Date.now()}
+- tapOn:
+    text: Continue
+    optional: true
 - tapOn:
     point: 24%,58%
 - inputText: maria.novak@example.com
@@ -28,11 +31,22 @@ appId: com.apple.mobilesafari
     element: Next
 - tapOn: Next
 - assertVisible: Street
-- takeScreenshot: dbg-wizard-step2-${Date.now()}
+- swipe:
+    start: 50%,35%
+    end: 50%,85%
+- swipe:
+    start: 50%,35%
+    end: 50%,85%
+- waitForAnimationToEnd
+- takeScreenshot: dbg-wizard-step2-top-${Date.now()}
 - tapOn:
-    point: 50%,40%
+    point: 50%,43%
 - takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}
 - inputText: Krucza 12
+- takeScreenshot: dbg-wizard-after-street-${Date.now()}
+- tapOn:
+    text: Continue
+    optional: true
 - tapOn:
     point: 24%,58%
 - inputText: Warsaw
@@ -50,6 +64,7 @@ appId: com.apple.mobilesafari
     element: Next
 - tapOn: Next
 - assertVisible: Profile
+- takeScreenshot: dbg-wizard-profile-${Date.now()}
 # The calendar three decades back: years, then months.
 - assertVisible: June 2026
 - repeat:
@@ -83,6 +98,7 @@ appId: com.apple.mobilesafari
     element: Next
 - tapOn: Next
 - assertVisible: Preferences
+- takeScreenshot: dbg-wizard-preferences-${Date.now()}
 - tapOn:
     text: 'Off'
     rightOf: Product updates
@@ -109,9 +125,78 @@ appId: com.apple.mobilesafari
 - assertVisible: Born March 14, 1990 · Product designer · 7 years
 - assertVisible: 'Plan: Studio'
 - takeScreenshot: dbg-wizard-review-${Date.now()}
-- tapOn: Support PIN from the brief
-- pressKey: Tab
-- inputText: '8412'
+- swipe:
+    start: 50%,35%
+    end: 50%,85%
+- swipe:
+    start: 50%,35%
+    end: 50%,85%
+- waitForAnimationToEnd
+- takeScreenshot: dbg-wizard-review-top-${Date.now()}
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,40%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,44%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,48%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,52%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,56%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,60%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,64%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,68%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible: space
+    commands:
+      - tapOn:
+          point: 94%,72%
+      - inputText: '8412'
+- takeScreenshot: dbg-wizard-pin-typed-${Date.now()}
 - tapOn:
     text: 'Off'
     rightOf: I confirm the details are correct

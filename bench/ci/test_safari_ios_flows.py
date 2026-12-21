@@ -217,7 +217,7 @@ class Translation(unittest.TestCase):
         text = flows.translate("onboarding_wizard")
         self.assertNotIn("- pressKey: Tab\n", text)
         self.assertNotIn("- tapOn: Support PIN from the brief\n", text)
-        guarded = re.findall(r"- runFlow:\n    when:\n      notVisible: space\n    commands:\n      - tapOn:\n          point: 50%,(\d+)%\n      - inputText: '8412'\n", text)
+        guarded = re.findall(r"- runFlow:\n    when:\n      notVisible: space\n    commands:\n      - tapOn:\n          point: 94%,(\d+)%\n      - inputText: '8412'\n", text)
         ys = [int(y) for y in guarded]
         self.assertGreaterEqual(len(ys), 8, text)
         self.assertEqual(ys, sorted(ys))

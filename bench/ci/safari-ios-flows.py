@@ -26,6 +26,11 @@ FLOWS = sorted(f[: -len(".yaml")] for f in os.listdir(SOURCE) if f.endswith(".ya
 # What Safari's tree calls a thing, where it is not what the page draws: a button whose visible
 # text is a glyph is named by its aria-label, and Safari has its own Back button in the toolbar
 # (Maestro's `back` is Android's key). Each is (the step as the flow has it, as Safari names it).
+# iOS's "Speed up your typing" tip covers the keyboard's arrow bar once; its button closes it, when it is there.
+CONTINUE = "- tapOn:\n    text: Continue\n    optional: true\n"
+# A finger moving down twice takes a page to its top, whatever the keyboard and a step before left it at.
+SWIPE_TO_TOP = "- swipe:\n    start: 50%,35%\n    end: 50%,85%\n" * 2
+
 REWRITES = {
     "context_menu_trap": [("    text: '\u22ef'\n", "    text: 'More actions for.*'\n")],
     # The no-match message wraps on the phone; presto joins wrapped lines only for a pattern that is
@@ -98,27 +103,46 @@ REWRITES = {
         ("- assertVisible: Step 5 of 5\n", "- assertVisible: Review\n"),
         # Run 50707601843: a tap on a label (a div) puts the cursor nowhere (Maestro: no keyboard, nothing
         # typed, and it cannot Tab into a field; presto: Email and Phone empty). The Full name box is
-        # tapped itself (unscrolled page: its field is at 697 pt of 896, 78%), and the next fields by
-        # Safari's next-field arrow in the bar above the keyboard (99 pt, 516 pt in presto's picture:
-        # 24%,58%); its check mark (89%,58%) puts the keyboard away. Step 2's first field is a guess from
-        # step 1's layout (about 360 pt, 40%): the pictures say.
+        # tapped itself and the next fields by Safari's next-field arrow in the bar above the keyboard
+        # (99 pt, 516 pt in presto's picture: 24%,58%); its check mark (89%,58%) puts the keyboard away.
+        # Check run 50727416851: the name box is at 666 to 701 pt (or 680 to 715 when the page has moved 14 pt),
+        # so 77% (690 pt) is in it either way; step 2's first box was a guess (40%) that was City's in Maestro's
+        # picture and Street's nowhere (presto's page stood 126 pt higher): the page is swiped to its top
+        # first, where Street's box is at 359 to 420 pt, and tapped at 43% (385 pt). iOS's "Speed up your
+        # typing" tip covers the arrow bar once (its Continue closes it, when it is there).
         ("- tapOn: Full name\n- pressKey: Tab\n- inputText: Maria Novak\n- pressKey: Tab\n- inputText: maria.novak@example.com\n- pressKey: Tab\n- inputText: +48 601 222 333\n",
-         "# Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.\n- tapOn:\n    point: 50%,78%\n- takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}\n"
-         "- inputText: Maria Novak\n- takeScreenshot: dbg-wizard-after-name-${Date.now()}\n"
+         "# Temporary (Maestro keeps the files in its test folder; presto writes them in its working directory, which the debug step copies): pictures of where the taps leave the page.\n- tapOn:\n    point: 50%,77%\n- takeScreenshot: dbg-wizard-after-name-tap-${Date.now()}\n"
+         "- inputText: Maria Novak\n- takeScreenshot: dbg-wizard-after-name-${Date.now()}\n" + CONTINUE +
          "- tapOn:\n    point: 24%,58%\n- inputText: maria.novak@example.com\n- takeScreenshot: dbg-wizard-after-email-${Date.now()}\n"
          "- tapOn:\n    point: 24%,58%\n- inputText: +48 601 222 333\n- takeScreenshot: dbg-wizard-after-phone-${Date.now()}\n"),
         ("- tapOn: Street\n- pressKey: Tab\n- inputText: Krucza 12\n- pressKey: Tab\n- inputText: Warsaw\n- pressKey: Tab\n- inputText: 00-585\n- tapOn: Choose\n",
-         "- takeScreenshot: dbg-wizard-step2-${Date.now()}\n- tapOn:\n    point: 50%,40%\n- takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}\n"
-         "- inputText: Krucza 12\n- tapOn:\n    point: 24%,58%\n- inputText: Warsaw\n- tapOn:\n    point: 24%,58%\n- inputText: 00-585\n- takeScreenshot: dbg-wizard-after-postal-${Date.now()}\n"
+         SWIPE_TO_TOP + "- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-step2-top-${Date.now()}\n- tapOn:\n    point: 50%,43%\n- takeScreenshot: dbg-wizard-after-street-tap-${Date.now()}\n"
+         "- inputText: Krucza 12\n- takeScreenshot: dbg-wizard-after-street-${Date.now()}\n" + CONTINUE +
+         "- tapOn:\n    point: 24%,58%\n- inputText: Warsaw\n- tapOn:\n    point: 24%,58%\n- inputText: 00-585\n- takeScreenshot: dbg-wizard-after-postal-${Date.now()}\n"
          "- tapOn:\n    point: 89%,58%\n- tapOn: Choose\n"),
-        ("- tapOn: Support PIN from the brief\n", "- takeScreenshot: dbg-wizard-review-${Date.now()}\n- tapOn: Support PIN from the brief\n"),
+        ("- assertVisible: Profile\n", "- assertVisible: Profile\n- takeScreenshot: dbg-wizard-profile-${Date.now()}\n"),
+        ("- assertVisible: Preferences\n", "- assertVisible: Preferences\n- takeScreenshot: dbg-wizard-preferences-${Date.now()}\n"),
+        # Check run 50727416851: the PIN has no Tab to come after and its box is not in the tree while it is
+        # empty, so the review page (swiped to its top) is tapped down in steps of 4% (36 pt; the box is
+        # 42 pt) at 94% across (clear of the summary's text and its phone-number link), and the PIN typed
+        # at the first tap that brings the keyboard up (its space key is then in the tree).
+        ("- tapOn: Support PIN from the brief\n- pressKey: Tab\n- inputText: '8412'\n",
+         "- takeScreenshot: dbg-wizard-review-${Date.now()}\n" + SWIPE_TO_TOP + "- waitForAnimationToEnd\n- takeScreenshot: dbg-wizard-review-top-${Date.now()}\n"
+         + "".join(f"- runFlow:\n    when:\n      notVisible: space\n    commands:\n      - tapOn:\n          point: 94%,{y}%\n      - inputText: '8412'\n" for y in range(40, 76, 4))
+         + "- takeScreenshot: dbg-wizard-pin-typed-${Date.now()}\n"),
     ],
     # Run 50707601843: the alert's button in Safari is Close, not OK (the flow waited 20 s for an OK, 4 of 5
     # Maestro runs and the warm-up, and left the alert up: the next run's confirm was cancelled by it).
-    # Temporary: pictures of the prompt before and after the code is typed.
+    # Check run 50727416851: presto taps an element again when the screen shows no change after the tap, and
+    # the second tap, at the button's middle, landed on the confirm's Cancel ("Order was cancelled", 5 of 5
+    # runs): the button is tapped by a point (219 to 263 pt on the page just loaded: 27% is 242 pt). Maestro's
+    # tree has the end message as "Order placed with code " and "GIFT-7": two asserts.
+    # Temporary: pictures of the confirm and of the prompt before and after the code is typed.
     "native_dialogs": [
+        ("- tapOn: Place order\n- assertVisible: Place this order?\n", "- tapOn:\n    point: 50%,27%\n- takeScreenshot: dbg-dialog-confirm-${Date.now()}\n- assertVisible: Place this order?\n"),
         ("- assertVisible: Order placed. Thank you!\n- tapOn: OK\n", "- assertVisible: Order placed. Thank you!\n- tapOn: Close\n"),
         ("- assertVisible: Enter your gift code\n- inputText: GIFT-7\n", "- assertVisible: Enter your gift code\n- takeScreenshot: dbg-dialog-prompt-${Date.now()}\n- tapOn:\n    point: 50%,47%\n- inputText: GIFT-7\n- takeScreenshot: dbg-dialog-typed-${Date.now()}\n"),
+        ("- assertVisible: Order placed with code GIFT-7\n", "- assertVisible: Order placed with code.*\n- assertVisible: GIFT-7\n"),
     ],
     "debounced_search": [
         ("- tapOn:\n    id: search-input\n", "- tapOn: Search snacks\n"),
