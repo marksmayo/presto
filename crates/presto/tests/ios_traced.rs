@@ -1,6 +1,8 @@
 //! The iOS device's host side with PRESTO_IOS_TRACE on, against the same stand-ins as ios_host
 //! (an agent on a local port, a simctl that does nothing). The switch is read once per process,
 //! so the traced run is a child process of this test binary, and what it prints is read here.
+//! Unix only: the stand-ins are shell scripts.
+#![cfg(unix)]
 
 use presto::device::{Device, LaunchOptions};
 use presto::ios::IosDevice;
@@ -10,23 +12,21 @@ use std::process::Command;
 
 const CHILD: &str = "PRESTO_TRACED_CHILD";
 
-/// A simctl that succeeds and does nothing (DEVELOPER_DIR names the folder it is in).
-fn do_nothing_simctl() {
+/// A simctl and a sqlite3 that succeed and do nothing (DEVELOPER_DIR names the folder simctl is in;
+/// the other is first on PATH).
+fn do_nothing_tools() {
+    use std::os::unix::fs::PermissionsExt;
     let dev = std::env::temp_dir().join(format!("presto-fake-xcode-traced-{}", std::process::id()));
     let bin = dev.join("usr/bin");
     std::fs::create_dir_all(&bin).unwrap();
-    if cfg!(windows) {
-        std::fs::write(bin.join("simctl"), b"").unwrap();
-        std::fs::copy(r"C:\Windows\System32\cmd.exe", bin.join("simctl.exe")).unwrap();
-    } else {
-        std::fs::write(bin.join("simctl"), b"#!/bin/sh\nexit 0\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(bin.join("simctl"), std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+    for tool in ["simctl", "sqlite3"] {
+        std::fs::write(bin.join(tool), b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(bin.join(tool), std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     std::env::set_var("DEVELOPER_DIR", &dev);
+    let mut paths = vec![bin];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
 }
 
 fn reply(req: &Value) -> String {
@@ -79,7 +79,7 @@ fn traced_run() {
     if std::env::var_os(CHILD).is_none() {
         return;
     }
-    do_nothing_simctl();
+    do_nothing_tools();
     let mut d = device("run");
     let o = LaunchOptions { stop_app: true, ..Default::default() };
     d.launch_app("com.apple.Preferences", &o).unwrap();
