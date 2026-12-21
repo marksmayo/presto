@@ -155,10 +155,8 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
         };
         let mut line = String::new();
         let _ = stream.set_read_timeout(Some(REQUEST_TIMEOUT));
-        if let Err(e) = std::io::BufReader::new(&stream).take(MAX_REQUEST_LINE).read_line(&mut line) {
-            if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) {
-                refuse(&stream, "the request timed out");
-            }
+        if std::io::BufReader::new(&stream).take(MAX_REQUEST_LINE).read_line(&mut line).is_err() {
+            refuse(&stream, "the request could not be read");
             continue;
         }
         if line.len() as u64 >= MAX_REQUEST_LINE && !line.ends_with('\n') {
