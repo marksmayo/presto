@@ -97,6 +97,13 @@ jobs:
             lcov.info
             summary.json
           retention-days: 14
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: |
+            lcov.info
+            summary.json
       - name: The repo's coverage is not below its floor
         run: |
           total=$(jq '.data[0].totals.lines.percent' summary.json)
