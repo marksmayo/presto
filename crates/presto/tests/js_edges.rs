@@ -143,3 +143,11 @@ fn copied_text_is_ignored_when_a_script_replaced_maestro() {
     js.set_copied_text("text");
     assert_eq!(js.expand("${maestro}").unwrap(), "1");
 }
+
+#[test]
+fn copied_text_set_before_the_engine_started_is_there_when_it_starts() {
+    let js = Js::new("android");
+    js.set_copied_text("early");
+    assert!(!js.started());
+    assert_eq!(js.expand("${maestro.copiedText}").unwrap(), "early");
+}
