@@ -674,7 +674,7 @@ fn a_clear_state_launch_lists_the_permissions_once_per_install() {
 fn a_launch_that_cannot_tell_the_apk_apart_lists_the_permissions_every_time() {
     // No apk stamp (stat failed): nothing is read from the cache or kept in it.
     let script = launch(true);
-    assert!(script.contains("[ -n \"$m\" ]"), "{script}");
+    assert!(script.contains("[ \"$m\" -a \"$k\" = \"$m\" ]") && script.contains("[ \"$m\" ]&&echo"), "{script}");
     // A stop launch lists the ungranted ones, which change with each run: not cached.
     assert!(!launch(false).contains(".pp-"), "{}", launch(false));
 }
