@@ -137,6 +137,32 @@ pub fn command_timing_line(method: &str, path: &str, ms: u128) -> String {
     format!("timing: wd {ms} ms {method} {}", parts.join("/"))
 }
 
+/// A phase's line for PRESTO_TIMINGS: the time since the session's start, and what happened.
+pub fn phase_line(_at: Duration, _what: std::fmt::Arguments) -> String {
+    String::new()
+}
+
+/// The phase's line when timings are `on`, timed from `began`.
+pub fn phase_report(_on: bool, _began: Instant, _what: std::fmt::Arguments) -> Option<String> {
+    None
+}
+
+/// A phase marked on stderr under PRESTO_TIMINGS, timed from the first mark of the run.
+pub fn mark(_what: std::fmt::Arguments) {}
+
+/// The start of a stretch to time, when PRESTO_TIMINGS is set.
+pub fn timing_start() -> Option<Instant> {
+    None
+}
+
+/// A stretch's line: what it was and how long it took.
+pub fn took_line(_what: &str, _took: Duration) -> String {
+    String::new()
+}
+
+/// A stretch begun at `began` (see `timing_start`), marked with its time when it was timed.
+pub fn mark_took(_began: Option<Instant>, _what: &str) {}
+
 fn http_once(addr: SocketAddr, method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<(u16, String)> {
     let mut s = match idle_connection(addr) {
         Some(s) => s,
@@ -692,6 +718,34 @@ mod tests {
         let e = http(a, "GET", "/session/S/title", None, Duration::from_millis(200)).unwrap_err();
         std::env::remove_var("PRESTO_TIMINGS");
         assert_eq!(format!("{e:#}"), format!("safaridriver on {a} did not answer GET /session/S/title within 200ms"));
+    }
+
+    #[test]
+    fn a_phase_line_says_the_time_since_the_start_and_what_happened() {
+        assert_eq!(phase_line(Duration::from_millis(1234), format_args!("status ready after {} polls", 5)), "timing: safari 1234 ms status ready after 5 polls");
+    }
+
+    #[test]
+    fn a_phase_is_reported_only_when_timings_are_on() {
+        let began = Instant::now();
+        assert_eq!(phase_report(false, began, format_args!("x")), None);
+        assert!(phase_report(true, began, format_args!("x")).unwrap().starts_with("timing: safari "));
+        assert!(phase_report(true, began, format_args!("x")).unwrap().ends_with(" ms x"));
+    }
+
+    #[test]
+    fn a_stretchs_line_says_what_it_was_and_how_long_it_took() {
+        assert_eq!(took_line("settle sleep", Duration::from_millis(11)), "settle sleep took 11 ms");
+    }
+
+    #[test]
+    fn marks_with_timings_on_or_off_change_nothing_but_stderr() {
+        mark_took(None, "nothing timed");
+        std::env::set_var("PRESTO_TIMINGS", "1");
+        let began = timing_start();
+        mark(format_args!("a phase"));
+        mark_took(began, "a stretch");
+        std::env::remove_var("PRESTO_TIMINGS");
     }
 
     #[test]
