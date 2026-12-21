@@ -170,6 +170,12 @@ pub fn run(check: bool) -> Result<u8> {
     Ok(0)
 }
 
+/// The tar Windows runs: the one that ships in the system folder, never whatever `tar` comes
+/// first on the PATH (a folder the user or a program can add to). `system_root` is `%SystemRoot%`.
+pub fn windows_tar(system_root: Option<&std::ffi::OsStr>) -> std::path::PathBuf {
+    Path::new(system_root.unwrap_or(std::ffi::OsStr::new("C:\\Windows"))).join("System32").join("tar.exe")
+}
+
 fn install(dir: &Path, archive_url: &str, sum_url: &str) -> Result<()> {
     let archive = dir.join(archive_url.rsplit('/').next().unwrap_or("presto-archive"));
     fetch(archive_url, Some(&archive))?;
@@ -178,6 +184,9 @@ fn install(dir: &Path, archive_url: &str, sum_url: &str) -> Result<()> {
     if want != have {
         bail!("the download does not match its checksum (wanted {want}, got {have}): not installed");
     }
+    #[cfg(windows)]
+    let mut tar = Command::new(windows_tar(std::env::var_os("SystemRoot").as_deref()));
+    #[cfg(not(windows))]
     let mut tar = Command::new("tar");
     tar.arg("-xf").arg(&archive).arg("-C").arg(dir).arg(if cfg!(windows) { "presto.exe" } else { "presto" });
     let o = crate::bounded::output(tar, 120).context("could not run tar to unpack the download")?;
