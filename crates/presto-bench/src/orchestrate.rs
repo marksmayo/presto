@@ -4,7 +4,7 @@
 //! Tools take turns within each iteration (a, b, c, a, b, c...) so a slow drift of the
 //! emulator over time spreads across all of them instead of landing on one.
 
-use crate::measure::{run, Measurement, Runner};
+use crate::measure::{run, run_keeping_agent, Measurement, Runner};
 use crate::metrics::{batch_order, RunRecord, StaticInfo};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -251,6 +251,9 @@ pub fn ios_stop_agents_script(udid: &str) -> String {
     )
 }
 
+/// How a tool is run: `run`, or `run_keeping_agent` on iOS.
+type RunFn = fn(&Runner, &[String], &[(String, String)], &str) -> Result<Measurement>;
+
 /// The base build's presto in an A/B job (web-bench's `ab_base`).
 pub const AB_BASE: &str = "presto-base";
 
@@ -297,6 +300,8 @@ pub fn schedule_from(platform: crate::tools::Platform, tools: &[&str], iteration
                 steps.push(Step::Warmup(t));
                 steps.extend((0..iterations).map(|i| Step::Run(t, i)));
             }
+            // The agent the last block kept goes too: none left for whatever runs next.
+            steps.push(Step::StopAgents);
         }
     }
     steps
@@ -638,6 +643,8 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
     // The agent the device holds: the last run's (a run of a build with none leaves it).
     let mut on_device: Option<String> = None;
     let ios = plan.platform == crate::tools::Platform::Ios;
+    // iOS: a tool's agent is left running between its runs (its block's last step stops it).
+    let run_tool: RunFn = if ios { run_keeping_agent } else { run };
     // Whether the run before failed: on iOS the simulator is rebooted before the next run, what
     // the failure left (a system prompt) gone.
     let mut failed = false;
@@ -659,7 +666,7 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                         plan.reboot();
                     }
                     plan.reset();
-                    let m = measured(run(&tool.runner, argv, &tool.env, dir));
+                    let m = measured(run_tool(&tool.runner, argv, &tool.env, dir));
                     failed = !passed(scenario, &m);
                     plan.keep(scenario, &format!("{}-warmup", tool.name), &m);
                     if let Some(a) = agents.get(&tool.name) {
@@ -674,7 +681,7 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                     if failed && ios {
                         plan.reboot();
                         plan.reset();
-                        let m = measured(run(&tool.runner, &argv, &tool.env, &dir));
+                        let m = measured(run_tool(&tool.runner, &argv, &tool.env, &dir));
                         plan.keep(scenario, &format!("{}-{i}-rewarm", tool.name), &m);
                     }
                     // Android: another build's agent last on the device. This build's push and
@@ -691,7 +698,7 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                     }
                     plan.reset();
                     let sampler = (scenario != "invalid" && samples_agent_memory(plan.platform, tool)).then(|| AgentSampler::start(plan.serial, tool.agent_processes.clone(), meminfo_wanted(std::env::var_os("PRESTO_BENCH_AGENT_MEMINFO").as_deref())));
-                    let m = measured(run(&tool.runner, &argv, &tool.env, &dir));
+                    let m = measured(run_tool(&tool.runner, &argv, &tool.env, &dir));
                     let (agent, breakdown) = sampler.map_or((None, None), AgentSampler::finish_with_breakdown);
                     keep_breakdown(plan.outputs, scenario, &format!("{}-{i}", tool.name), breakdown);
                     let ok = passed(scenario, &m);
