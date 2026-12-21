@@ -68,6 +68,16 @@ jobs:
           echo "checked: $bin"
           test -f "$bin"
           if grep -q 'Object leaks:' "$bin"; then echo "QuickJS still has its asserts and dumps"; exit 1; fi
+      - name: Symbols
+        run: |
+          export CARGO_PROFILE_RELEASE_STRIP=none
+          sh bench/ci/build-linux.sh "$PWD/out-sym"
+          nm -S -C --size-sort out-sym | sed -E 's/::h[0-9a-f]{16}//' | tail -70
+          echo "--- unicode/regexp/quickjs-unicode symbols"
+          nm -S -C out-sym | grep -E 'unicode|lre_|case_conv|cc_table' | awk '{s+=strtonum("0x"$2)} END {print "total", s}'
+          nm -S -C out-sym | grep -E 'runner.*exec|Runner.*exec' 
+          nm -S -C out-sym | grep -E ' (unicode_|lre_|case_conv)' | sort -k2 | tail -40
+          size -A out-sym | head -20
       - name: Size and packaging
         run: PRESTO_SIZE_BIN="$PWD/out-presto" cargo test --locked --release -p presto --test size
 
