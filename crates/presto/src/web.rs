@@ -2511,7 +2511,6 @@ impl Device for WebDevice {
                 // CI Mac). Otherwise it sleeps as before, so the poll is no faster than 10 ms.
                 self.pump()?;
                 if self.dialog.is_none() {
-                    crate::phases::Steps::run().mark("settle: sleep");
                     std::thread::sleep(SETTLE_POLL);
                 }
             }
