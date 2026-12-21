@@ -84,6 +84,8 @@ pub struct Classic<D: Driver> {
     pub watch_until: Option<Instant>,
     /// The tabs input opened whose pages have not yet been seen loaded, and since when.
     pub opening: Vec<(String, Instant)>,
+    /// PRESTO_SAFARI_NAV=plain: navigations are made as Selenium's are (see `nav_plain`).
+    plain: bool,
 }
 
 /// How long a tab input opened is looked at for its page's load (as the web device waits for an
@@ -111,6 +113,35 @@ const EARLY_LOAD_WAIT: Duration = Duration::from_secs(30);
 /// Whether the new document has loaded (see `LOADED_JS`), as an expression a look runs.
 const LOADED_EXPRESSION: &str = "location.href !== 'about:blank' && document.readyState === 'complete'";
 
+/// What a look runs under PRESTO_TIMINGS: whether the document has loaded, then what it saw.
+const DIAGNOSTIC_EXPRESSION: &str = "(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return [location.href !== 'about:blank' && document.readyState === 'complete', document.readyState, n.responseEnd, n.domContentLoadedEventEnd, n.loadEventEnd]; })()";
+
+/// Whether PRESTO_SAFARI_NAV asks for a plain navigation: the page load time left as it is and
+/// the navigation waited for, as Selenium makes it (an experiment, off unless set to `plain`).
+fn nav_plain(value: Option<&str>) -> bool {
+    value == Some("plain")
+}
+
+/// Whether a look's answer says the document has loaded: `true`, or a diagnostic report whose
+/// first item is.
+fn look_loaded(value: Option<&Value>) -> bool {
+    value.is_some_and(|v| v == &json!(true) || v.get(0) == Some(&json!(true)))
+}
+
+/// A look's line for PRESTO_TIMINGS: its time and what it saw.
+fn look_line(n: u32, ms: u128, value: Option<&Value>) -> String {
+    let saw = |i: usize| value.and_then(|v| v.get(i)).map_or("-".to_string(), |x| x.to_string());
+    format!("look {n} took {ms} ms: loaded {} readyState {} responseEnd {} domContentLoadedEventEnd {} loadEventEnd {}", saw(0), saw(1), saw(2), saw(3), saw(4))
+}
+
+/// The navigation's line for PRESTO_TIMINGS: how long `POST /url` took and what it answered.
+fn url_line(ms: u128, answer: &Result<Value, WdError>) -> String {
+    match answer {
+        Ok(v) => format!("POST /url took {ms} ms and answered ok {v}"),
+        Err(e) => format!("POST /url took {ms} ms and answered error {e}"),
+    }
+}
+
 /// How long after input calls look for the tabs it opened or closed (as the web tracker counts a
 /// tab a page opens as work pending for 5 s).
 const TAB_WATCH: Duration = Duration::from_secs(5);
@@ -120,7 +151,7 @@ type Answered = std::result::Result<Value, String>;
 
 impl<D: Driver> Classic<D> {
     pub fn new(driver: D, product: &str) -> Classic<D> {
-        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new() }
+        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new(), plain: nav_plain(std::env::var("PRESTO_SAFARI_NAV").ok().as_deref()) }
     }
 
     /// A command on the tab `ctx`: its window made the current one first, if it is not.
@@ -148,13 +179,28 @@ impl<D: Driver> Classic<D> {
     /// no more than a look again. False when a dialog held a look up, or the page did not
     /// load in time.
     fn install_until_loaded(&mut self, ctx: Option<&str>) -> bool {
+        self.install_looked(ctx, crate::safari::timing_start().is_some())
+    }
+
+    /// `install_until_loaded`, its looks traced (under PRESTO_TIMINGS) if `timed`: the first
+    /// three and the last, with what each saw of the document.
+    fn install_looked(&mut self, ctx: Option<&str>, timed: bool) -> bool {
         let end = std::time::Instant::now() + EARLY_LOAD_WAIT;
-        let args = json!([LOADED_EXPRESSION, self.preload, false, true]);
+        let args = json!([if timed { DIAGNOSTIC_EXPRESSION } else { LOADED_EXPRESSION }, self.preload, false, true]);
         let mut looks = 0u32;
+        let mut last = String::new();
         let proved = loop {
             looks += 1;
-            match self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args}))) {
-                Ok(v) if v.get("value") == Some(&json!(true)) => {
+            let began = Instant::now();
+            let answer = self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args})));
+            if timed {
+                last = look_line(looks, began.elapsed().as_millis(), answer.as_ref().ok().and_then(|v| v.get("value")));
+                if looks <= 3 {
+                    crate::safari::mark(format_args!("{last}"));
+                }
+            }
+            match answer {
+                Ok(v) if look_loaded(v.get("value")) => {
                     self.preloaded.insert(ctx.unwrap_or_default().to_string());
                     break true;
                 }
@@ -165,6 +211,9 @@ impl<D: Driver> Classic<D> {
                 break false;
             }
         };
+        if timed && looks > 3 {
+            crate::safari::mark(format_args!("{last}"));
+        }
         crate::safari::mark(format_args!("page load looked at {looks} times, proved {proved}"));
         proved
     }
@@ -251,11 +300,15 @@ impl<D: Driver> Classic<D> {
                 // With scripts every document is to run first, the navigation is let go: they go
                 // in as the new document begins (see `install_until_loaded`).
                 let early = !self.preload.is_empty();
-                if early {
+                // (Plain, the page load time is left as it is: the navigation answers once loaded.)
+                let moment = early && !self.plain;
+                if moment {
                     let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": EARLY_PAGE_LOAD_MS})));
                 }
+                let began = Instant::now();
                 let mut r = self.on(ctx, "POST", "/url", Some(&json!({"url": params["url"]})));
                 crate::safari::mark(format_args!("navigation answered"));
+                crate::safari::mark(format_args!("{}", url_line(began.elapsed().as_millis(), &r)));
                 // A look that ran a script to the end proves no dialog was open (one holds scripts up).
                 let mut proved = false;
                 if early {
@@ -268,6 +321,8 @@ impl<D: Driver> Classic<D> {
                             r = Err(WdError::new(HELD, ""));
                         }
                     }
+                }
+                if moment {
                     let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": PAGE_LOAD_MS})));
                 }
                 // Held up by a dialog the page opened as it loaded (which Safari can answer as
