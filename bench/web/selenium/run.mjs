@@ -15,6 +15,7 @@ import firefox from 'selenium-webdriver/firefox.js';
 import BrowsingContext from 'selenium-webdriver/bidi/browsingContext.js';
 import ScriptManager from 'selenium-webdriver/bidi/scriptManager.js';
 import safari from 'selenium-webdriver/safari.js';
+import { trace } from './steptrace.mjs';
 import { isFirefox, isSafari, safariWindowFor, seleniumFirefox } from '../browser.mjs';
 
 async function firefoxDriver(phone) {
@@ -88,17 +89,19 @@ if (serial) {
 // data as it starts it). In a Firefox field (PRESTO_BENCH_WEB_BROWSER): geckodriver, the
 // pinned Firefox, and a phone's viewport and scale set over WebDriver BiDi (geckodriver has no
 // mobile emulation), its touch too where Firefox has BiDi's touch override (browser.mjs).
-const driver = isFirefox() ? await firefoxDriver(p) : isSafari() ? await safariDriver() : await new Builder().forBrowser('chrome').setChromeOptions(driverOptions).build();
+const driver = await trace.step('Session start', async () => (isFirefox() ? await firefoxDriver(p) : isSafari() ? await safariDriver() : await new Builder().forBrowser('chrome').setChromeOptions(driverOptions).build()));
+const flowStart = trace.enabled ? performance.now() : 0;
 let failed = false;
 try {
   // On GitHub's Windows runners the first navigation of a new session now and then never starts
   // (the page stays Chrome's data:, start page): it is asked for again. Its time is Selenium's.
-  const open = async (slug) => {
+  const open = (slug) => trace.step(`Navigate ${slug}`, async () => {
     const url = `${BASE}/e/${slug}`;
     await driver.get(url);
     if (!(await driver.getCurrentUrl()).startsWith(BASE)) await driver.get(url);
-  };
+  });
   await scenario(driver, open);
+  trace.note(`Flow ${name}, after the session start`, performance.now() - flowStart);
   console.log(`${name}: passed`);
 } catch (e) {
   failed = true;
