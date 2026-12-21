@@ -130,8 +130,12 @@ mod linux {
     /// `instrument` feature): 1_979_568 in CI, +4_416 B over the jar build; 1_980_336 after merging main (2026-12-19); about 560 B of room.
     /// Raised from 1_980_900 to 1_982_500, 20 Dec 2026, for the MCP `--allow-control` gate (`run` is
     /// listed and callable only with the flag): 1_982_032 in CI, +1_132 B over the budget; about 470 B of room.
+    /// Lowered from 1_982_500 to 1_962_100 for the Unicode property names QuickJS looks up for
+    /// `\p{...}` (general categories, scripts, the property list) linked to stand-ins that find
+    /// nothing, which drops their tables: 1_981_424 -> 1_961_008 in CI, a saving of 20_416; about
+    /// 1_090 of room. A script's `\p{...}` is then a SyntaxError; see js.rs.
     /// Still within the gold line (2_020_671) and the policy cap (2_019_800).
-    const LINUX_BUDGET: usize = 1_982_500;
+    const LINUX_BUDGET: usize = 1_962_100;
 
     #[test]
     fn the_linux_release_fits_its_budget() {
@@ -217,12 +221,13 @@ mod linux {
         // `\p{Greek}` and its kin (general categories, scripts, the property list: ~20 KB of
         // tables and their names) are left out of the Linux release: build-linux.sh links
         // QuickJS's three name lookups to stand-ins (js::__wrap_unicode_*). Only the build of
-        // bench/ci/build-linux.sh is checked.
+        // bench/ci/build-linux.sh is checked. (QuickJS writes a name as `long,short`; the regex
+        // engine's own name tables, which stay, have no comma.)
         if std::env::var_os("PRESTO_SIZE_BIN").is_none() {
             return;
         }
         let b = binary();
-        for text in ["Egyptian_Hieroglyphs", "Sentence_Terminal", "Cased_Letter"] {
+        for text in ["Egyptian_Hieroglyphs,Egyp", "Sentence_Terminal,STerm", "LC,Cased_Letter"] {
             assert!(!contains(&b, text.as_bytes()), "the Linux release still contains {text:?}");
         }
     }
