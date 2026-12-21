@@ -251,6 +251,9 @@ pub fn ios_stop_agents_script(udid: &str) -> String {
     )
 }
 
+/// How a tool is run: `run`, or `run_keeping_agent` on iOS.
+type RunFn = fn(&Runner, &[String], &[(String, String)], &str) -> Result<Measurement>;
+
 /// The base build's presto in an A/B job (web-bench's `ab_base`).
 pub const AB_BASE: &str = "presto-base";
 
@@ -641,7 +644,7 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
     let mut on_device: Option<String> = None;
     let ios = plan.platform == crate::tools::Platform::Ios;
     // iOS: a tool's agent is left running between its runs (its block's last step stops it).
-    let run_tool: fn(&Runner, &[String], &[(String, String)], &str) -> anyhow::Result<Measurement> = if ios { run_keeping_agent } else { run };
+    let run_tool: RunFn = if ios { run_keeping_agent } else { run };
     // Whether the run before failed: on iOS the simulator is rebooted before the next run, what
     // the failure left (a system prompt) gone.
     let mut failed = false;
