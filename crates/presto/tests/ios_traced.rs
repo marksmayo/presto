@@ -29,11 +29,16 @@ fn do_nothing_tools() {
     std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
 }
 
+const SHOT: &[u8] = b"PNGDATA";
+const APP: &str = "com.apple.Preferences";
+
 fn reply(req: &Value) -> String {
     match req["op"].as_str() {
         Some("info") => r#"{"ok":true,"width":390,"height":844}"#.to_string(),
         Some("screen") => r#"{"ok":true,"seq":1,"windows":[{"pkg":"com.apple.Preferences","type":1}],"nodes":[{"d":0,"k":"Application","b":[0,0,390,844]}]}"#.to_string(),
         Some("settle") => r#"{"ok":true,"changed":false,"timedOut":false}"#.to_string(),
+        Some("screenshot") => format!(r#"{{"ok":true,"blob":{}}}"#, SHOT.len()),
+        Some("recognize") => r#"{"ok":true,"lines":[],"shot_ms":1,"vision_ms":2}"#.to_string(),
         _ => r#"{"ok":true}"#.to_string(),
     }
 }
@@ -58,6 +63,10 @@ fn device(name: &str) -> IosDevice {
             let r = reply(&req);
             let mut f = (r.len() as u32).to_be_bytes().to_vec();
             f.extend_from_slice(r.as_bytes());
+            if req["op"] == "screenshot" {
+                f.extend_from_slice(&(SHOT.len() as u32).to_be_bytes());
+                f.extend_from_slice(SHOT);
+            }
             if c.write_all(&f).is_err() {
                 return;
             }
@@ -72,8 +81,10 @@ fn device(name: &str) -> IosDevice {
     d.expect("connected to the stand-in agent")
 }
 
-/// What the traced run does: launch an Apple app with the default grant, look at it to act on
-/// (its rows are held still for), act on it, and end. Only when run as the child.
+/// What the traced run does: launch an Apple app with the default grant (twice), look at it to
+/// act on (its rows are held still for), act on it, take its screenshot and the text drawn on it,
+/// stop it and end; then another run on the same simulator, which finds the grant standing and
+/// brings the app back with a permission of its own. Only when run as the child.
 #[test]
 fn traced_run() {
     if std::env::var_os(CHILD).is_none() {
@@ -82,9 +93,18 @@ fn traced_run() {
     do_nothing_tools();
     let mut d = device("run");
     let o = LaunchOptions { stop_app: true, ..Default::default() };
-    d.launch_app("com.apple.Preferences", &o).unwrap();
+    d.launch_app(APP, &o).unwrap();
     assert_eq!(d.screen_to_act_on().unwrap().elements.len(), 1);
     d.erase_text(1).unwrap();
+    d.launch_app(APP, &o).unwrap();
+    assert_eq!(d.screenshot().unwrap(), SHOT);
+    assert_eq!(d.recognize_text().unwrap(), Some(vec![]));
+    d.stop_app(APP).unwrap();
+    drop(d);
+    let mut again = device("run");
+    again.launch_app(APP, &o).unwrap();
+    let named = LaunchOptions { stop_app: false, clear_state: false, permissions: vec![("location".into(), "allow".into())], ..Default::default() };
+    again.launch_app(APP, &named).unwrap();
 }
 
 #[test]
@@ -104,6 +124,9 @@ fn a_traced_run_says_where_its_time_and_its_grants_went() {
         "    [ios]   rows: 1 settles; ",
         "    [ios] erase ",
         "com.apple.Preferences granted (note ",
+        "com.apple.Preferences granted by this run",
+        "com.apple.Preferences skipped (note matches; note ",
+        "    [ios]   recognize: screenshot 1 ms, vision 2 ms, 0 lines",
         "; at exit com.apple.Preferences note still matches",
         "    [ios] exit: ",
         " simctl runs; default grants: ",

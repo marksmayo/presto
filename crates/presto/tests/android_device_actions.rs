@@ -439,3 +439,27 @@ fn connecting_to_a_device_by_its_serial_starts_its_agent_in_the_background() {
     let e = d.screen().unwrap_err().to_string();
     assert!(e.contains("the agent did not start"), "{e}");
 }
+
+#[test]
+fn a_system_error_dialog_over_the_app_is_answered_and_the_screen_read_again() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let reads = AtomicUsize::new(0);
+    let (mut d, seen) = device(move |req| {
+        if req["op"] != "screen" {
+            return quiet(req);
+        }
+        if reads.fetch_add(1, Ordering::SeqCst) > 0 {
+            return screen(3);
+        }
+        json!({"ok": true, "seq": 1, "windows": [{"pkg": "com.app", "type": 1}, {"pkg": "android", "type": 2}], "nodes": [
+            {"d": 0, "w": 1, "b": [28, 979, 1052, 1493], "f": 34, "k": "android.widget.FrameLayout", "t": ""},
+            {"d": 1, "w": 1, "b": [60, 1000, 1000, 1100], "f": 34, "k": "android.widget.TextView", "t": "System UI isn't responding"},
+            {"d": 1, "w": 1, "b": [60, 1350, 1000, 1450], "f": 34, "k": "android.widget.Button", "t": "Wait"}
+        ]})
+    });
+    let tree = d.screen().unwrap();
+    assert_eq!(tree.elements.len(), 3);
+    assert!(tree.elements.iter().all(|e| e.text.starts_with("Row")), "the app's screen, not the dialog's");
+    let taps: Vec<(i64, i64)> = seen.lock().unwrap().iter().filter(|r| r["op"] == "tap").map(|r| (r["x"].as_i64().unwrap(), r["y"].as_i64().unwrap())).collect();
+    assert_eq!(taps, [(530, 1400)], "Wait was tapped");
+}
