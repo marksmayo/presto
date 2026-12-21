@@ -63,7 +63,7 @@ jobs:
           CFLAGS_x86_64_unknown_linux_musl: -fno-asynchronous-unwind-tables -fno-unwind-tables -fcf-protection=none -DNDEBUG
           # The release's link of QuickJS's \p{...} lookups to stand-ins (build-linux.sh), so the
           # script tests there expect the SyntaxError a property escape then gives.
-          RUSTFLAGS: -C link-arg=-Wl,--wrap=unicode_script -C link-arg=-Wl,--wrap=unicode_general_category -C link-arg=-Wl,--wrap=unicode_prop
+          RUSTFLAGS: -C link-arg=-Wl,--wrap=unicode_script -C link-arg=-Wl,--wrap=unicode_general_category -C link-arg=-Wl,--wrap=unicode_prop -C link-arg=-Wl,--defsym=__wrap_unicode_script=__wrap_unicode_prop -C link-arg=-Wl,--defsym=__wrap_unicode_general_category=__wrap_unicode_prop
           PRESTO_SLIM_UNICODE: "1"
         run: |
           flags="--release -p presto --test js --target x86_64-unknown-linux-musl"

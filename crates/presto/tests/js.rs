@@ -343,10 +343,6 @@ fn what_scripts_do_with_text_is_the_same_in_every_build() {
 
 #[test]
 fn the_stand_ins_for_the_property_lookups_find_nothing() {
-    use presto::js::{__wrap_unicode_general_category, __wrap_unicode_prop, __wrap_unicode_script};
-    let (cr, name) = (std::ptr::null_mut(), std::ptr::null());
-    assert_eq!(__wrap_unicode_script(cr, name, false), -2);
-    assert_eq!(__wrap_unicode_script(cr, name, true), -2);
-    assert_eq!(__wrap_unicode_general_category(cr, name), -2);
-    assert_eq!(__wrap_unicode_prop(cr, name), -2);
+    // One function stands in for the three (the build script points them at it).
+    assert_eq!(presto::js::__wrap_unicode_prop(std::ptr::null_mut(), std::ptr::null()), -2);
 }

@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Result};
 use rquickjs::{CatchResultExt, Context, Function, Runtime};
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicI32, Ordering};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -23,30 +22,17 @@ use crate::embedded::{FAKER_DATA, PRELUDE};
 // QuickJS's lookups of a Unicode property by name, for `\p{...}` and `\P{...}` in a regular
 // expression: a general category (`L`, `Lu`), a script (`Script=Greek`) or a property (`Emoji`).
 // Their tables and names are ~20 KB of the Linux release, so bench/ci/build-linux.sh links
-// QuickJS's calls to these (`-Wl,--wrap=unicode_script` and the others), which find nothing: -2
-// is "no such name", and QuickJS then gives the SyntaxError "unknown unicode property name" (or
-// "script", "general category"), at the regular expression's compile time, as for any name it
-// does not know. Present in every build, called only in that one. Case conversion, `\w`, `\s`,
-// `/i`, `normalize()`, `localeCompare()` and identifiers with accents use other tables, kept.
-// Each answers from a static of its own, so the optimiser cannot fold the three into one function
-// (coverage then reports the folded ones as never run).
-static SCRIPT_ANSWER: AtomicI32 = AtomicI32::new(-2);
-static CATEGORY_ANSWER: AtomicI32 = AtomicI32::new(-2);
-static PROP_ANSWER: AtomicI32 = AtomicI32::new(-2);
-
-#[no_mangle]
-pub extern "C" fn __wrap_unicode_script(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char, _extensions: bool) -> std::ffi::c_int {
-    SCRIPT_ANSWER.load(Ordering::Relaxed)
-}
-
-#[no_mangle]
-pub extern "C" fn __wrap_unicode_general_category(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char) -> std::ffi::c_int {
-    CATEGORY_ANSWER.load(Ordering::Relaxed)
-}
-
+// QuickJS's three calls (`-Wl,--wrap=unicode_script`, `unicode_general_category`, `unicode_prop`)
+// to this one function (`--defsym=__wrap_unicode_script=__wrap_unicode_prop`, and the same for
+// the category lookup). It finds nothing: -2 is "no such name", and QuickJS then gives the
+// SyntaxError "unknown unicode property name" (or "script", "general category") when the regular
+// expression is compiled, as for any name it does not know. The script lookup's third argument
+// (a bool, in a register this function never reads) is dropped. Present in every build, called
+// only in that one. Case conversion, `\w`, `\s`, `/i`, `normalize()`, `localeCompare()` and
+// identifiers with accents use other tables, kept.
 #[no_mangle]
 pub extern "C" fn __wrap_unicode_prop(_cr: *mut std::ffi::c_void, _name: *const std::ffi::c_char) -> std::ffi::c_int {
-    PROP_ANSWER.load(Ordering::Relaxed)
+    -2
 }
 
 /// The engine starts on first use: most flows have no JavaScript, and a QuickJS runtime with

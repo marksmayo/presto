@@ -43,7 +43,7 @@ nightly=${PRESTO_NIGHTLY:-nightly-2026-12-14}
 features='--features instrument'
 if [ -n "$PRESTO_BUILD_APK" ]; then features=; fi
 rustup toolchain install "$nightly" --profile minimal --component rust-src --target $target >/dev/null
-RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--wrap=unicode_script -C link-arg=-Wl,--wrap=unicode_general_category -C link-arg=-Wl,--wrap=unicode_prop -C link-arg=-Wl,--build-id=none -C link-arg=-Wl,-z,noseparate-code --remap-path-prefix=$registry/= --remap-path-prefix=$repo/= -Zlocation-detail=none -Zfmt-debug=none -Cpanic=immediate-abort -Zunstable-options -Cllvm-args=-enable-machine-outliner=always" \
+RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-fuse-ld=lld -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--wrap=unicode_script -C link-arg=-Wl,--wrap=unicode_general_category -C link-arg=-Wl,--wrap=unicode_prop -C link-arg=-Wl,--defsym=__wrap_unicode_script=__wrap_unicode_prop -C link-arg=-Wl,--defsym=__wrap_unicode_general_category=__wrap_unicode_prop -C link-arg=-Wl,--build-id=none -C link-arg=-Wl,-z,noseparate-code --remap-path-prefix=$registry/= --remap-path-prefix=$repo/= -Zlocation-detail=none -Zfmt-debug=none -Cpanic=immediate-abort -Zunstable-options -Cllvm-args=-enable-machine-outliner=always" \
   cargo "+$nightly" build --release -p presto --target $target -Zbuild-std=std,panic_abort -Zbuild-std-features= $features
 cp "${CARGO_TARGET_DIR:-target}/$target/release/presto" "$out"
 objcopy --remove-section .eh_frame --remove-section .eh_frame_hdr --remove-section .comment \

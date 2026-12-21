@@ -238,6 +238,9 @@ mod linux {
         for f in ["unicode_script", "unicode_general_category", "unicode_prop"] {
             assert!(script.contains(&format!("-Wl,--wrap={f} ")), "build-linux.sh does not wrap {f}");
         }
+        for f in ["unicode_script", "unicode_general_category"] {
+            assert!(script.contains(&format!("-Wl,--defsym=__wrap_{f}=__wrap_unicode_prop ")), "build-linux.sh does not point {f} at the stand-in");
+        }
     }
 
     #[test]
