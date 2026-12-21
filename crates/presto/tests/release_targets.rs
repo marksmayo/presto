@@ -98,6 +98,33 @@ fn every_leg_is_smoke_tested_and_its_size_recorded() {
 }
 
 #[test]
+fn the_smoke_test_proves_doctor_ran_its_adb_and_curl_checks() {
+    // `doctor` prints one line per check, a tick or a cross; a bare `*curl*` match passed on any
+    // text that mentioned curl (a crash message, say). Exit 0 or 1 is a normal answer, a signal
+    // or a panic code is not.
+    let yml = read(".github/workflows/release.yml");
+    let smoke = yml.split("- name: Smoke test").nth(1).expect("a smoke test step").split("- name:").next().unwrap();
+    assert!(!smoke.contains("*curl*"), "any text with `curl` in it passes: {smoke}");
+    assert!(smoke.contains("status=$?") && smoke.contains("-gt 1"), "the exit code is checked: {smoke}");
+    assert!(smoke.contains("for check in adb curl") && smoke.contains(r#"grep -Eq " $check[ :]""#), "both check lines are asserted: {smoke}");
+}
+
+#[test]
+fn publish_waits_for_the_gate_the_builds_the_sbom_the_attestations_and_the_verify_of_the_artifacts() {
+    let yml = read(".github/workflows/release.yml");
+    let publish = yml.split("\n  publish:\n").nth(1).expect("a publish job");
+    assert!(publish.contains("needs: [gate, build, sbom, attest, verify]"), "{publish}");
+}
+
+#[test]
+fn the_gate_requires_every_check_that_branch_protection_does() {
+    // main requires clippy, coverage, linux, linux-size and windows; a release commit needs the same.
+    let yml = read(".github/workflows/release.yml");
+    let gate = yml.split("\n  gate:\n").nth(1).expect("a gate job").split("\n  agent:\n").next().unwrap();
+    assert!(gate.contains("for check in clippy coverage linux linux-size windows; do"), "{gate}");
+}
+
+#[test]
 fn a_binary_without_the_android_agent_is_not_released() {
     // build.rs embeds an empty agent when no Android SDK is found, and the binary then refuses
     // every Android device; --version shows the hash of the empty file.

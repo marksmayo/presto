@@ -65,7 +65,7 @@ jobs:
           fi
           gh api --paginate "repos/${{ github.repository }}/commits/$GITHUB_SHA/check-runs?per_page=100" \
             --jq '.check_runs[] | "\(.id) \(.name) \(.conclusion)"' > runs.txt
-          for check in clippy coverage linux linux-size; do
+          for check in clippy coverage linux linux-size windows; do
             result=$(awk -v n="$check" '$2 == n { print $1, $3 }' runs.txt | sort -n | tail -n 1 | cut -d ' ' -f 2)
             echo "$check: ${result:-missing}"
             if [ "$result" != success ]; then problem "the $check check is ${result:-missing} on $GITHUB_SHA"; fi
@@ -189,9 +189,15 @@ jobs:
         run: |
           dist/presto --version
           dist/presto --help > /dev/null
-          out=$(dist/presto doctor 2>&1 || true)
+          # No device here, so doctor may exit 1 (no adb); it must still run: a signal or a panic
+          # (anything above 1) fails, and so does output without its adb and curl check lines.
+          status=0
+          out=$(dist/presto doctor 2>&1) || status=$?
           echo "$out"
-          case "$out" in *curl*) ;; *) echo "presto doctor did not run its checks"; exit 1 ;; esac
+          if [ "$status" -gt 1 ]; then echo "presto doctor exited $status"; exit 1; fi
+          for check in adb curl; do
+            printf '%s\n' "$out" | grep -Eq " $check[ :]" || { echo "presto doctor printed no $check check"; exit 1; }
+          done
       - name: Size
         shell: bash
         run: |
@@ -331,7 +337,7 @@ jobs:
         run: sh bench/ci/verify-release.sh dist
 
   publish:
-    needs: [gate, build, sbom, attest]
+    needs: [gate, build, sbom, attest, verify]
     if: ${{ !inputs.dry_run }} # a dry run never makes a release
     runs-on: ubuntu-latest
     environment: release # required reviewers approve before anything is published
