@@ -1946,6 +1946,20 @@ const UNCOVER_TIMEOUT: Duration = Duration::from_secs(10);
 /// A host command that never returns must not hang the run.
 const RUN_SHELL_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The most of a command's stdout or stderr that `runShell` keeps; the rest is read and dropped.
+const RUN_SHELL_MAX_OUTPUT: usize = 1 << 20;
+
+/// Reads `r` to its end on its own thread, keeping the first `RUN_SHELL_MAX_OUTPUT` bytes.
+fn read_capped(mut r: Box<dyn std::io::Read + Send>) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let (mut b, mut chunk) = (Vec::new(), [0u8; 4096]);
+        while let Ok(n @ 1..) = r.read(&mut chunk) {
+            b.extend_from_slice(&chunk[..n.min(RUN_SHELL_MAX_OUTPUT - b.len())]);
+        }
+        String::from_utf8_lossy(&b).into_owned()
+    })
+}
+
 /// Runs a command line in the host's shell; its trimmed stdout, or an error with its output.
 fn run_shell(command: &str, env: &[(String, String)], timeout: Duration) -> Result<String> {
     use std::process::{Command, Stdio};
@@ -1956,29 +1970,27 @@ fn run_shell(command: &str, env: &[(String, String)], timeout: Duration) -> Resu
     } else {
         let mut c = Command::new("sh");
         c.arg("-c").arg(command);
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut c, 0);
         c
     };
     cmd.envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| anyhow!("runShell: cannot start the shell: {e}"))?;
     // Read the pipes on their own threads so a chatty command cannot block on a full pipe.
-    let mut out = child.stdout.take().unwrap();
-    let mut err = child.stderr.take().unwrap();
-    let out = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = std::io::Read::read_to_string(&mut out, &mut s);
-        s
-    });
-    let err = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = std::io::Read::read_to_string(&mut err, &mut s);
-        s
-    });
+    let out = read_capped(Box::new(child.stdout.take().unwrap()));
+    let err = read_capped(Box::new(child.stderr.take().unwrap()));
     let start = std::time::Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
         }
         if start.elapsed() > timeout {
+            // On Unix the shell leads its own process group: stop its children with it.
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(-(child.id() as i32), libc::SIGKILL);
+            }
+            #[cfg(not(unix))]
             let _ = child.kill();
             bail!("runShell: `{command}` did not finish within {} ms", timeout.as_millis());
         }
