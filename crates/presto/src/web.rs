@@ -2510,9 +2510,8 @@ impl Device for WebDevice {
                 // the settle at the loop's top with no sleep (a 10 ms sleep took 45-65 ms on the
                 // CI Mac). Otherwise it sleeps as before, so the poll is no faster than 10 ms.
                 self.pump()?;
-                let open = self.dialog.is_some();
-                crate::phases::Steps::run().mark(if open { "settle: dialog open, no sleep" } else { "settle: no tracker, sleep" });
-                if !open {
+                if self.dialog.is_none() {
+                    crate::phases::Steps::run().mark("settle: sleep");
                     std::thread::sleep(SETTLE_POLL);
                 }
             }
@@ -3220,7 +3219,7 @@ mod tests {
         // take about 200 ms with the sleep, and well under 100 ms without.
         let mut took = Duration::ZERO;
         for _ in 0..20 {
-            let mut d = firefox_on(|m, _| vec![json!({"id": m["id"], "error": {"message": "unexpected alert open"}}), dialog_opened("Sure?")]);
+            let mut d = firefox_on(|m, _| vec![dialog_opened("Sure?"), json!({"id": m["id"], "error": {"message": "unexpected alert open"}})]);
             let start = Instant::now();
             let s = d.settle(Duration::from_millis(300), Duration::from_millis(1000)).unwrap();
             took += start.elapsed();
