@@ -1350,4 +1350,73 @@ mod tests {
         assert!(e.contains("not on Safari"), "{e}");
         assert!(sent(&c).is_empty());
     }
+
+    #[test]
+    fn the_plain_navigation_switch_is_read_from_its_value() {
+        assert!(nav_plain(Some("plain")));
+        assert!(!nav_plain(None));
+        assert!(!nav_plain(Some("")));
+        assert!(!nav_plain(Some("Plain")));
+    }
+
+    #[test]
+    fn a_look_is_loaded_by_its_answer_alone_or_by_the_first_of_its_report() {
+        assert!(look_loaded(Some(&json!(true))));
+        assert!(!look_loaded(Some(&json!(false))));
+        assert!(look_loaded(Some(&json!([true, "complete", 1, 2, 3]))));
+        assert!(!look_loaded(Some(&json!([false, "loading", null, null, null]))));
+        assert!(!look_loaded(Some(&Value::Null)));
+        assert!(!look_loaded(None));
+    }
+
+    #[test]
+    fn a_look_line_gives_its_time_and_what_it_saw() {
+        assert_eq!(
+            look_line(2, 15, Some(&json!([false, "interactive", 120.5, 300, 0]))),
+            "look 2 took 15 ms: loaded false readyState \"interactive\" responseEnd 120.5 domContentLoadedEventEnd 300 loadEventEnd 0"
+        );
+        assert_eq!(look_line(1, 3, Some(&json!(false))), "look 1 took 3 ms: loaded - readyState - responseEnd - domContentLoadedEventEnd - loadEventEnd -");
+    }
+
+    #[test]
+    fn a_navigation_line_gives_its_time_and_its_answer() {
+        assert_eq!(url_line(135, &Ok(Value::Null)), "POST /url took 135 ms and answered ok null");
+        assert_eq!(url_line(9, &Err(WdError::new("timeout", ""))), "POST /url took 9 ms and answered error timeout");
+    }
+
+    #[test]
+    fn timed_looks_ask_for_what_the_page_saw_and_end_when_it_has_loaded() {
+        let mut looks = 0;
+        let mut c = cdp(move |_, p, _| {
+            assert_eq!(p, "/execute/async");
+            looks += 1;
+            Ok(json!({"value": [looks >= 5, "complete", 10, 20, 30]}))
+        });
+        assert!(c.transport_mut().install_looked(Some("tab-1"), true));
+        let s = sent(&c);
+        assert_eq!(s.len(), 5, "{s:?}");
+        assert_eq!(s[0].2["args"][0], json!(DIAGNOSTIC_EXPRESSION));
+        assert!(DIAGNOSTIC_EXPRESSION.contains(LOADED_EXPRESSION) && DIAGNOSTIC_EXPRESSION.contains("loadEventEnd"));
+    }
+
+    #[test]
+    fn untimed_looks_ask_the_expression_alone() {
+        let mut c = cdp(|_, _, _| Ok(json!({"value": true})));
+        assert!(c.transport_mut().install_looked(Some("tab-1"), false));
+        assert_eq!(sent(&c)[0].2["args"][0], json!(LOADED_EXPRESSION));
+    }
+
+    #[test]
+    fn a_plain_navigation_waits_for_the_page_with_no_page_load_time_of_a_moment() {
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("POST", "/execute/async") => Ok(json!({"value": true})),
+            _ => Ok(Value::Null),
+        });
+        c.transport_mut().plain = true;
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "window.hook = 1"})).unwrap();
+        let r = c.call(Some("tab-1"), "Page.navigate", json!({"url": "http://x/"})).unwrap();
+        assert_eq!(r, json!({"frameId": "", "loaderId": "1"}));
+        let kinds: Vec<String> = sent(&c).into_iter().map(|s| s.1).collect();
+        assert_eq!(kinds, ["/url", "/execute/async"], "{kinds:?}");
+    }
 }
