@@ -81,10 +81,10 @@ fn a_full_screen_comparison_is_quick() {
 
 /// What `decode` gave when it was the png crate's: EXPAND | STRIP_16 | ALPHA, gray made RGBA.
 fn png_crate_decode(bytes: &[u8]) -> Option<Rgba> {
-    let mut d = png::Decoder::new(bytes);
+    let mut d = png::Decoder::new(std::io::Cursor::new(bytes));
     d.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut r = d.read_info().ok()?;
-    let mut buf = vec![0; r.output_buffer_size()];
+    let mut buf = vec![0; r.output_buffer_size()?];
     let info = r.next_frame(&mut buf).ok()?;
     buf.truncate(info.buffer_size());
     let pixels = match info.color_type {
@@ -273,7 +273,7 @@ fn a_full_screen_screenshot_compares_and_crops_row_by_row_as_decoded_whole() {
         let mut e = png::Encoder::new(&mut out, img.width, img.height);
         e.set_color(png::ColorType::Rgba);
         e.set_depth(png::BitDepth::Eight);
-        e.set_adaptive_filter(png::AdaptiveFilterType::Adaptive);
+        e.set_filter(png::Filter::Adaptive);
         e.write_header().unwrap().write_image_data(&img.pixels).unwrap();
         out
     };
@@ -295,7 +295,7 @@ fn image_data_in_many_small_chunks_reads_as_in_one() {
     let mut e = png::Encoder::new(&mut deflated, screen.width, screen.height);
     e.set_color(png::ColorType::Rgba);
     e.set_depth(png::BitDepth::Eight);
-    e.set_adaptive_filter(png::AdaptiveFilterType::Adaptive);
+    e.set_filter(png::Filter::Adaptive);
     e.write_header().unwrap().write_image_data(&screen.pixels).unwrap();
     images.push(deflated);
     for png in &images {
@@ -377,7 +377,7 @@ fn compressed_pngs_decode_as_the_png_crate_decoded_them() {
     // The png crate's own encoder: deflate's dynamic Huffman blocks and adaptive filters, as
     // phones and image editors write them.
     for (color, ct, channels) in [(png::ColorType::Rgba, 6, 4), (png::ColorType::Rgb, 2, 3), (png::ColorType::Grayscale, 0, 1)] {
-        for compression in [png::Compression::Fast, png::Compression::Default, png::Compression::Best] {
+        for compression in [png::Compression::Fast, png::Compression::Balanced, png::Compression::High] {
             let (w, h) = (300u32, 211u32);
             let data: Vec<u8> = (0..h).flat_map(|y| (0..w).flat_map(move |x| (0..channels).map(move |c| if (x / 16 + y / 16) % 3 == 0 { 200 } else { (noise(x, y, c) % 7) as u8 * 30 }))).collect();
             let mut png_bytes = Vec::new();
@@ -385,7 +385,7 @@ fn compressed_pngs_decode_as_the_png_crate_decoded_them() {
             e.set_color(color);
             e.set_depth(png::BitDepth::Eight);
             e.set_compression(compression);
-            e.set_adaptive_filter(png::AdaptiveFilterType::Adaptive);
+            e.set_filter(png::Filter::Adaptive);
             e.write_header().unwrap().write_image_data(&data).unwrap();
             assert_eq!(decode(&png_bytes).unwrap(), png_crate_decode(&png_bytes).unwrap(), "color type {ct}, {compression:?}");
         }
@@ -426,7 +426,7 @@ fn a_full_screen_screenshot_decodes_quickly() {
     let mut e = png::Encoder::new(&mut png_bytes, img.width, img.height);
     e.set_color(png::ColorType::Rgba);
     e.set_depth(png::BitDepth::Eight);
-    e.set_adaptive_filter(png::AdaptiveFilterType::Adaptive);
+    e.set_filter(png::Filter::Adaptive);
     e.write_header().unwrap().write_image_data(&img.pixels).unwrap();
     let (got, took) = quickest(|| decode(&png_bytes).unwrap());
     assert_eq!(got, img);

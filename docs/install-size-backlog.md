@@ -63,7 +63,7 @@ Linux, measured in WSL in this order (bytes):
 
 Changes a user can see: help text and argument errors come from Presto's own parser; flow
 error messages show values inline (`[a, b]`); `\p{…}` classes in selectors match as plain
-text; scripts no longer have Proxy, typed arrays, BigInt or WeakRef; JSON reports are
+text; scripts no longer have Proxy, typed arrays or WeakRef (BigInt is back since rquickjs 0.15); JSON reports are
 written compact; bounds print as `[0,10][100,50]`.
 
 ## Where the bytes go
