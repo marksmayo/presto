@@ -89,7 +89,15 @@ fn an_agent_starts_right_after_the_last_one_stopped() {
     // turning animations off, while the device is still settling from all of it.
     let Some(adb) = device() else { return };
     for i in 0..10 {
-        adb.shell("am start -W -n com.android.settings/.Settings >/dev/null; pm clear com.android.settings >/dev/null; for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done; input keyevent KEYCODE_HOME").unwrap();
+        // One by one: on Android 14 one of them has hung, and this says which.
+        for cmd in [
+            "am start -W -n com.android.settings/.Settings >/dev/null",
+            "pm clear com.android.settings >/dev/null",
+            "for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done",
+            "input keyevent KEYCODE_HOME",
+        ] {
+            adb.shell(cmd).unwrap_or_else(|e| panic!("round {i}: {e:#}"));
+        }
         let start = std::time::Instant::now();
         let mut agent = AndroidAgent::start_with(&adb, true).unwrap_or_else(|e| panic!("start {i}: {e:#}"));
         agent.client().ping().unwrap();

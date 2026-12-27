@@ -405,6 +405,29 @@ fn a_checked_tap_that_found_another_screen_gives_that_screen_back_untapped() {
 }
 
 #[test]
+fn the_look_after_back_has_the_agent_wait_for_the_keyboard_to_go() {
+    // It came back at the first event after Back, the keyboard often still there: a slow device
+    // was asked three times and more.
+    let up = Arc::new(Mutex::new(true));
+    let u = up.clone();
+    let (mut d, seen) = device(move |req| {
+        let look = if req["op"] == "windows" { req } else { &req["then"] };
+        if look["op"] != "windows" {
+            return quiet(req);
+        }
+        // An agent that waits for it is answered once it has gone; one that does not, before.
+        let mut up = u.lock().unwrap();
+        *up &= look["gone"].as_u64().is_none_or(|ms| ms < 4000);
+        json!({"ok": true, "seq": 1, "windows": [{"pkg": "com.app", "type": if *up { 2 } else { 1 }, "active": true}]})
+    });
+    d.hide_keyboard().unwrap();
+    let reqs = seen.lock().unwrap().clone();
+    let looks = reqs.iter().filter(|r| r["op"] == "windows" || r["then"]["op"] == "windows").count();
+    assert_eq!(looks, 2, "one before Back and one after: {reqs:#?}");
+    assert!(reqs[0]["gone"].is_null(), "nothing to wait for before Back: {reqs:#?}");
+}
+
+#[test]
 fn keyboard_windows_say_whether_one_is_up_and_back_closes_it_once() {
     let calls = Arc::new(Mutex::new(0));
     let c = calls.clone();

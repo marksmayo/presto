@@ -1,6 +1,7 @@
 package dev.presto.agent;
 
 import android.app.UiAutomation;
+import android.os.SystemClock;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
@@ -284,7 +285,15 @@ final class Server {
                 break;
             case "windows":
                 // `after`: wait (up to `waitMs`) for an event after that count first.
-                if (r.get("after") instanceof Number) settle.awaitChange(((Number) r.get("after")).longValue(), num(r, "waitMs"));
+                // `gone`: again, for up to that many ms, until no keyboard is shown.
+                if (r.get("after") instanceof Number) {
+                    long after = ((Number) r.get("after")).longValue();
+                    long end = SystemClock.uptimeMillis() + num(r, "gone");
+                    do {
+                        settle.awaitChange(after, num(r, "waitMs"));
+                        after = settle.seq();
+                    } while (SystemClock.uptimeMillis() < end && screen.keyboard());
+                }
                 o.put("seq", settle.seq());
                 screen.windows(o);
                 break;

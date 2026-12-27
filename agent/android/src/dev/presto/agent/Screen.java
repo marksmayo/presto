@@ -118,6 +118,13 @@ final class Screen {
         }
     }
 
+    boolean keyboard() {
+        for (AccessibilityWindowInfo w : ua.getWindows()) {
+            if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
+        }
+        return false;
+    }
+
     /** The windows alone: enough to tell which app is in front or whether a keyboard shows. */
     void windows(Json.Out o) {
         windowList(o, ua.getWindows());

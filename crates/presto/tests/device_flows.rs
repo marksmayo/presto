@@ -641,8 +641,11 @@ fn set_location_keeps_the_location_current_for_an_app_that_watches_late() {
     assert!(age < 3.0, "the fix is {age:.1} s old");
 }
 
-/// A `dumpsys input` event's time, in ms since boot.
+/// A `dumpsys input` event's time, in ms since boot (Android 11: before the dump).
 fn event_ms(line: &str) -> f64 {
+    if let Some((_, age)) = line.split_once(", age=").filter(|_| !line.contains("eventTime=")) {
+        return -age.trim_end_matches("ms").parse::<f64>().unwrap();
+    }
     let ns = line.split("eventTime=").nth(1).and_then(|t| t.split(',').next()).and_then(|t| t.trim_end_matches("ns").parse::<f64>().ok());
     ns.unwrap_or_else(|| panic!("no event time in ns in `{line}`")) / 1e6
 }
@@ -652,6 +655,9 @@ fn an_event_time_is_read_with_its_unit_and_without() {
     assert_eq!(event_ms("MotionEvent(deviceId=-1, eventTime=258822000000, source=TOUCHSCREEN, action=DOWN)"), 258822.0);
     // Android 18.
     assert_eq!(event_ms("MotionEvent(deviceId=-1, eventTime=258822000000ns, source=TOUCHSCREEN, action=DOWN)"), 258822.0);
+    // Android 11 says only how long ago each was: the later of two is the greater.
+    let (first, second) = ("MotionEvent(deviceId=-1, action=DOWN), policyFlags=0x6b000000, age=1556ms", "MotionEvent(deviceId=-1, action=DOWN), policyFlags=0x6b000000, age=1456ms");
+    assert_eq!(event_ms(second) - event_ms(first), 100.0);
 }
 
 /// When the device got the last `n` touches down, in ms since boot (`dumpsys input`'s queue).

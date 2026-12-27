@@ -703,7 +703,7 @@ impl AndroidDevice {
         loop {
             let (w, now_seq) = match first.take() {
                 Some(seen) => seen,
-                None => self.windows(seq, deadline)?,
+                None => self.windows(seq, deadline, false)?,
             };
             if w.iter().any(|w| w["pkg"] == app && w["active"] == true) {
                 return Ok(());
@@ -721,13 +721,17 @@ impl AndroidDevice {
 
     /// The windows on screen, without their nodes, and the agent's event count. With `after`
     /// (an earlier count) the agent first waits for an event after it, at most until
-    /// `deadline` or CHANGE_WAIT.
-    fn windows(&mut self, after: Option<u64>, deadline: Instant) -> Result<(Vec<Value>, Option<u64>)> {
+    /// `deadline` or CHANGE_WAIT. `keyboard_gone`: that again until no keyboard is shown, up to
+    /// `deadline`.
+    fn windows(&mut self, after: Option<u64>, deadline: Instant, keyboard_gone: bool) -> Result<(Vec<Value>, Option<u64>)> {
         let mut req = req("windows", []);
         if let Some(seq) = after {
-            let wait = deadline.saturating_duration_since(Instant::now()).min(CHANGE_WAIT);
+            let left = deadline.saturating_duration_since(Instant::now());
             req["after"] = json!(seq);
-            req["waitMs"] = json!(wait.as_millis() as u64);
+            req["waitMs"] = json!(left.min(CHANGE_WAIT).as_millis() as u64);
+            if keyboard_gone {
+                req["gone"] = json!(left.as_millis() as u64);
+            }
         }
         let mut r = self.call(req)?;
         let seq = r["seq"].as_u64();
@@ -1093,7 +1097,7 @@ impl Device for AndroidDevice {
     /// The windows say whether a keyboard is up (a few ms); only when none is does a field's
     /// focus need a whole read past the cache (the keyboard's keys and all).
     fn await_keyboard(&mut self, wait: Duration, poll: Duration) -> Result<()> {
-        let (w, seq) = self.windows(None, Instant::now())?;
+        let (w, seq) = self.windows(None, Instant::now(), false)?;
         if has_keyboard(&w) {
             self.keyboard_up = Some((self.requests, seq));
             return Ok(());
@@ -1110,7 +1114,7 @@ impl Device for AndroidDevice {
                 if let Some(seq) = seen.take() {
                     return Ok((true, seq));
                 }
-                let (w, seq) = dev.borrow_mut().windows(after, deadline)?;
+                let (w, seq) = dev.borrow_mut().windows(after, deadline, true)?;
                 Ok((has_keyboard(&w), seq))
             },
             || dev.borrow_mut().press_key(Key::Back),
