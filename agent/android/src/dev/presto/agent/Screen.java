@@ -91,7 +91,7 @@ final class Screen {
         compose = false;
         hashing = hash;
         fp = 0xcbf29ce484222325L;
-        List<AccessibilityWindowInfo> windows = ua.getWindows();
+        List<AccessibilityWindowInfo> windows = list();
         AccessibilityNodeInfo[] roots = windowList(o, windows);
         o.openArray("nodes");
         for (int wi = 0; wi < roots.length; wi++) {
@@ -125,9 +125,20 @@ final class Screen {
         return false;
     }
 
+    /**
+     * The windows on screen. There is always one: right after the agent starts, or as the home
+     * screen comes, Android 14 to 18 at times list none yet, and a read of nothing would pass for
+     * a screen without what is looked for.
+     */
+    private List<AccessibilityWindowInfo> list() {
+        List<AccessibilityWindowInfo> w;
+        for (int i = 0; (w = ua.getWindows()).isEmpty() && i < 100; i++) Util.sleep(10);
+        return w;
+    }
+
     /** The windows alone: enough to tell which app is in front or whether a keyboard shows. */
     void windows(Json.Out o) {
-        windowList(o, ua.getWindows());
+        windowList(o, list());
     }
 
     /** Writes the `windows` array; each window's root is read once, for this and the nodes. */

@@ -344,21 +344,18 @@ fn text_no_key_can_type_without_a_focused_field_still_fails_the_step() {
 fn a_long_press_and_a_drag_each_go_with_their_settle() {
     let Some(mut d) = device() else { return };
     passes(&mut d, &format!("{SETTINGS}- launchApp\n"));
-    // On the status bar, where they do nothing.
+    // In the middle of Settings: on the status bar they open Quick Settings on Android 18, which
+    // stayed open over the next tests.
     let steps = [
-        "longPressOn:\n    point: 50%,1%",
-        "dragAndDrop:\n    from:\n      point: 40%,1%\n    to:\n      point: 60%,1%\n    holdDuration: 100\n    duration: 100",
+        "longPressOn:\n    point: 50%,50%",
+        "dragAndDrop:\n    from:\n      point: 40%,50%\n    to:\n      point: 60%,50%\n    holdDuration: 100\n    duration: 100",
     ];
     for step in steps {
         let before = d.requests();
         passes(&mut d, &format!("{SETTINGS}- {step}\n"));
         let sent = d.requests() - before;
-        // A press or drag there can pull the notification shade down: closed for the next test.
-        d.exec(&["cmd", "statusbar", "collapse"]).unwrap();
         assert_eq!(sent, 1, "{step}");
     }
-    // On Android 18 they open Quick Settings, which the collapse leaves open: Home closes it.
-    d.exec(&["input", "keyevent", "KEYCODE_HOME"]).unwrap();
 }
 
 #[test]
