@@ -254,14 +254,29 @@ mod sdk {
         assert!(e.contains("no AVD named Nope") && e.contains("Pixel_7") && e.contains("Tablet"), "{e}");
     }
 
+    /// The two tests that start an emulator count the server's answers to `host:devices`: one at a time.
+    static EMULATOR: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn an_emulator_is_started_and_waited_for_until_it_has_booted() {
+        let _one = EMULATOR.lock().unwrap_or_else(|e| e.into_inner());
         sdk();
         adb_server();
         // The first look at the devices (before the start) lists none; the next lists the emulator.
         DEVICES_ASKED.store(0, Ordering::SeqCst);
         let serial = presto::android::start_emulator(Some("Tablet"), std::time::Duration::from_secs(20)).unwrap();
         assert_eq!(serial, "emulator-5554");
+    }
+
+    #[test]
+    fn an_emulator_that_never_shows_up_as_a_new_device_is_an_error_naming_the_wait() {
+        let _one = EMULATOR.lock().unwrap_or_else(|e| e.into_inner());
+        sdk();
+        adb_server();
+        // The emulator is already listed before the start: no device is new, whatever the wait.
+        DEVICES_ASKED.store(1, Ordering::SeqCst);
+        let e = presto::android::start_emulator(Some("Tablet"), std::time::Duration::from_millis(1)).unwrap_err().to_string();
+        assert_eq!(e, "emulator Tablet did not boot within 0 s");
     }
 }
 

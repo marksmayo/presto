@@ -10,6 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 presto = { path = "../crates/presto" }
+serde_json = "1"
 
 # Not part of the repo's workspace: normal builds, coverage and the size budget never see it.
 [workspace]
@@ -45,6 +46,27 @@ bench = false
 [[bin]]
 name = "adb_wire_reply"
 path = "fuzz_targets/adb_wire_reply.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mcp_requests"
+path = "fuzz_targets/mcp_requests.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "agent_frames"
+path = "fuzz_targets/agent_frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "agent_ready_line"
+path = "fuzz_targets/agent_ready_line.rs"
 test = false
 doc = false
 bench = false

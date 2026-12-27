@@ -2154,6 +2154,9 @@ fn a_key_with_typing_next_settles_without_waiting_for_quiet() {
         })
         .min()
         .unwrap();
+    // Within a millisecond: the page times the quiet on its own clock, which Firefox rounds to
+    // whole milliseconds (9.81 ms for the 10 on the CI Linux runner).
+    let quiet = quiet - std::time::Duration::from_millis(1);
     assert!(took >= quiet, "took {took:?}");
 }
 
@@ -3093,9 +3096,12 @@ fn airplane_mode_takes_the_page_offline_and_back() {
     }
     d.set_airplane_mode(Some(true)).unwrap();
     assert_eq!(d.evaluate("navigator.onLine").unwrap(), json!(false));
-    assert_eq!(d.evaluate("fetch('device.html').then(() => 'got', () => 'failed')").unwrap(), json!("failed"));
+    // The fetch skips Chrome's cache (a cached copy of the page would answer while offline), and is
+    // asked until it fails (or, back online, until it succeeds): the network's change can be a moment
+    // behind the page's `navigator.onLine`, and a single look raced that moment on CI.
+    wait_for(&mut d, "fetch('device.html', {cache: 'no-store'}).then(() => false, () => true)");
     d.set_airplane_mode(Some(false)).unwrap();
-    assert_eq!(d.evaluate("fetch('device.html').then(() => 'got', () => 'failed')").unwrap(), json!("got"));
+    wait_for(&mut d, "fetch('device.html', {cache: 'no-store'}).then(() => true, () => false)");
 }
 
 #[test]

@@ -301,3 +301,20 @@ fn a_variable_set_again_before_the_engine_starts_has_its_last_value_in_its_first
     let order = js.expand("${Object.keys(globalThis).filter(k => k === 'A' || k === 'B').join()}").unwrap();
     assert_eq!(order, "A,B");
 }
+
+// Unicode property escapes in a script's regular expression behave the same in every build:
+// the Linux release must not drop QuickJS's property tables (a SyntaxError there only).
+#[test]
+fn property_escapes_work_in_every_build() {
+    let js = Js::new("android");
+    let v = |e: &str| js.expand(&format!("${{{e}}}")).unwrap().to_string();
+    assert_eq!(v(r"/\p{L}/u.test('héllo')"), "true");
+    assert_eq!(v(r"/\p{Lu}+/u.test('ABC')"), "true");
+    assert_eq!(v(r"/\p{Lu}+/u.test('abc')"), "false");
+    assert_eq!(v(r"/\P{L}/u.test('abc')"), "false");
+    assert_eq!(v(r"/\P{L}/u.test('a1')"), "true");
+    assert_eq!(v(r"/\p{Script=Greek}/u.test('α')"), "true");
+    assert_eq!(v(r"/\p{Script=Greek}/u.test('a')"), "false");
+    assert_eq!(v(r"/\p{Letter}/u.test('x')"), "true");
+    assert_eq!(v(r"/\p{Emoji}/u.test('\u{1F600}')"), "true");
+}

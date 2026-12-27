@@ -507,6 +507,8 @@ fn on_ios_each_tool_runs_as_a_block_after_the_other_agents_are_stopped() {
         vec![
             Step::StopAgents, Step::Warmup(0), Step::Run(0, 0), Step::Run(0, 1),
             Step::StopAgents, Step::Warmup(1), Step::Run(1, 0), Step::Run(1, 1),
+            // The agents a block keeps between its runs are stopped once the blocks are done.
+            Step::StopAgents,
         ]
     );
 }

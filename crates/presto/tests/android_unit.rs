@@ -504,6 +504,49 @@ fn output_bounded_does_not_wait_for_a_child_that_keeps_the_pipes_open() {
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "hi");
 }
 
+// A symlink planted at the old predictable temp names must not be followed (it would truncate or
+// overwrite the file it points to).
+#[cfg(unix)]
+#[test]
+fn output_bounded_never_follows_a_planted_symlink_at_a_predictable_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let victim = dir.path().join("victim");
+    std::fs::write(&victim, "precious").unwrap();
+    let pid = std::process::id();
+    let tmp = std::env::temp_dir();
+    let mut planted = Vec::new();
+    for n in 0..64 {
+        for ext in ["out", "err"] {
+            let link = tmp.join(format!("presto-out-{pid}-{n}.{ext}"));
+            if std::os::unix::fs::symlink(&victim, &link).is_ok() {
+                planted.push(link);
+            }
+        }
+    }
+    let mut c = std::process::Command::new("sh");
+    c.args(["-c", "echo hi"]);
+    let o = presto::android::output_bounded(c, std::time::Duration::from_secs(15));
+    for l in &planted {
+        let _ = std::fs::remove_file(l);
+    }
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "precious");
+    assert_eq!(String::from_utf8_lossy(&o.unwrap().stdout).trim(), "hi");
+}
+
+#[test]
+fn private_file_makes_distinct_new_files_readable_only_by_the_owner() {
+    let (p1, _f1) = presto::android::private_file("presto-test", "jar").unwrap();
+    let (p2, _f2) = presto::android::private_file("presto-test", "jar").unwrap();
+    assert_ne!(p1, p2);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&p1).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let _ = std::fs::remove_file(p1);
+    let _ = std::fs::remove_file(p2);
+}
+
 #[cfg(unix)]
 #[test]
 fn output_bounded_kills_a_command_that_runs_too_long() {
@@ -589,4 +632,49 @@ fn the_instrumentation_makes_its_token_when_given_none_and_says_it_on_its_ready_
     assert!(instr.contains("if (token.length() == 0) token = Main.newToken();"), "an Instr with no token makes one");
     assert!(main.contains("args.length > 1 ? args[1] : newToken()") && main.contains("new java.security.SecureRandom()"));
     assert!(server.contains("\" token=\" + new String(token"), "the ready line carries the token");
+}
+
+/// The `ps=$(...)` of a clear-state launch: the permission list, run here with the device's
+/// commands stood in for by functions (`cmd package path`, `stat`, `dumpsys`) and its cache
+/// kept in `dir`. Returns what it printed and how many times dumpsys ran.
+#[cfg(unix)]
+fn permission_list(dir: &std::path::Path, apk_stamp: &str) -> (String, usize) {
+    let script = launch(true);
+    let from = script.find("ps=$(").unwrap() + 5;
+    let list = &script[from..from + script[from..].find("); wait $c").unwrap()];
+    let list = list.replace("/data/local/tmp", dir.to_str().unwrap());
+    let calls = dir.join("calls");
+    let program = format!(
+        "cmd() {{ echo package:/data/app/x/base.apk; }}; stat() {{ echo {apk_stamp}; }}; \
+         dumpsys() {{ echo x >>{calls}; printf '  runtime permissions:\\n    android.permission.CAMERA: granted=false\\n    android.permission.RECORD_AUDIO: granted=true\\n  User 0: x\\n'; }}; \
+         {list}",
+        calls = calls.display()
+    );
+    let out = std::process::Command::new("sh").args(["-c", &program]).output().unwrap();
+    let dumps = std::fs::read_to_string(&calls).map(|c| c.lines().count()).unwrap_or(0);
+    (String::from_utf8_lossy(&out.stdout).trim().to_string(), dumps)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_clear_state_launch_lists_the_permissions_once_per_install() {
+    // dumpsys package is ~290 ms, most of a launch's wait before the app starts; the manifest's
+    // permissions only change with an install, which changes the apk. Kept on the device, keyed
+    // by the apk's path, time and size.
+    let dir = tempfile::tempdir().unwrap();
+    let want = "android.permission.CAMERA android.permission.RECORD_AUDIO";
+    assert_eq!(permission_list(dir.path(), "1700000000123"), (want.to_string(), 1));
+    // The same apk: read back, dumpsys not run again.
+    assert_eq!(permission_list(dir.path(), "1700000000123"), (want.to_string(), 1));
+    // Another install: listed again.
+    assert_eq!(permission_list(dir.path(), "1700000009999"), (want.to_string(), 2));
+}
+
+#[test]
+fn a_launch_that_cannot_tell_the_apk_apart_lists_the_permissions_every_time() {
+    // No apk stamp (stat failed): nothing is read from the cache or kept in it.
+    let script = launch(true);
+    assert!(script.contains("[ \"$m\" -a \"$k\" = \"$m\" ]") && script.contains("[ \"$m\" ]&&echo"), "{script}");
+    // A stop launch lists the ungranted ones, which change with each run: not cached.
+    assert!(!launch(false).contains(".pp-"), "{}", launch(false));
 }

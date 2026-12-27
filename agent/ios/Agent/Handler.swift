@@ -74,10 +74,12 @@ final class Handler {
                 let read = try readFront(full: false)
                 if read.seq != want { return (raw(read, extra: ",\"tapped\":false"), nil) }
                 // The app in front, as the read found it a moment ago.
+                let touched = Date()
                 try tap(r, count: 1, in: read.app)
+                Cost.touchMs = Date().timeIntervalSince(touched) * 1000
                 // The settle after it, when the host sent one: no round trip between.
                 if let s = r["settle"] as? [String: Any] {
-                    return (settle(noChange: int(s, "nochange"), timeout: int(s, "timeout"), ifNot: seq(s, "ifNot"), focus: s["focus"] as? Bool ?? false, until: s["until"] as? String, untilId: s["untilId"] as? String, tapped: touchedBusy), nil)
+                    return (settle(noChange: int(s, "nochange"), timeout: int(s, "timeout"), ifNot: seq(s, "ifNot"), focus: s["focus"] as? Bool ?? false, until: s["until"] as? String, untilId: s["untilId"] as? String, tapped: touchedBusy, log: s["log"] as? Bool ?? false), nil)
                 }
                 return (touchedBusy ? Handler.busyReply : Handler.notBusyReply, nil)
             }
@@ -94,7 +96,9 @@ final class Handler {
             UIPasteboard.general.string = r["text"] as? String ?? ""
             return (ok, nil)
         case "swipe":
+            let touched = Date()
             swipe(r)
+            Cost.touchMs = Date().timeIntervalSince(touched) * 1000
             return (ok, nil)
         case "drag":
             drag(r)
@@ -166,7 +170,7 @@ final class Handler {
         case "glyph":
             return (GlyphRendering.render(r["text"] as? String ?? "", sizes: r["sizes"] as? [Int] ?? []), nil)
         case "settle":
-            return (settle(noChange: int(r, "nochange"), timeout: int(r, "timeout"), ifNot: seq(r, "ifNot"), focus: r["focus"] as? Bool ?? false, until: r["until"] as? String, untilId: r["untilId"] as? String), nil)
+            return (settle(noChange: int(r, "nochange"), timeout: int(r, "timeout"), ifNot: seq(r, "ifNot"), focus: r["focus"] as? Bool ?? false, until: r["until"] as? String, untilId: r["untilId"] as? String, log: r["log"] as? Bool ?? false), nil)
         case "openURL":
             // How long XCTest's open took, for the host's trace (PRESTO_IOS_TRACE).
             let openMs = try openURL(r)
@@ -1308,8 +1312,8 @@ final class Handler {
     /// lookup decides, and a screen still loading around it need not hold still first.
     /// `untilId`: the id the next step waits to see; as `until`, once an element on screen has it
     /// (the step's own lookup still checks its text and state).
-    private func settle(noChange: Int, timeout: Int, ifNot: UInt64?, focus: Bool = false, until: String? = nil, untilId: String? = nil, tapped busyTap: Bool? = nil) -> [String: Any] {
-        var reply = settleReply(noChange: noChange, timeout: timeout, ifNot: ifNot, focus: focus, until: until, untilId: untilId, tap: busyTap.map { ",\"tapped\":true,\"busy\":\($0)" } ?? "")
+    private func settle(noChange: Int, timeout: Int, ifNot: UInt64?, focus: Bool = false, until: String? = nil, untilId: String? = nil, tapped busyTap: Bool? = nil, log: Bool = false) -> [String: Any] {
+        var reply = settleReply(noChange: noChange, timeout: timeout, ifNot: ifNot, focus: focus, until: until, untilId: untilId, log: log, tap: busyTap.map { ",\"tapped\":true,\"busy\":\($0)" } ?? "")
         if let busyTap, reply["framed"] == nil {
             reply["tapped"] = true
             reply["busy"] = busyTap
@@ -1320,8 +1324,13 @@ final class Handler {
     /// The settle; `tap` goes at the end of a reply that carries a screen.
     /// `focus`: typing comes next, which waits for a focused field itself; the settle ends once
     /// the screen has changed and a field has the keyboard, not after the keyboard has slid in.
-    private func settleReply(noChange: Int, timeout: Int, ifNot: UInt64?, focus: Bool = false, until: String?, untilId: String?, tap: String) -> [String: Any] {
+    private func settleReply(noChange: Int, timeout: Int, ifNot: UInt64?, focus: Bool = false, until: String?, untilId: String?, log: Bool = false, tap: String) -> [String: Any] {
         let start = Date()
+        // PRESTO_IOS_TRACE only (the host asks): each snapshot's time, its cost, its walk and
+        // whether it differed from the one before, and the touch's own time. Written to the
+        // trace; no decision reads it.
+        var snapLog = SnapLog(touchMs: Cost.touchMs)
+        Cost.touchMs = 0
         // From the screen last seen (the host's read before the action, or the last settle's
         // end): a snapshot of its own would cost as much again.
         var last = lastSignature ?? signature(), changed = false
@@ -1403,6 +1412,7 @@ final class Handler {
             // played would agree on the screen before the touch).
             let afterTouch = Touch.confirmed()
             let sn = Date()
+            let walkBefore = Cost.walk
             // The app in front as the idle wait found it, when that was a moment ago.
             let s = autoreleasepool(invoking: { signature(of: waited < 0.02 || kept != nil ? app : look()) })
             if s == nil { kept = nil }
@@ -1410,7 +1420,8 @@ final class Handler {
             snaps += 1
             let now = Date()
             var held = false
-            if s != last {
+            let differed = s != last
+            if differed {
                 changed = true
                 last = s
                 changedAt = now
@@ -1434,12 +1445,14 @@ final class Handler {
                 held = true
             }
             let total = now.timeIntervalSince(start) * 1000
+            if log { snapLog.add(at: total, took: now.timeIntervalSince(sn) * 1000, walked: (Cost.walk - walkBefore) * 1000, differed: differed, held: held) }
             if afterTouch && (!changed && total >= Double(noChange) || held) {
                 if kept != nil, let was = keptPid, let active = activePid(), active != was {
                     drop(for: active)
                     continue
                 }
                 try? Touch.awaitPending()
+                if log { Cost.settleLog = snapLog.text(total: total) }
                 // The screen it held still on, for the host's next read.
                 settledSignature = last
                 settledBusy = busy
@@ -1462,6 +1475,7 @@ final class Handler {
             }
             if total >= Double(timeout) {
                 try? Touch.awaitPending()
+                if log { Cost.settleLog = snapLog.text(total: total) }
                 lastSnapshot = nil
                 return ["ok": true, "changed": changed, "timedOut": true, "trace": Cost.text]
             }
@@ -1787,8 +1801,13 @@ enum Cost {
     static var alerts = 0
     /// Lookups of the app in front (`front`).
     static var fronts = 0
+    /// How long the last touch took to send (`tap`, `swipe`), until a settle's log reads it.
+    static var touchMs = 0.0
+    /// A settle's snapshot log (`SnapLog`), when the host asked for it.
+    static var settleLog = ""
 
     static func reset() {
+        settleLog = ""
         (front, take, walk, takes, trimmed, alerts) = (0, 0, 0, 0, 0, 0)
         checks = 0
         fronts = 0
@@ -1798,6 +1817,34 @@ enum Cost {
         let cost = "front \(Int(front * 1000)) ms, \(takes) snapshots \(Int(take * 1000)) ms (\(trimmed) trimmed), walks \(Int(walk * 1000)) ms"
             + (checks == 0 ? "" : ", \(checks) tap check read" + (checks == 1 ? "" : "s"))
         return (alerts == 0 ? cost : cost + ", \(alerts) alert quer" + (alerts == 1 ? "y" : "ies")) + ", \(fronts) front lookup" + (fronts == 1 ? "" : "s")
+            + (settleLog.isEmpty ? "" : "; " + settleLog)
+    }
+}
+
+/// A settle's snapshots for the host's trace: the touch's own time, then for each snapshot when
+/// it was taken (ms from the settle's start), how long it took, how much of that was the walk
+/// of its marks, `c` if it differed from the one before or `s` if the same, and `!` if the
+/// settle held still on it. Then how many differed, when the last one did, and the settle's
+/// own total (to set beside the host's round trip).
+struct SnapLog {
+    let touchMs: Double
+    private var entries: [String] = []
+    private var differs = 0
+    private var lastChange = 0
+
+    init(touchMs: Double) { self.touchMs = touchMs }
+
+    mutating func add(at ms: Double, took: Double, walked: Double, differed: Bool, held: Bool) {
+        entries.append("\(Int(ms))ms \(differed ? "c" : "s")\(held ? "!" : "") (\(Int(took)) walk \(Int(walked)))")
+        if differed {
+            differs += 1
+            lastChange = Int(ms)
+        }
+    }
+
+    func text(total: Double) -> String {
+        "touch \(Int(touchMs)) ms; snapshots " + entries.joined(separator: ", ")
+            + "; \(differs) of \(entries.count) differed, last change at \(lastChange) ms, settle \(Int(total)) ms"
     }
 }
 

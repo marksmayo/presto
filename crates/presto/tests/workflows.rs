@@ -580,10 +580,15 @@ fn the_windows_job_can_be_run_by_hand_against_another_ref() {
 }
 
 #[test]
-fn the_fuzz_workflow_runs_on_a_schedule_and_by_hand_with_least_privilege() {
+fn the_fuzz_workflow_runs_weekly_by_hand_and_on_parser_changes_with_least_privilege() {
     let wf = repo_file(".github/workflows/fuzz.yml").replace("\r\n", "\n");
     assert!(wf.contains("schedule:") && wf.contains("workflow_dispatch:"), "weekly and by hand");
-    assert!(!wf.contains("pull_request"), "never on a pull request: it is not a required check");
+    let on_pr = wf.split("pull_request:").nth(1).expect("a pull_request trigger");
+    let paths = on_pr.split("schedule:").next().unwrap();
+    assert!(paths.contains("paths:"), "only for a change to a parser or the fuzz crate");
+    for file in ["fuzz/**", "crates/presto/src/mcp.rs", "crates/presto/src/agent.rs", "crates/presto/src/android.rs"] {
+        assert!(paths.contains(file), "{file} is a path of the pull request trigger");
+    }
     assert!(!wf.contains("push:"), "nor on a push");
     assert!(wf.contains("\npermissions:\n  contents: read\n"), "read-only permissions");
     assert!(!wf.contains(": write"), "it writes nothing");
@@ -593,7 +598,7 @@ fn the_fuzz_workflow_runs_on_a_schedule_and_by_hand_with_least_privilege() {
     assert!(job.contains("toolchain: nightly"), "cargo-fuzz needs a nightly compiler");
     assert!(job.contains("-max_total_time="), "each target runs for a bounded time");
     assert!(job.contains("actions/upload-artifact@") && job.contains("fuzz/artifacts/"), "crashes are uploaded");
-    for target in ["flow_yaml", "js_expressions", "websocket_frames", "http_response", "adb_wire_reply"] {
+    for target in ["flow_yaml", "js_expressions", "websocket_frames", "http_response", "adb_wire_reply", "mcp_requests", "agent_frames", "agent_ready_line"] {
         assert!(job.contains(target), "{target} runs");
         assert!(repo_file(&format!("fuzz/fuzz_targets/{target}.rs")).contains("fuzz_target!"));
         assert!(repo_file("fuzz/Cargo.toml").contains(&format!("name = \"{target}\"")));

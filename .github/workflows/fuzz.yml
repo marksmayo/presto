@@ -1,11 +1,25 @@
 name: fuzz
 
 # Fuzzing (cargo-fuzz, libFuzzer) of the parsers that read untrusted bytes: flow YAML, the script
-# layer, WebSocket frames, safaridriver's HTTP replies and the adb server's replies. Weekly and by
-# hand, never on a pull request, and not a required check: a crash is a bug to fix, found in
-# time, not a reason to block an unrelated change. A crashing input is uploaded as an artifact.
+# layer, WebSocket frames, safaridriver's HTTP replies, the adb server's replies, the Android
+# agent's frames and ready line, and the requests `presto mcp` reads. Weekly (five minutes a
+# target), by hand, and on a pull request that touches a parser or the fuzz crate (a minute a
+# target). Not a required check: a crash is a bug to fix, not a reason to block an unrelated
+# change. A crashing input is uploaded as an artifact.
 # How to run it locally: docs/fuzzing.md.
 on:
+  pull_request:
+    paths:
+      - fuzz/**
+      - .github/workflows/fuzz.yml
+      - crates/presto/src/adb_wire.rs
+      - crates/presto/src/agent.rs
+      - crates/presto/src/android.rs
+      - crates/presto/src/flow.rs
+      - crates/presto/src/js.rs
+      - crates/presto/src/mcp.rs
+      - crates/presto/src/safari.rs
+      - crates/presto/src/websocket.rs
   schedule:
     - cron: "41 4 * * 0"
   workflow_dispatch:
@@ -17,6 +31,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   fuzz:
     runs-on: ubuntu-latest
@@ -24,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [flow_yaml, js_expressions, websocket_frames, http_response, adb_wire_reply]
+        target: [flow_yaml, js_expressions, websocket_frames, http_response, adb_wire_reply, mcp_requests, agent_frames, agent_ready_line]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -45,7 +63,7 @@ jobs:
           corpus="$PWD/fuzz/corpus/${{ matrix.target }}"
           mkdir -p "$corpus"
           cargo fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} "$corpus" "$PWD/fuzz/seeds/${{ matrix.target }}" -- \
-            -max_total_time=${{ inputs.seconds || 300 }} -timeout=20 -rss_limit_mb=2048 -max_len=65536
+            -max_total_time=${{ inputs.seconds || (github.event_name == 'pull_request' && 60 || 300) }} -timeout=20 -rss_limit_mb=2048 -max_len=65536
       - name: Crashing inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -7,13 +7,17 @@ use std::path::Path;
 /// `contents` written to `path` for its owner only (0600). An older file or link there is removed
 /// first and the new one is created exclusively, so nothing is written through a planted link.
 pub fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
-    use io::Write;
+    io::Write::write_all(&mut create_private(path)?, contents)
+}
+
+/// A new, empty file at `path` for its owner only (0600), with the same rules as `write_private`.
+pub fn create_private(path: &Path) -> io::Result<std::fs::File> {
     let _ = std::fs::remove_file(path);
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-    o.open(path)?.write_all(contents)
+    o.open(path)
 }
 
 /// A new folder at `path` for its owner only (0700). It fails when anything is already there, a

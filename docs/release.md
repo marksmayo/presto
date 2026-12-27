@@ -40,7 +40,8 @@ and `musl-gcc`, a static binary like the x86_64 one). Each job then:
 - checks that the Android agent is embedded: `build.rs` embeds an empty one when the runner has
   no Android SDK, and such a binary would refuse every Android device, so the job fails;
 - runs a smoke test on the runner that built it (`presto --version`, `presto --help` and
-  `presto doctor`, which needs no device and must run its checks);
+  `presto doctor`, which needs no device: it may exit 0 or 1, but must print its `adb` and `curl`
+  check lines);
 - records the binary's size in the job summary;
 - archives the binary with `LICENSE` and `THIRD-PARTY-NOTICES` and writes a SHA-256 checksum
   file next to it.
@@ -66,7 +67,7 @@ The rest of the workflow, in order:
   with `actions/attest-build-provenance`. It is the only job that may ask for an identity token
   (`id-token: write`) and write attestations (`attestations: write`); the workflow's default
   permissions stay read-only.
-- `publish` downloads everything, runs `gh release create` with the title `presto <version>`
+- `publish` waits for `gate`, `build`, `sbom`, `attest` and `verify`, downloads everything, runs `gh release create` with the title `presto <version>`
   and generated notes, then downloads the release again and runs
   `bench/ci/verify-release.sh` on it (checksums, attestations, an `install.sh` install on the
   runner). It is the only job with `contents: write`.

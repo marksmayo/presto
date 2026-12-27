@@ -187,6 +187,23 @@ fn a_session_that_cannot_find_its_device_fails_to_start_and_says_why() {
     assert!(!state.exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_session_log_is_private_and_never_written_through_a_planted_link() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let state = d.path().join("session.json");
+    let victim = d.path().join("victim");
+    std::fs::write(&victim, "precious").unwrap();
+    let log = state.with_extension("log");
+    std::os::unix::fs::symlink(&victim, &log).unwrap();
+    let o = run(&["--platform", "web", "--device", "/no/such/browser", "--headed", "session", "start", "--app", "http://127.0.0.1:9/"], &[("PRESTO_SESSION_FILE", &state)]);
+    assert!(text(&o).contains("no browser at /no/such/browser"), "{}", text(&o));
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "precious", "the link was not followed");
+    assert!(!std::fs::symlink_metadata(&log).unwrap().file_type().is_symlink());
+    assert_eq!(std::fs::metadata(&log).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
 // ---- commands that stop before they need a device ----
 
 #[test]
