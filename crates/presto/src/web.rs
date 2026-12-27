@@ -1024,8 +1024,10 @@ const INPUT_LOOK: Duration = Duration::from_millis(50);
 const INPUT_CAP: Duration = Duration::from_secs(5);
 
 /// Where a key that is the first input after a navigation checks the page takes input: a key
-/// has no point of its own, and the page's corner is the least likely to hover anything.
-const KEYS_CHECKED_AT: (i32, i32) = (1, 1);
+/// has no point of its own, and the page's corner is the least likely to hover anything. A pixel
+/// along the top edge: a move at (0, 0) is not counted (see `confirm_input`), and one a pixel
+/// down too is inside a frame there with a thin border, where the page does not see it.
+const KEYS_CHECKED_AT: (i32, i32) = (1, 0);
 
 /// How a page's navigation went: how many times it was asked for (an aborted one is asked
 /// again), how long Chrome took to answer the last ask (it answers once the response has

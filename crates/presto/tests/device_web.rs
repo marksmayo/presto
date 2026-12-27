@@ -1613,6 +1613,25 @@ fn the_check_that_a_page_takes_input_does_not_wait_out_its_cap_over_a_frame() {
     assert!(took < std::time::Duration::from_millis(1500), "{took:?}");
 }
 
+/// A frame at the page's corner, with a border one pixel wide, as pages that are one framed app have it.
+const A_BORDERED_FRAME_AT_THE_CORNER: &str = r#"<!doctype html><body style="margin:0"><script>window.n = 0</script><iframe id=f style="display:block;width:300px;height:200px;border:1px solid #ccc" srcdoc="<body style='margin:0'><button style='width:200px;height:80px' onclick='parent.n++'>In frame</button></body>"></iframe></body>"#;
+
+#[test]
+fn the_check_that_a_page_takes_input_is_seen_beside_a_bordered_frame_at_the_corner() {
+    // The page's window sees a move on the frame's border and none inside it: a check a pixel
+    // in from both edges went to the frame's document, and waited its whole 5 s.
+    let Some(mut d) = device() else { return };
+    d.confirm_input_delivery(true);
+    launch(&mut d, &serve(A_BORDERED_FRAME_AT_THE_CORNER), false);
+    wait_for(&mut d, "document.getElementById('f').contentDocument && document.getElementById('f').contentDocument.readyState === 'complete'");
+    let t = std::time::Instant::now();
+    d.tap(100, 40).unwrap();
+    let took = t.elapsed();
+    d.settle(std::time::Duration::from_millis(150), std::time::Duration::from_secs(5)).unwrap();
+    assert_eq!(d.evaluate("window.n").unwrap(), json!(1), "the tap after {took:?}");
+    assert!(took < std::time::Duration::from_millis(1500), "{took:?}");
+}
+
 /// A button that moves the moment the page first sees the mouse, a decoy taking its place: as a
 /// page that rebuilds itself while the check waits for its input (stale_dom's list, each second).
 const MOVES_WHEN_THE_MOUSE_COMES: &str = r#"<!doctype html><title>Moves</title><body style="margin:0"><script>window.hits = []</script>
