@@ -96,13 +96,18 @@ fn keys_swipes_and_screenshots_work() {
 #[test]
 fn dark_mode_and_orientation_change_and_restore() {
     let Some(mut d) = device() else { return };
-    // What is in front can hold the screen upright (a phone's launcher does): said when it fails.
-    let front = d.adb().shell("dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mUserRotation|mLastOrientation|mCurrentRotation'").unwrap();
-    eprintln!("in front: {front}");
-    passes(
+    let r = run(
         &mut d,
         &format!("{SETTINGS}- setDarkMode: true\n- assertDarkMode\n- setDarkMode: false\n- assertLightMode\n- setOrientation: LANDSCAPE_LEFT\n- setOrientation: PORTRAIT\n"),
     );
+    if r.status != FlowStatus::Passed {
+        // Whether the screen did not turn, or it did and the agent was told otherwise.
+        let system = "settings get system user_rotation; settings get system accelerometer_rotation; dumpsys window displays | grep -iE 'mCurrentFocus|rotation' | head -40; dumpsys display | grep -E 'mBaseDisplayInfo|mOverrideDisplayInfo' | cut -c1-400";
+        let system = d.adb().shell(system).unwrap();
+        let agent = presto::device::Device::screen_rect(&mut d);
+        d.adb().shell("settings put system user_rotation 0").unwrap();
+        panic!("{:?}\nthe agent's screen: {agent:?}\nthe system's:\n{system}", r.error);
+    }
 }
 
 #[test]
