@@ -110,7 +110,7 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
     // The session outlives this command: its errors go to a log file, not to our pipes, and
     // it must not inherit our stdout and stderr (whoever reads them would wait for it to end).
     let log = file.with_extension("log");
-    serve.args(["session", "serve", "--app", app]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::fs::File::create(&log)?);
+    serve.args(["session", "serve", "--app", app]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(presto::secure::create_private(&log)?);
     #[cfg(windows)]
     presto::winstd::private_std_handles().keep();
     let mut child = serve.spawn()?;
@@ -134,6 +134,11 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
 /// The most one session request line may be: a longer one is refused, not read into memory.
 const MAX_REQUEST_LINE: u64 = 1 << 20;
 
+/// How long a client may take to send its request line. A legitimate one (`session_request`)
+/// writes it the moment it connects, so this is generous; a silent or half-sent one is answered
+/// with an error after it and the session serves on.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+
 fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     use std::io::{BufRead, Read};
     let serial = pick_devices(cli, 1)?.remove(0);
@@ -145,12 +150,17 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     presto::secure::write_private(&file, object([("port", listener.local_addr()?.port().into()), ("token", token.as_str().into())]).to_string().as_bytes())?;
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
+        let refuse = |mut s: &std::net::TcpStream, text: &str| {
+            let _ = writeln!(s, "{}", object([("code", 2u8.into()), ("text", text.into())]));
+        };
         let mut line = String::new();
+        let _ = stream.set_read_timeout(Some(REQUEST_TIMEOUT));
         if std::io::BufReader::new(&stream).take(MAX_REQUEST_LINE).read_line(&mut line).is_err() {
+            refuse(&stream, "the request could not be read");
             continue;
         }
         if line.len() as u64 >= MAX_REQUEST_LINE && !line.ends_with('\n') {
-            let _ = writeln!(stream, "{}", object([("code", 2u8.into()), ("text", "the request is too long".into())]));
+            refuse(&stream, "the request is too long");
             continue;
         }
         let Ok(req) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
@@ -196,9 +206,12 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
     Ok(0)
 }
 
+/// The most the session's answer line may be (its log or flow): a longer one is an error.
+const MAX_REPLY_LINE: u64 = 16 << 20;
+
 /// Sends a request to the running session; the reply's text and exit status.
 fn session_request(mut req: serde_json::Value) -> Result<(u8, String)> {
-    use std::io::BufRead;
+    use std::io::{BufRead, Read};
     let file = session_file();
     let state: serde_json::Value = std::fs::read_to_string(&file)
         .ok()
@@ -212,7 +225,10 @@ fn session_request(mut req: serde_json::Value) -> Result<(u8, String)> {
     })?;
     writeln!(stream, "{req}")?;
     let mut line = String::new();
-    std::io::BufReader::new(&stream).read_line(&mut line)?;
+    std::io::BufReader::new(&stream).take(MAX_REPLY_LINE).read_line(&mut line)?;
+    if line.len() as u64 >= MAX_REPLY_LINE && !line.ends_with('\n') {
+        bail!("the session's answer is over {MAX_REPLY_LINE} bytes");
+    }
     let reply: serde_json::Value = serde_json::from_str(&line).map_err(|_| anyhow!("the session ended without an answer"))?;
     Ok((reply["code"].as_u64().unwrap_or(2) as u8, reply["text"].as_str().unwrap_or("").to_string()))
 }

@@ -1017,3 +1017,20 @@ fn the_windows_android_workflow_keeps_animations_only_when_asked() {
     assert!(wf[input..].lines().take(4).any(|l| l.trim() == "default: false"), "off by default");
     assert!(wf.contains("PRESTO_BENCH_KEEP_ANIMATIONS: ${{ inputs.animations }}"), "handed to the harness");
 }
+
+#[test]
+fn a_traced_web_run_also_times_each_selenium_step() {
+    // The same switch sets SELENIUM_STEP_TIMES, which makes bench/web/selenium print each step's wall
+    // time, the session start and the navigations (steptrace.mjs), to compare with presto's steps.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let wf = std::fs::read_to_string(root.join(".github/workflows/web-bench.yml")).unwrap();
+    let at = wf.find("if [ \"${{ inputs.trace }}\" = true ]; then").expect("web-bench.yml has the trace switch");
+    let block = &wf[at..wf[at..].find("\n          fi").map(|n| at + n).expect("the switch ends")];
+    assert!(block.contains("export SELENIUM_STEP_TIMES=1"), "{block}");
+    let dir = root.join("bench/web/selenium");
+    let run = std::fs::read_to_string(dir.join("run.mjs")).unwrap();
+    assert!(run.contains("from './steptrace.mjs'") && run.contains("trace.step('Session start'") && run.contains("trace.step(`Navigate"), "run.mjs times the session start and the navigation");
+    let scenarios = std::fs::read_to_string(dir.join("scenarios.mjs")).unwrap();
+    assert!(scenarios.contains("trace.wrapAll("), "scenarios.mjs times each step helper");
+    assert!(std::fs::read_to_string(dir.join("steptrace.mjs")).unwrap().contains("SELENIUM_STEP_TIMES"));
+}

@@ -1248,3 +1248,194 @@ fn clearing_an_apple_system_app_with_no_data_folder_stops_it_and_clears_nothing(
         let _ = std::fs::remove_file(std::env::temp_dir().join(format!("presto-ios-{note}-{udid}-{app}")));
     }
 }
+
+/// The last request the stand-in agent got.
+fn last_request(log: &Log) -> Value {
+    log.lock().unwrap().last().expect("the agent got a request").req.clone()
+}
+
+#[test]
+fn the_ios_device_names_its_platform_and_the_screen_size_the_agent_gave() {
+    let _one = serial();
+    let (mut d, log) = device("size", Duration::ZERO, ok);
+    assert_eq!(d.platform(), "ios");
+    let r = d.screen_rect().unwrap();
+    assert_eq!((r.left, r.top, r.right, r.bottom), (0, 0, 390, 844));
+    assert_eq!(ops(&log), vec!["info"], "the size is kept from the connection: no read of the screen");
+}
+
+#[test]
+fn repeated_taps_go_to_the_agent_with_their_count_and_interval() {
+    let _one = serial();
+    let (mut d, log) = device("taps", Duration::ZERO, ok);
+    d.taps(10, 20, 3, Duration::from_millis(150)).unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["x"].as_i64(), req["y"].as_i64(), req["count"].as_u64(), req["ms"].as_u64()), (Some("taps"), Some(10), Some(20), Some(3), Some(150)), "{req}");
+}
+
+#[test]
+fn a_long_press_goes_to_the_agent_with_its_duration() {
+    let _one = serial();
+    let (mut d, log) = device("press", Duration::ZERO, ok);
+    d.long_press(5, 6, 900).unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["x"].as_i64(), req["y"].as_i64(), req["ms"].as_u64()), (Some("press"), Some(5), Some(6), Some(900)), "{req}");
+}
+
+#[test]
+fn a_swipe_goes_to_the_agent_and_says_whether_it_ends_in_a_fling() {
+    use presto::device::Lift;
+    let _one = serial();
+    let (mut d, log) = device("swipe", Duration::ZERO, ok);
+    d.swipe((1, 2), (3, 4), 250, Lift::Fling).unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["x1"].as_i64(), req["y1"].as_i64(), req["x2"].as_i64(), req["y2"].as_i64(), req["ms"].as_u64(), req["fling"].as_bool()), (Some("swipe"), Some(1), Some(2), Some(3), Some(4), Some(250), Some(true)), "{req}");
+    d.swipe((1, 2), (3, 4), 250, Lift::Still).unwrap();
+    assert_eq!(last_request(&log)["fling"], false);
+}
+
+#[test]
+fn a_key_goes_to_the_agent_by_its_name_and_one_ios_lacks_is_an_error() {
+    use presto::device::Key;
+    let _one = serial();
+    let (mut d, log) = device("key", Duration::ZERO, ok);
+    d.press_key(Key::Home).unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["name"].as_str()), (Some("key"), Some("home")), "{req}");
+    let sent = ops(&log).len();
+    let e = d.press_key(Key::Back).unwrap_err();
+    assert!(format!("{e:#}").contains("is not a key on iOS"), "{e:#}");
+    assert_eq!(ops(&log).len(), sent, "nothing is sent for a key the agent has no name for");
+}
+
+#[test]
+fn typed_and_erased_text_go_to_the_agent() {
+    let _one = serial();
+    let (mut d, log) = device("typing-ops", Duration::ZERO, ok);
+    d.input_text("hello").unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["text"].as_str()), (Some("type"), Some("hello")), "{req}");
+    d.erase_text(4).unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["count"].as_u64()), (Some("erase"), Some(4)), "{req}");
+}
+
+#[test]
+fn an_orientation_goes_to_the_agent_by_its_name() {
+    use presto::device::Orientation;
+    let _one = serial();
+    let (mut d, log) = device("orientation", Duration::ZERO, ok);
+    for (o, name) in [
+        (Orientation::Portrait, "portrait"),
+        (Orientation::LandscapeLeft, "landscapeLeft"),
+        (Orientation::LandscapeRight, "landscapeRight"),
+        (Orientation::UpsideDown, "upsideDown"),
+    ] {
+        d.set_orientation(o).unwrap();
+        let req = last_request(&log);
+        assert_eq!((req["op"].as_str(), req["value"].as_str()), (Some("orientation"), Some(name)), "{req}");
+    }
+}
+
+#[test]
+fn a_drag_and_the_notification_shade_go_to_the_agent() {
+    let _one = serial();
+    let (mut d, log) = device("drag", Duration::ZERO, ok);
+    d.drag((1, 2), (30, 40), 500, 700).unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["x1"].as_i64(), req["y1"].as_i64(), req["x2"].as_i64(), req["y2"].as_i64(), req["hold"].as_u64(), req["move"].as_u64()), (Some("drag"), Some(1), Some(2), Some(30), Some(40), Some(500), Some(700)), "{req}");
+    d.open_notifications().unwrap();
+    assert_eq!(last_request(&log)["op"], "notifications");
+}
+
+#[test]
+fn the_clipboard_is_set_by_the_agent_and_not_by_simctl() {
+    let _one = serial();
+    let (mut d, log) = device("clipboard", Duration::ZERO, ok);
+    let before = simctl_runs();
+    d.set_clipboard("copied").unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["text"].as_str()), (Some("clipboard"), Some("copied")), "{req}");
+    assert_eq!(simctl_runs(), before, "no simctl process");
+}
+
+#[test]
+fn the_location_and_the_keychain_are_set_by_one_simctl_run_each() {
+    let _one = serial();
+    let (mut d, _) = device("simctl-state", Duration::ZERO, ok);
+    let before = simctl_runs();
+    d.set_location(-36.85, 174.76).unwrap();
+    assert_eq!(simctl_runs(), before + 1);
+    d.clear_keychain().unwrap();
+    assert_eq!(simctl_runs(), before + 2);
+}
+
+#[test]
+fn a_permission_simctl_can_set_goes_through_one_privacy_run_and_a_launch_need_not_set_it_again() {
+    let _one = serial();
+    let (mut d, _) = device("permissions", Duration::ZERO, ok);
+    assert!(d.launch_sets_permissions());
+    let before = simctl_runs();
+    d.set_permissions("com.app", &[("location".to_string(), "allow".to_string())]).unwrap();
+    assert_eq!(simctl_runs(), before + 1, "one `simctl privacy grant location`");
+    d.set_permissions("com.app", &[]).unwrap();
+    assert_eq!(simctl_runs(), before + 1, "no permission, no run");
+}
+
+#[test]
+fn stopping_a_recording_that_never_started_is_not_an_error() {
+    let _one = serial();
+    let (mut d, _) = device("no-recording", Duration::ZERO, ok);
+    d.stop_recording().unwrap();
+}
+
+#[test]
+fn one_apps_tree_is_asked_for_by_its_bundle_id_and_the_whole_screen_with_full() {
+    let _one = serial();
+    let (mut d, log) = device("trees", Duration::ZERO, |req| match req["op"].as_str() {
+        Some("screen") => front("com.app", 2),
+        _ => ok(req),
+    });
+    let tree = d.app_screen("com.other").unwrap();
+    assert_eq!(tree.seq, Some(2));
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["app"].as_str()), (Some("screen"), Some("com.other")), "{req}");
+    d.full_screen().unwrap();
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["full"].as_bool()), (Some("screen"), Some(true)), "{req}");
+}
+
+#[test]
+fn a_checked_tap_goes_in_one_request_and_gives_back_the_screen_only_when_it_did_not_go_in() {
+    let _one = serial();
+    let (mut d, log) = device("tapcheck", Duration::ZERO, |req| match req["op"].as_str() {
+        Some("screen") => front("com.app", 3),
+        Some("tap") if req["ifSeq"] == 3 => r#"{"ok":true,"tapped":true,"busy":true}"#.to_string(),
+        Some("tap") => r#"{"ok":true,"tapped":false,"seq":9,"windows":[{"pkg":"com.app","type":1}],"nodes":[{"d":0,"k":"Application","b":[0,0,390,844]}]}"#.to_string(),
+        _ => ok(req),
+    });
+    let s = d.fresh_screen().unwrap();
+    assert_eq!(s.seq, Some(3));
+    assert!(d.tap_if_unchanged(&s, 7, 8).unwrap().is_none(), "tapped");
+    assert!(d.touched_while_busy());
+    let req = last_request(&log);
+    assert_eq!((req["op"].as_str(), req["x"].as_i64(), req["y"].as_i64(), req["ifSeq"].as_u64()), (Some("tap"), Some(7), Some(8), Some(3)), "{req}");
+    let mut moved = s.clone();
+    moved.seq = Some(4);
+    let now = d.tap_if_unchanged(&moved, 7, 8).unwrap().expect("the screen as it is now");
+    assert_eq!(now.seq, Some(9));
+}
+
+#[test]
+fn a_checked_tap_on_a_screen_with_no_number_reads_the_screen_afresh_and_does_not_tap() {
+    let _one = serial();
+    let (mut d, log) = device("tapnoseq", Duration::ZERO, |req| match req["op"].as_str() {
+        Some("screen") => front("com.app", 6),
+        _ => ok(req),
+    });
+    let mut s = d.fresh_screen().unwrap();
+    s.seq = None;
+    let now = d.tap_if_unchanged(&s, 1, 1).unwrap().expect("a fresh read");
+    assert_eq!(now.seq, Some(6));
+    assert!(!ops(&log).iter().any(|op| op == "tap"), "{:?}", ops(&log));
+}

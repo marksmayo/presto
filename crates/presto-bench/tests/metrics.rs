@@ -293,3 +293,10 @@ fn a_field_that_ran_no_device_scenario_has_no_rows_for_them() {
         assert!(keys.contains(&kept), "{kept} missing from {keys:?}");
     }
 }
+
+#[test]
+fn a_scenario_with_no_label_of_its_own_is_just_a_scenario() {
+    use presto_bench::metrics::scenario_label;
+    assert_eq!(scenario_label("scroll"), "Scroll to element");
+    assert_eq!(scenario_label("something-new"), "Scenario");
+}

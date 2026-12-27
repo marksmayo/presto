@@ -107,17 +107,27 @@ pub fn start_emulator(wanted: Option<&str>, timeout: Duration) -> Result<String>
 /// How long a bounded adb call may run.
 pub const ADB_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// A new file in the temp dir under an unguessable name, made exclusively (never through a path
+/// or symlink someone planted first) and, on Unix, readable by this user only.
+pub fn private_file(stem: &str, ext: &str) -> std::io::Result<(std::path::PathBuf, std::fs::File)> {
+    use std::hash::{BuildHasher, Hasher};
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    let path = std::env::temp_dir().join(format!("{stem}-{:016x}.{ext}", std::collections::hash_map::RandomState::new().build_hasher().finish()));
+    o.open(&path).map(|f| (path, f))
+}
+
 /// `Command::output` that cannot hang: stdin is null and stdout and stderr go to temp files, so
 /// a daemon the command starts (adb's server) and leaves holding them open never keeps this
 /// waiting for the end of a pipe. A command still running after `limit` is killed (TimedOut).
 pub fn output_bounded(mut cmd: Command, limit: Duration) -> std::io::Result<std::process::Output> {
     #[cfg(windows)]
     let _private = crate::winstd::private_std_handles();
-    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let base = std::env::temp_dir().join(format!("presto-out-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-    let (so, se) = (base.with_extension("out"), base.with_extension("err"));
+    let ((so, fo), (se, fe)) = (private_file("presto-out", "out")?, private_file("presto-out", "err")?);
     let status = (|| -> std::io::Result<std::process::ExitStatus> {
-        let mut child = cmd.stdin(Stdio::null()).stdout(std::fs::File::create(&so)?).stderr(std::fs::File::create(&se)?).spawn()?;
+        let mut child = cmd.stdin(Stdio::null()).stdout(fo).stderr(fe).spawn()?;
         let start = std::time::Instant::now();
         loop {
             if let Some(s) = child.try_wait()? {
@@ -480,8 +490,9 @@ fn run_start(adb: &Adb, remote: &str, script_for: &dyn Fn(bool) -> String) -> Re
         Launched::Missing => {
             if crate::adb_wire::AdbWire::local().push(&adb.serial, AGENT_JAR, remote, 0o644).is_err() {
                 let ext = if cfg!(instrument) { "apk" } else { "jar" };
-                let tmp = std::env::temp_dir().join(format!("{AGENT_NAME}-{}.{ext}", std::process::id()));
-                std::fs::write(&tmp, AGENT_JAR)?;
+                let (tmp, mut f) = private_file(AGENT_NAME, ext)?;
+                std::io::Write::write_all(&mut f, AGENT_JAR)?;
+                drop(f);
                 let pushed = adb.run(&["push", &tmp.to_string_lossy(), remote]);
                 let _ = std::fs::remove_file(&tmp);
                 pushed?;

@@ -40,7 +40,8 @@ and `musl-gcc`, a static binary like the x86_64 one). Each job then:
 - checks that the Android agent is embedded: `build.rs` embeds an empty one when the runner has
   no Android SDK, and such a binary would refuse every Android device, so the job fails;
 - runs a smoke test on the runner that built it (`presto --version`, `presto --help` and
-  `presto doctor`, which needs no device and must run its checks);
+  `presto doctor`, which needs no device: it may exit 0 or 1, but must print its `adb` and `curl`
+  check lines);
 - records the binary's size in the job summary;
 - archives the binary with `LICENSE` and `THIRD-PARTY-NOTICES` and writes a SHA-256 checksum
   file next to it.
@@ -66,7 +67,7 @@ The rest of the workflow, in order:
   with `actions/attest-build-provenance`. It is the only job that may ask for an identity token
   (`id-token: write`) and write attestations (`attestations: write`); the workflow's default
   permissions stay read-only.
-- `publish` downloads everything, runs `gh release create` with the title `presto <version>`
+- `publish` waits for `gate`, `build`, `sbom`, `attest` and `verify`, downloads everything, runs `gh release create` with the title `presto <version>`
   and generated notes, then downloads the release again and runs
   `bench/ci/verify-release.sh` on it (checksums, attestations, an `install.sh` install on the
   runner). It is the only job with `contents: write`.
@@ -171,9 +172,9 @@ checksums. They are not published anywhere; `packaging/README.md` says how a mai
 
 The Linux release must stay at or under the budget in `crates/presto/tests/size.rs`
 (`LINUX_BUDGET`; the current figure is in that file). The comment there gives the reason: the benchmark
-reports this file's size as the install size, and the budget is the largest size that still
-earns gold, which is within 2% of uiautomator's 1,980,258 bytes (2,019,863). Going over it loses
-the install-size medal. `docs/install-size-backlog.md` records the work that got the binary
+reports this file's size as the install size, and gold is a size within 2% of uiautomator's
+1,980,258 bytes (2,019,863). Since 27 December 2026 the budget is over that: the QuickJS with the
+fixes of RUSTSEC-2026-0709 is about 51 KB larger, and the security fix was put before the medal. `docs/install-size-backlog.md` records the work that got the binary
 there.
 
 The test only runs when `PRESTO_SIZE_BIN` points at a build made by `bench/ci/build-linux.sh`
@@ -184,8 +185,8 @@ PRESTO_SIZE_BIN=<path to the built binary> cargo test --release -p presto --test
 ```
 
 Make a change smaller before raising the budget. If no safe trim is left, the budget may rise a
-little, but never past the gold limit above (2,019,863 bytes): over that the install-size gold is
-lost. Merge `main` into a pull request before its final size check, because a size measured
+little. A rise past the gold limit above needs the owner's approval, as the one of 27 December
+2026 had. Merge `main` into a pull request before its final size check, because a size measured
 before another change landed does not include that change.
 
 ## Tests and coverage

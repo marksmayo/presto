@@ -9,25 +9,65 @@ appId: com.apple.mobilesafari
 # one, as a keyboard user goes (Chrome starts Tab from the point tapped; a place on the screen
 # moves with the fonts); what is out of the window scrolled in first (Maestro taps only what is
 # in it). A toggle is the On/Off to the right of its label, in its row.
-- assertVisible: Step 1 of 5
-- tapOn: Full name
-- pressKey: Tab
+- repeat:
+    times: 3
+    while:
+      notVisible: Onboarding Wizard
+    commands:
+      - openLink: http://127.0.0.1:4280/e/onboarding-wizard
+- assertVisible: Account
+- tapOn:
+    point: 50%,77%
+- repeat:
+    times: 2
+    while:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 50%,77%
 - inputText: Maria Novak
-- pressKey: Tab
+- tapOn:
+    text: Continue
+    optional: true
+- tapOn:
+    point: 24%,58%
 - inputText: maria.novak@example.com
-- pressKey: Tab
+- tapOn:
+    point: 24%,58%
 - inputText: +48 601 222 333
+- tapOn: Done
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
-- assertVisible: Step 2 of 5
-- tapOn: Street
-- pressKey: Tab
+- assertVisible: Street
+- repeat:
+    times: 20
+    while:
+      notVisible: Onboarding Wizard
+    commands:
+      - swipe:
+          start: 50%,40%
+          end: 50%,55%
+          duration: 1500
+- swipe:
+    start: 50%,40%
+    end: 50%,48%
+    duration: 1200
+- waitForAnimationToEnd
+- tapOn:
+    point: 50%,43%
 - inputText: Krucza 12
-- pressKey: Tab
+- tapOn:
+    text: Continue
+    optional: true
+- tapOn:
+    point: 24%,58%
 - inputText: Warsaw
-- pressKey: Tab
+- tapOn:
+    point: 24%,58%
 - inputText: 00-585
+- tapOn: Done
 - tapOn: Choose
 - scrollUntilVisible:
     element: Poland
@@ -35,7 +75,7 @@ appId: com.apple.mobilesafari
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
-- assertVisible: Step 3 of 5
+- assertVisible: Profile
 # The calendar three decades back: years, then months.
 - assertVisible: June 2026
 - repeat:
@@ -68,7 +108,7 @@ appId: com.apple.mobilesafari
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
-- assertVisible: Step 4 of 5
+- assertVisible: Preferences
 - tapOn:
     text: 'Off'
     rightOf: Product updates
@@ -89,14 +129,98 @@ appId: com.apple.mobilesafari
 - scrollUntilVisible:
     element: Next
 - tapOn: Next
-- assertVisible: Step 5 of 5
+- assertVisible: Review
 - assertVisible: Maria Novak · maria.novak@example.com · \+48 601 222 333
 - assertVisible: Krucza 12, 00-585 Warsaw, Poland
 - assertVisible: Born March 14, 1990 · Product designer · 7 years
 - assertVisible: 'Plan: Studio'
-- tapOn: Support PIN from the brief
-- pressKey: Tab
-- inputText: '8412'
+- repeat:
+    times: 20
+    while:
+      notVisible: Onboarding Wizard
+    commands:
+      - swipe:
+          start: 50%,40%
+          end: 50%,55%
+          duration: 1500
+- swipe:
+    start: 50%,40%
+    end: 50%,48%
+    duration: 1200
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,40%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,44%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,48%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,52%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,56%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,60%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,64%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,68%
+      - inputText: '8412'
+- runFlow:
+    when:
+      notVisible:
+        id: space
+    commands:
+      - tapOn:
+          point: 94%,72%
+      - inputText: '8412'
+- tapOn: Done
 - tapOn:
     text: 'Off'
     rightOf: I confirm the details are correct

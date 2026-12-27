@@ -241,14 +241,26 @@ fn a_session_on_a_phone_sized_browser_looks_does_logs_saves_and_stops() {
             assert_eq!((r["code"].as_u64(), r["text"].as_str()), (Some(2), Some("the request is too long")));
         }
     }
-    // A line that is not UTF-8 gets no answer either.
+    // A line that is not UTF-8 is answered with the same error.
     {
         use std::io::{BufRead, Write};
         let mut s = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
         s.write_all(b"\xff\xfe\n").unwrap();
         let mut reply = String::new();
         let _ = std::io::BufReader::new(&s).read_line(&mut reply);
-        assert_eq!(reply, "");
+        assert!(reply.contains("the request could not be read"), "{reply}");
+    }
+    // A client that connects and sends nothing, or only part of a request, does not hold the
+    // session: once the read times out it is answered with an error and the session serves on.
+    for sent in ["", r#"{"op":"ping","tok"#] {
+        use std::io::{BufRead, Write};
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+        s.set_read_timeout(Some(std::time::Duration::from_secs(30))).unwrap();
+        s.write_all(sent.as_bytes()).unwrap();
+        let mut reply = String::new();
+        std::io::BufReader::new(&s).read_line(&mut reply).unwrap();
+        let r: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!((r["code"].as_u64(), r["text"].as_str()), (Some(2), Some("the request could not be read")), "after sending {sent:?}");
     }
     let pong: serde_json::Value = serde_json::from_str(&raw_request(port, &format!(r#"{{"op":"ping","token":"{token}"}}"#))).unwrap();
     assert_eq!(pong["code"].as_u64(), Some(0), "the session still answers");

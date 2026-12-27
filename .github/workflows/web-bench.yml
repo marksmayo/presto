@@ -8,7 +8,8 @@ name: web-bench
 # drives stock Firefox, Playwright's own Firefox build for Playwright (as its users run Firefox)
 # and e2e (its engine launches only that), and no Maestro. With `browser: safari`, the macOS
 # runner image's Safari over safaridriver, desktop only, driven by presto and Selenium (the only
-# tools with a Safari mode); results and reports are named safari-<field>-<system>.
+# tools with a Safari mode); results and reports are named safari-<field>-<system>. The `nav` input
+# switches on presto's plain Safari navigation experiment (a diagnostic; empty changes nothing).
 on:
   # By hand (once on the default branch): the full runs of both fields are in the README.
   workflow_dispatch:
@@ -32,10 +33,13 @@ on:
         description: "Browser: chrome, firefox (bench/web/FIREFOX.md), or safari (macOS and desktop only, whatever systems and fields are asked for)"
         default: chrome
       trace:
-        description: "true: presto's runs traced (PRESTO_DEBUG and each step's time, PRESTO_TIMINGS), the trace in each run's output (the web-outputs artifacts); a diagnostic, its times not for the tables"
+        description: "true: presto's runs traced (PRESTO_DEBUG and each step's time, PRESTO_TIMINGS) and Selenium's steps timed (SELENIUM_STEP_TIMES), the trace in each run's output (the web-outputs artifacts); a diagnostic, its times not for the tables"
         default: ""
       ab_base:
         description: "A/B: a ref whose presto each job runs in turn with this one's, run by run on the same runner (presto alone; read with presto-bench ab). Every flow in one job per system and field unless only names some"
+        default: ""
+      nav:
+        description: "Safari diagnostic: plain = presto navigates without the 1 ms page-load timeout (PRESTO_SAFARI_NAV=plain); empty = as today"
         default: ""
 
 env:
@@ -119,22 +123,22 @@ jobs:
           (cd ../base && cargo build --locked --release -p presto)
           echo "A/B base ${{ inputs.ab_base }}: $(git -C ../base rev-parse HEAD); PR: $(git rev-parse HEAD)"
       # chromedp's tests are Go: the toolchain its module names, for the binary setup-web.sh builds.
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: bench/web/chromedp/go.mod
           cache-dependency-path: bench/web/chromedp/go.sum
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: bench/web/*/package-lock.json
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 17
       - id: chrome
         if: inputs.browser != 'firefox' && inputs.browser != 'safari'
-        uses: browser-actions/setup-chrome@c785b87e244131f27c9f19c1a33e2ead956ab7ce # v1
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
         with:
           chrome-version: ${{ env.CHROME_VERSION }}
       # A Firefox field: the pinned release, from Mozilla's archive, the same way on every runner.
@@ -185,6 +189,11 @@ jobs:
           if [ "${{ inputs.trace }}" = true ]; then
             export PRESTO_DEBUG=1
             export PRESTO_TIMINGS=1
+            # Selenium's steps timed too (bench/web/selenium/steptrace.mjs), to set beside presto's.
+            export SELENIUM_STEP_TIMES=1
+          fi
+          if [ -n "${{ inputs.nav }}" ]; then
+            export PRESTO_SAFARI_NAV="${{ inputs.nav }}"
           fi
           if [ "$PRESTO_BENCH_WEB_BROWSER" = firefox ]; then
             export PRESTO_BENCH_NOT_MEASURED="maestro: its web mode drives Chrome only (chromedriver and the Chrome DevTools Protocol)"

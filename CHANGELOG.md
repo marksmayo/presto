@@ -9,23 +9,22 @@ change behaviour).
 
 ### Changed
 
+- Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.
+- The Linux release binary is about 60 KB larger (2.05 MB), most of it the newer QuickJS.
+
+### Security
+
+- The embedded QuickJS engine is updated (rquickjs 0.9 to 0.15) for the memory-safety fixes of
+  RUSTSEC-2026-0709, on Windows on arm64 too.
+
+## [0.1.1] - 2026-12-21
+
+### Changed
+
 - **Breaking:** `presto mcp` offers only `look` and `screenshot` by default. The `run` tool (taps,
   typing, launching apps, flows that can run host code) is listed and callable only with
   `presto mcp --allow-control`; without the flag a call to it is refused with an error naming
   the flag. Add the flag to an MCP client's configuration to keep the old behaviour.
-
-### Added
-
-- Contributor and project documents: security policy, contributing guide, code of conduct,
-  issue and pull request templates, and a page of the command line's exit codes.
-- Every release archive holds `LICENSE` and `THIRD-PARTY-NOTICES` (the licence of each crate the
-  binary is built from, QuickJS and the Datafaker word lists) next to the binary; the release
-  workflow and `verify-release.sh` fail when either is missing.
-- A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
-  workspace and the GitHub Actions workflows.
-
-### Changed
-
 - On SIGINT (Ctrl-C) and SIGTERM, presto now kills the processes it started and still holds
   (Chrome, Firefox, safaridriver, the adb shell that starts the Android agent, the `simctl`
   screen recording; up to four at a time) and then exits with the signal's status (130 for
@@ -42,13 +41,34 @@ change behaviour).
   falls back to `app_process` (#391).
 - Benchmark: Appium, the competitor tool, is pinned to 3.9.0 again, so the Linux Android setup
   works (#395).
+- The session commands (`session log`, `session save`, `look`, `do` and the rest) read the
+  running session's answer up to 16 MiB; a longer one is an error (`the session's answer is
+  over 16777216 bytes`, exit 2) instead of being buffered without limit (#385).
+- A sideways `scrollUntilVisible` drag (`LEFT`, `RIGHT`) takes 120 ms instead of 50 ms, so with
+  the Android agent's 80 ms hold it spans about 200 ms and a pager follows it; up and down drags
+  stay at 50 ms (#405).
+- The embedded QuickJS engine is built with `-DNDEBUG`, which cuts the size of the Linux
+  binary (#350).
+- The release workflow's smoke test checks the real `presto doctor` output, publishing waits
+  for the verify job, and the release gate requires the Windows check (#416).
 
-### Security
+### Added
 
-- The Android agent's token is no longer in the agent's command line (where `ps` on the device
-  showed it): the agent makes it and says it on its ready line, which only the host reads.
-
-## [0.1.1] - 2026-12-18
+- Contributor and project documents: security policy, contributing guide, code of conduct,
+  issue and pull request templates, and a page of the command line's exit codes.
+- Every release archive holds `LICENSE` and `THIRD-PARTY-NOTICES` (the licence of each crate the
+  binary is built from, QuickJS and the Datafaker word lists) next to the binary; the release
+  workflow and `verify-release.sh` fail when either is missing.
+- A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
+  workspace and the GitHub Actions workflows.
+- The Windows arm64 release archive embeds the Android agent (the signed APK, as the x86_64
+  build does); the release workflow builds it once on a runner with the Android SDK (#408).
+- Fuzz targets for the MCP requests, the Android agent's frames and its ready line, with seed
+  inputs and a fuzz workflow; developer-facing, see `docs/fuzzing.md` (#402).
+- Release archives for Linux arm64 (musl), macOS Intel and Windows arm64, besides the three
+  of 0.1.0 (#351).
+- Release provenance: a CycloneDX SBOM, a `SHA256SUMS` file over every release file, and a
+  build-provenance attestation for each (#352).
 
 ### Fixed
 
@@ -57,17 +77,17 @@ change behaviour).
 - `presto doctor` no longer hangs on Windows: adb's server daemon can no longer hold the
   caller's pipe open (#362).
 
-### Changed
+### Security
 
-- The embedded QuickJS engine is built with `-DNDEBUG`, which cuts the size of the Linux
-  binary (#350).
-
-### Added
-
-- Release archives for Linux arm64 (musl), macOS Intel and Windows arm64, besides the three
-  of 0.1.0 (#351).
-- Release provenance: a CycloneDX SBOM, a `SHA256SUMS` file over every release file, and a
-  build-provenance attestation for each (#352).
+- The Android agent's token is no longer in the agent's command line (where `ps` on the device
+  showed it): the agent makes it and says it on its ready line, which only the host reads.
+- The Android agent's temporary files (the copy presto pushes to a device, and the files that
+  bound an `adb` command's output) are created with an unpredictable name, exclusively and
+  owner-only (mode 0600 on Unix), so a file or symlink planted at a guessable path can no longer
+  become the agent that runs on a phone (#414).
+- `runShell`: on Unix a timeout now kills the shell's whole process group, so a background
+  child no longer outlives it, and stdout and stderr are each capped at 1 MiB (the rest is read
+  and dropped); Windows is unchanged (#415).
 
 ## [0.1.0] - 2026-12-15
 

@@ -6,8 +6,11 @@ appId: com.apple.mobilesafari
 - openLink: http://127.0.0.1:4280/e/otp-auto-advance
 # Each digit moves the focus to the next box.
 - tapOn:
-    point: 18%,30%
+    point: 18%,29%
 - inputText: '4'
-- inputText: '9302'
+- inputText: '9'
+- inputText: '3'
+- inputText: '0'
+- inputText: '2'
 - inputText: '7'
 - assertVisible: Code verified

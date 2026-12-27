@@ -130,8 +130,15 @@ mod linux {
     /// `instrument` feature): 1_979_568 in CI, +4_416 B over the jar build; 1_980_336 after merging main (2026-12-19); about 560 B of room.
     /// Raised from 1_980_900 to 1_982_500, 20 Dec 2026, for the MCP `--allow-control` gate (`run` is
     /// listed and callable only with the flag): 1_982_032 in CI, +1_132 B over the budget; about 470 B of room.
-    /// Still within the gold line (2_020_671) and the policy cap (2_019_800).
-    const LINUX_BUDGET: usize = 1_982_500;
+    /// Raised from 1_982_500 to 2_000_000, 21 Dec 2026 (owner-approved): about 17 KB of room for
+    /// size-sensitive improvements, still about 20 KB under the gold line (2_020_671) and never
+    /// above the policy cap (2_019_800), both of which stay hard limits.
+    /// Raised from 2_000_000 to 2_047_000, 27 Dec 2026 (owner-approved, over both of those limits):
+    /// 2_045_968 in CI with rquickjs 0.15, whose QuickJS has the memory-safety fixes of
+    /// RUSTSEC-2026-0709 (about +51 KB), and the other crates updated with it (about +23 KB,
+    /// fancy-regex 0.21 among them; both measured without the agent). About 1 KB of room. At this
+    /// size presto is no longer within 2% of uiautomator's.
+    const LINUX_BUDGET: usize = 2_047_000;
 
     #[test]
     fn the_linux_release_fits_its_budget() {

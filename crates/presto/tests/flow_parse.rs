@@ -309,3 +309,35 @@ fn a_field_a_command_does_not_have_is_an_error_naming_each_one() {
     assert!(e.contains("unknown field `speed` in"), "{e}");
     assert!(parse_flow("appId: a\n---\n- tapOn:\n    text: OK\n    index: 1\n", None).is_ok());
 }
+
+#[test]
+fn an_empty_file_is_not_a_flow_it_has_no_header() {
+    let err = parse_flow("", None).unwrap_err();
+    assert!(err.to_string().contains("header must be a map"), "{err}");
+}
+
+#[test]
+fn launch_app_takes_the_app_as_plain_text() {
+    let c = cmds("appId: a\n---\n- launchApp: com.other\n");
+    let Cmd::LaunchApp(l) = &c[0] else { panic!("{c:?}") };
+    assert_eq!(l.app_id.as_deref(), Some("com.other"));
+    assert!(!l.clear_state);
+}
+
+#[test]
+fn set_permissions_reads_each_permission_and_its_answer() {
+    let c = cmds("appId: a\n---\n- setPermissions:\n    appId: com.x\n    permissions:\n      camera: allow\n      location: deny\n");
+    let Cmd::SetPermissions { app_id, permissions } = &c[0] else { panic!("{c:?}") };
+    assert_eq!(app_id.as_deref(), Some("com.x"));
+    assert_eq!(permissions, &[("camera".to_string(), "allow".to_string()), ("location".to_string(), "deny".to_string())]);
+}
+
+#[test]
+fn drag_and_drop_takes_a_point_or_a_selector_at_each_end() {
+    let c = cmds("appId: a\n---\n- dragAndDrop:\n    from:\n      point: 10%,20%\n    to: \"Trash\"\n");
+    let Cmd::DragAndDrop { from, to, .. } = &c[0] else { panic!("{c:?}") };
+    assert_eq!(from.point.as_deref(), Some("10%,20%"));
+    assert!(from.selector.is_none());
+    assert_eq!(to.selector.as_ref().and_then(|s| s.text.as_deref()), Some("Trash"));
+    assert!(to.point.is_none());
+}

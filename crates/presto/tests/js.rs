@@ -253,7 +253,8 @@ fn a_variable_is_expanded_without_starting_the_engine() {
 
 #[test]
 fn scripts_get_the_built_ins_flows_use_and_not_the_rest() {
-    // Proxy, typed arrays, BigInt, WeakRef and performance are left out of the engine (~70 KB).
+    // Proxy, typed arrays, WeakRef and performance are left out of the engine (~70 KB). BigInt
+    // is one of QuickJS's base objects since rquickjs 0.15: it cannot be left out.
     let js = Js::new("android");
     js.run_script(
         "var m = new Map([['a', 1]]); var s = new Set([1, 1, 2]);
@@ -264,7 +265,7 @@ fn scripts_get_the_built_ins_flows_use_and_not_the_rest() {
     )
     .unwrap();
     assert!(js.truthy("output.ok").unwrap());
-    for gone in ["Proxy", "Uint8Array", "BigInt", "WeakRef"] {
+    for gone in ["Proxy", "Uint8Array", "WeakRef"] {
         assert!(js.truthy(&format!("typeof {gone} === 'undefined'")).unwrap(), "{gone} is still there");
     }
 }
@@ -300,4 +301,21 @@ fn a_variable_set_again_before_the_engine_starts_has_its_last_value_in_its_first
     assert!(js.truthy("A === '999' && B === 'b'").unwrap());
     let order = js.expand("${Object.keys(globalThis).filter(k => k === 'A' || k === 'B').join()}").unwrap();
     assert_eq!(order, "A,B");
+}
+
+// Unicode property escapes in a script's regular expression behave the same in every build:
+// the Linux release must not drop QuickJS's property tables (a SyntaxError there only).
+#[test]
+fn property_escapes_work_in_every_build() {
+    let js = Js::new("android");
+    let v = |e: &str| js.expand(&format!("${{{e}}}")).unwrap().to_string();
+    assert_eq!(v(r"/\p{L}/u.test('héllo')"), "true");
+    assert_eq!(v(r"/\p{Lu}+/u.test('ABC')"), "true");
+    assert_eq!(v(r"/\p{Lu}+/u.test('abc')"), "false");
+    assert_eq!(v(r"/\P{L}/u.test('abc')"), "false");
+    assert_eq!(v(r"/\P{L}/u.test('a1')"), "true");
+    assert_eq!(v(r"/\p{Script=Greek}/u.test('α')"), "true");
+    assert_eq!(v(r"/\p{Script=Greek}/u.test('a')"), "false");
+    assert_eq!(v(r"/\p{Letter}/u.test('x')"), "true");
+    assert_eq!(v(r"/\p{Emoji}/u.test('\u{1F600}')"), "true");
 }

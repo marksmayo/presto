@@ -78,6 +78,36 @@ pub fn parse_ps(output: &str, tag: &str, run: u32) -> Vec<PsProc> {
         .collect()
 }
 
+/// The pids of the run's processes (as `parse_ps` finds them in a `ps` listing) to stop once the
+/// tool has exited. With `keep_agent` (iOS) the agent the tool left running for its next run is
+/// spared: an `xcodebuild ... test-without-building` host and what it started.
+pub fn orphans_to_stop(output: &str, tag: &str, run: u32, keep_agent: bool) -> Vec<u32> {
+    let found = parse_ps(output, tag, run);
+    let mut spared: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    if keep_agent {
+        let entry = format!("PRESTO_BENCH_RUN={tag}");
+        // The hosts: the program is xcodebuild and one of its words is test-without-building.
+        for l in output.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            let pid = f.first().and_then(|w| w.parse::<u32>().ok());
+            let program = f.get(4).is_some_and(|w| w.rsplit('/').next() == Some("xcodebuild"));
+            if let (Some(pid), true) = (pid, program && f.contains(&"test-without-building") && f.contains(&entry.as_str())) {
+                spared.insert(pid);
+            }
+        }
+        // And what they started, however deep.
+        loop {
+            let before = spared.len();
+            let children: Vec<u32> = found.iter().filter(|p| spared.contains(&p.ppid)).map(|p| p.pid).collect();
+            spared.extend(children);
+            if spared.len() == before {
+                break;
+            }
+        }
+    }
+    found.iter().map(|p| p.pid).filter(|pid| !spared.contains(pid)).collect()
+}
+
 /// What samples of a run's processes, taken while it ran, add up to (macOS has no subreaper, and
 /// the browser a tool starts may be gone before the tool is). Memory: the largest resident size
 /// any of them reached. CPU: that of the orphans, which no wait4 counts: the processes seen with
@@ -149,11 +179,22 @@ pub fn run(runner: &Runner, argv: &[String], env: &[(String, String)], cwd: &str
     run_for(runner, argv, env, cwd, RUN_LIMIT)
 }
 
+/// `run` for an iOS tool whose runs reuse an agent: on macOS the `xcodebuild test-without-building`
+/// host the tool leaves running (and what it started) is not stopped after the run, as the
+/// other processes it orphans are. The caller stops it once the tool's runs are done.
+pub fn run_keeping_agent(runner: &Runner, argv: &[String], env: &[(String, String)], cwd: &str) -> Result<Measurement> {
+    run_with(runner, argv, env, cwd, RUN_LIMIT, true)
+}
+
 /// Runs and measures `argv`; at `limit` it and everything it started are stopped, and the run
 /// fails with "timed out after N s" in its output.
 pub fn run_for(runner: &Runner, argv: &[String], env: &[(String, String)], cwd: &str, limit: Duration) -> Result<Measurement> {
+    run_with(runner, argv, env, cwd, limit, false)
+}
+
+fn run_with(runner: &Runner, argv: &[String], env: &[(String, String)], cwd: &str, limit: Duration, keep_agent: bool) -> Result<Measurement> {
     match runner {
-        Runner::Native => run_native(argv, env, cwd, limit),
+        Runner::Native => run_native(argv, env, cwd, limit, keep_agent),
         Runner::Wsl { distro } => {
             let mut full = vec!["wsl".to_string(), "-d".into(), distro.clone(), "-u".into(), "root".into(), "--".into()];
             full.extend(["python3".into(), "-c".into(), WSL_TIMER.into(), cwd.into(), limit.as_secs().to_string()]);
@@ -215,7 +256,10 @@ fn clean(s: &str) -> String {
         .join("\n")
 }
 
-fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Duration) -> Result<Measurement> {
+fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Duration, keep_agent: bool) -> Result<Measurement> {
+    // Only macOS has an agent to keep.
+    #[cfg(not(target_os = "macos"))]
+    let _ = keep_agent;
     let mut cmd = Command::new(&argv[0]);
     cmd.args(&argv[1..]).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     for (k, v) in env {
@@ -281,7 +325,7 @@ fn run_native(argv: &[String], env: &[(String, String)], cwd: &str, limit: Durat
     });
     #[cfg(target_os = "macos")]
     let waited = waited.map(|(exit, peak, cpu)| {
-        let orphans = macos::collect(child.id(), &tag, if timed_out { Duration::ZERO } else { macos::ORPHAN_GRACE }, sampler.finish());
+        let orphans = macos::collect(child.id(), &tag, if timed_out { Duration::ZERO } else { macos::ORPHAN_GRACE }, sampler.finish(), keep_agent && !timed_out);
         (exit, peak.map(|p| p.max(orphans.peak_kb)), cpu.map(|c| total_cpu(c, orphans.cpu_ms, orphans.seen_ms)))
     });
     let (exit, peak, cpu) = waited?;
@@ -551,7 +595,7 @@ mod linux {
 /// by the time it returns, and only those samples (see `Seen`) know of it.
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{parse_ps, Seen};
+    use super::{orphans_to_stop, parse_ps, Seen};
     use std::process::Command;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Arc, Mutex};
@@ -616,19 +660,21 @@ mod macos {
 
     /// What the processes the tool `run` left used, with what `seen` (the samples taken while it
     /// ran) already knows: read while they run, those still running after `grace` stopped.
-    pub fn collect(run: u32, tag: &str, grace: Duration, mut seen: Seen) -> Orphans {
+    pub fn collect(run: u32, tag: &str, grace: Duration, mut seen: Seen, keep_agent: bool) -> Orphans {
         let kill_at = Instant::now() + grace;
         let give_up = kill_at + KILL_WAIT;
         loop {
-            let found = parse_ps(&listing(), tag, run);
-            seen.observe(&found);
-            if found.is_empty() || Instant::now() >= give_up {
+            let ps = listing();
+            seen.observe(&parse_ps(&ps, tag, run));
+            // What is left to wait for and stop: the agent a tool keeps for its next run is neither.
+            let doomed = orphans_to_stop(&ps, tag, run, keep_agent);
+            if doomed.is_empty() || Instant::now() >= give_up {
                 break;
             }
             if Instant::now() >= kill_at {
-                for p in &found {
+                for pid in &doomed {
                     // SAFETY: a signal to one of the run's own processes.
-                    unsafe { libc::kill(p.pid as libc::pid_t, libc::SIGKILL) };
+                    unsafe { libc::kill(*pid as libc::pid_t, libc::SIGKILL) };
                 }
             }
             std::thread::sleep(POLL);

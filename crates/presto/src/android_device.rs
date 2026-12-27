@@ -85,7 +85,9 @@ fn agent_lost(e: &anyhow::Error) -> bool {
 
 /// The lines of `dumpsys package` that hold permission states, and the user headers that end
 /// a section.
-const PERMISSION_LINES: &str = "runtime permissions:|: granted=|^ *User [0-9]";
+fn permission_lines(app: &str) -> String {
+    format!("dumpsys package {} | grep -E 'runtime permissions:|: granted=|^ *User [0-9]'", sh_quote(app))
+}
 
 /// `s` as one shell word.
 fn sh_quote(s: &str) -> String {
@@ -133,6 +135,17 @@ pub fn permission_names(app: &str, ungranted: bool) -> String {
     format!("dumpsys package {app} | sed -n '/runtime permissions:/,/^ *User [0-9]/s/^ *\\([^:]*\\): granted={state}.*/\\1/p'")
 }
 
+/// The clear's permission list, kept on the device between launches: `dumpsys package` is most
+/// of the ~290 ms a clear-state launch waits before the app starts, and the manifest's list
+/// changes only with an install, which changes the apk. Keyed by the apk's path, time and size,
+/// on one line (`key|names`); with no stamp for the apk, listed as ever and not kept.
+fn cached_permission_names(app: &str) -> String {
+    format!(
+        "{{ f=/data/local/tmp/.pp-{app};set -- $(cmd package path {app});m=$(stat -c %n%Y%s ${{1#package:}});read -r k l<$f;[ \"$m\" -a \"$k\" = \"$m\" ]&&echo $l||{{ l=$(echo $({}));[ \"$m\" ]&&echo \"$m $l\">$f;echo $l;}};}} 2>/dev/null",
+        permission_names(app, false)
+    )
+}
+
 /// The one device shell script that stops (or clears), grants and starts `app` at `activity`:
 /// each as a command of its own would cost a round trip and a process start. `app` is a
 /// plain name (the caller checks). With no `activity` known yet, the script looks up the
@@ -159,7 +172,7 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
         // emulator, side by side ~290 ms. The clear revokes them all, so all are granted.
         script.push_str(&format!(
             "cmd package clear {app} >/dev/null & c=$!; ps=$({}); wait $c || {clear_failed}; ",
-            permission_names(app, false)
+            cached_permission_names(app)
         ));
     } else if o.clear_state {
         script.push_str(&format!("cmd package clear {app} >/dev/null || {clear_failed}; "));
@@ -731,7 +744,7 @@ impl AndroidDevice {
         if !plain_name(app) {
             bail!("unexpected app id {app}");
         }
-        let dump = self.exec_ok(&["sh", "-c", &format!("dumpsys package {app} | grep -E '{PERMISSION_LINES}'")])?;
+        let dump = self.exec_ok(&["sh", "-c", &permission_lines(app)])?;
         Ok(ungranted_runtime_permissions(&dump))
     }
 
@@ -1180,7 +1193,7 @@ impl Device for AndroidDevice {
                 continue;
             }
             let list = if all {
-                let dump = self.exec_ok(&["sh", "-c", &format!("dumpsys package {} | grep -E '{PERMISSION_LINES}'", sh_quote(app))])?;
+                let dump = self.exec_ok(&["sh", "-c", &permission_lines(app)])?;
                 runtime_permissions(&dump)
             } else {
                 android_permissions(name)

@@ -741,6 +741,9 @@ impl WebDevice {
     /// document, and the check waited out its cap (web-android-bench 46087583020: iframe_form's
     /// first tap, 5.2 s). Over a frame it moves at the page's corner, as a key's check does.
     ///
+    /// A move at (0, 0) is not counted: Chrome tells a page just loaded of the mouse there, on its
+    /// own, and come late it was taken for the check's, the input after it dropped.
+    ///
     /// Whether it waited (the page had not taken the first move): what was found before may
     /// have moved meanwhile (stale_dom's list rebuilds each second, and the tap went to a decoy).
     fn confirm_input(&mut self, (x, y): (i32, i32)) -> Result<bool> {
@@ -752,7 +755,7 @@ impl WebDevice {
         let (dx, dy) = if self.android.is_some() { (self.view.0, self.view.1) } else { (0.0, 0.0) };
         let (cx, cy) = (x as f64 + dx, y as f64 + dy);
         let seen = format!(
-            "(() => {{ if (window.__prestoMoved === undefined) {{ window.__prestoMoved = 0; addEventListener('mousemove', () => {{ window.__prestoMoved++; }}, true); }} const e = document.elementFromPoint({cx}, {cy}); return [window.__prestoMoved, !!e && /^(IFRAME|FRAME|OBJECT|EMBED)$/.test(e.tagName)]; }})()"
+            "(() => {{ if (window.__prestoMoved === undefined) {{ window.__prestoMoved = 0; addEventListener('mousemove', (e) => {{ if (e.clientX || e.clientY) window.__prestoMoved++; }}, true); }} const e = document.elementFromPoint({cx}, {cy}); return [window.__prestoMoved, !!e && /^(IFRAME|FRAME|OBJECT|EMBED)$/.test(e.tagName)]; }})()"
         );
         let r = self.evaluate(&seen)?;
         let before = r[0].as_i64().unwrap_or(0);
@@ -1022,7 +1025,7 @@ const INPUT_CAP: Duration = Duration::from_secs(5);
 
 /// Where a key that is the first input after a navigation checks the page takes input: a key
 /// has no point of its own, and the page's corner is the least likely to hover anything.
-const KEYS_CHECKED_AT: (i32, i32) = (0, 0);
+const KEYS_CHECKED_AT: (i32, i32) = (1, 1);
 
 /// How a page's navigation went: how many times it was asked for (an aborted one is asked
 /// again), how long Chrome took to answer the last ask (it answers once the response has
@@ -2462,11 +2465,13 @@ impl Device for WebDevice {
         let hint_on = on_device && !self.browser.is_webdriver() && !no_change.is_zero() && self.read_since_launch;
         let hint = if hint_on { settle_hint(self.expects.as_deref(), self.expects_id.as_deref(), self.last.as_ref()) } else { "null, null".to_string() };
         let deadline = Instant::now() + timeout;
+        let began = crate::safari::timing_start();
         let mut changed = false;
         loop {
             self.pump()?;
             if self.dialog.is_some() {
                 // The page is held by its dialog: the screen will not change until it is answered.
+                crate::safari::mark_took(began, "settle ended on a dialog");
                 return Ok(Settled { changed: true, timed_out: false });
             }
             // A tab just opened still on its blank first document is not still: its page is
@@ -2505,7 +2510,9 @@ impl Device for WebDevice {
             }
             if state.is_null() {
                 // No tracker yet (a document still coming): looked for again shortly.
+                let slept = crate::safari::timing_start();
                 std::thread::sleep(SETTLE_POLL);
+                crate::safari::mark_took(slept, "settle sleep of 10 ms");
             }
         }
     }
