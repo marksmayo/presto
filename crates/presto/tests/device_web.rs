@@ -1574,6 +1574,25 @@ fn on_a_device_the_first_tap_after_a_launch_waits_until_the_page_takes_input() {
     dropping.join().unwrap();
 }
 
+#[test]
+fn on_a_device_a_move_chrome_makes_itself_is_not_the_page_taking_input() {
+    // Chrome tells a page just loaded of the mouse at its corner (0, 0), on its own: come late,
+    // that move was taken for the check's, and the first tap went into the dropped input (one
+    // run in about a hundred of the test above). Here the page sends itself one, over and over.
+    let Some(path) = chrome() else { return };
+    let b = Browser::launch(&path, true).unwrap();
+    let mut d = WebDevice::attach(&b.ws_url).unwrap();
+    d.confirm_input_delivery(true);
+    let url = serve(COUNTS_CLICKS);
+    launch(&mut d, &url, false);
+    let (x, y) = centre(&mut d, "go");
+    d.evaluate("(setInterval(() => document.body.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, clientX: 0, clientY: 0})), 1), 0)").unwrap();
+    let dropping = drop_input_for(&b.ws_url, &url, 800);
+    d.tap(x, y).unwrap();
+    assert_eq!(d.evaluate("window.n").unwrap(), json!(1), "the tap went in before the page took input");
+    dropping.join().unwrap();
+}
+
 /// A button in a frame, the frame clear of the page's corner.
 const BUTTON_IN_A_FRAME: &str = r#"<!doctype html><body style="margin:0"><script>window.n = 0</script><iframe id=f style="position:absolute;left:60px;top:60px;width:300px;height:200px;border:0" srcdoc="<body style='margin:0'><button style='width:200px;height:80px' onclick='parent.n++'>In frame</button></body>"></iframe></body>"#;
 
