@@ -230,6 +230,8 @@ jobs:
         env:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
           RUNS: ${{ inputs.android_runs }}
+          # Each request, said when a test fails.
+          PRESTO_DEBUG: 1
         with:
           api-level: ${{ steps.image.outputs.api }}
           target: ${{ steps.image.outputs.tag }}

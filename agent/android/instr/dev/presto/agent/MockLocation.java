@@ -6,6 +6,7 @@ import android.os.IBinder;
 import android.os.SystemClock;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.Locale;
 
 /**
@@ -106,7 +107,24 @@ final class MockLocation implements Runnable {
 
     /** A test provider call of Android 11's location service. */
     private void call(String name, String provider, Class<?> type, Object value) throws Exception {
-        service.getClass().getMethod(name, String.class, type, String.class).invoke(service, provider, value, "com.android.shell");
+        for (Method m : service.getClass().getMethods()) {
+            if (!m.getName().equals(name)) continue;
+            Class<?>[] types = m.getParameterTypes();
+            Object[] args = new Object[types.length];
+            // By type, as the clipboard's: the provider, the calling package, then nulls.
+            int strings = 0;
+            for (int i = 0; i < types.length; i++) {
+                if (types[i] == type) {
+                    args[i] = value;
+                } else if (types[i] == String.class) {
+                    args[i] = strings == 0 ? provider : strings == 1 ? "com.android.shell" : null;
+                    strings++;
+                }
+            }
+            m.invoke(service, args);
+            return;
+        }
+        throw new NoSuchMethodException("ILocationManager." + name);
     }
 
     /** Runs a program as the shell user; `check`: failing with its output when it fails. */

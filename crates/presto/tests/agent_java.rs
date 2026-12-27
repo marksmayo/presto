@@ -204,20 +204,3 @@ fn typing_starts_once_a_field_has_input_focus_and_a_web_views_field_soon_after_t
     let Some(got) = pace(&["focus:editable:0", "focus:webview:0", "focus:webview:199", "focus:webview:200", "focus:none:1999", "focus:none:2000"]) else { return };
     assert_eq!(got, ["true", "false", "false", "true", "false", "true"]);
 }
-
-#[test]
-fn a_field_that_opens_focused_in_a_new_window_took_focus_without_an_event_of_its_own() {
-    // A tap that opens a screen whose field has focus from the start (Settings' search) often
-    // gets no TYPE_VIEW_FOCUSED (Android 12 to 14 always, 15 at times): the window coming up
-    // after the tap, holding the focused field, says the same. whether a view
-    // said so:the window that came up since the tap:the field's window.
-    let cases = [
-        "took:said:-1:7", // the event itself
-        "took:no:7:7",    // no event: the field is in the window that came up
-        "took:no:9:7",    // another window (the keyboard) came up over a field focused before
-        "took:no:-1:7",   // nothing since the tap
-        "took:no:-1:-1",  // no window ids to go by
-    ];
-    let Some(got) = pace(&cases) else { return };
-    assert_eq!(got, ["true", "true", "false", "false", "false"]);
-}

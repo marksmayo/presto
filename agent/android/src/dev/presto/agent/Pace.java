@@ -28,15 +28,6 @@ final class Pace {
     }
 
     /**
-     * Whether the focused field took focus after the last action: a view `said` so since, or it is
-     * in the window that came up since (`up`, -1 for none). A field focused from its window's
-     * start is often told of by the window alone.
-     */
-    static boolean tookFocus(boolean said, int up, int window) {
-        return said || (up >= 0 && up == window);
-    }
-
-    /**
      * How many keys go in one send (only its last waited for), at `perKeyMs` a key: as many as
      * fit in CHUNK_MS, 1 to MAX_CHUNK. Unmeasured (0) is the most.
      */

@@ -108,6 +108,8 @@ final class Server {
             blob = null;
             try {
                 o.put("ok", true);
+                Object after = req.get("then");
+                settle.noteFocus(after instanceof Map && Boolean.TRUE.equals(((Map<?, ?>) after).get("focus")));
                 handle(req, o);
                 // An action and the settle after it, in one round trip.
                 Object then = req.get("then");

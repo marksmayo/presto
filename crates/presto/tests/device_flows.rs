@@ -677,16 +677,14 @@ fn a_double_tap_reaches_the_device_its_interval_apart() {
     // Each tap was held back to go with what came next: the first then went out only with the
     // second, ~5 ms before it, under the 40 ms a double tap needs between its taps.
     let Some(mut d) = device() else { return };
-    passes(&mut d, &format!("{SETTINGS}- launchApp\n"));
+    passes(&mut d, &format!("{SETTINGS}- pressKey: Home\n"));
     let r = presto::device::Device::screen_rect(&mut d).unwrap();
-    // The status bar takes a tap without doing anything (a tenth down was Settings' search bar,
-    // which stayed open for the next test).
-    let (x, y) = (r.width() / 2, 10);
+    // The home screen's empty middle does nothing with taps. The status bar opens Quick Settings at
+    // a double tap on Android 18, and a tenth down Settings' search opened: over the next tests.
+    let (x, y) = (r.width() / 2, r.height() * 2 / 5);
     presto::device::Device::taps(&mut d, x, y, 2, Duration::from_millis(100)).unwrap();
     presto::device::Device::settle(&mut d, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
     let downs = last_downs(&d, 2);
-    // Android 18 opens Quick Settings at a double tap there, over whatever the next tests open.
-    d.adb().shell("cmd statusbar collapse").unwrap();
     let gap = downs[1] - downs[0];
     assert!(gap >= 80.0, "the taps went {gap} ms apart");
 }
@@ -705,7 +703,12 @@ fn a_read_with_nothing_happened_since_the_last_one_gives_that_tree_back() {
         let b = d.screen().unwrap();
         std::sync::Arc::ptr_eq(&a.elements, &b.elements)
     });
-    assert!(same, "every second read was a new dump");
+    if !same {
+        drop(d);
+        let adb = presto::android::Adb::new(&std::env::var("PRESTO_DEVICE").unwrap());
+        let events = adb.shell("am force-stop com.android.settings; am start -W -n com.android.settings/.Settings >/dev/null; timeout 5 uiautomator events | cut -c1-260 | tail -40");
+        panic!("every second read was a new dump; what Settings sends once open:\n{}", events.unwrap());
+    }
     // What happens after is seen.
     passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- tapOn: Network & internet\n- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"));
 }

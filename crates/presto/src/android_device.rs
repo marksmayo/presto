@@ -1141,9 +1141,15 @@ impl Device for AndroidDevice {
             Orientation::LandscapeRight => 3,
         };
         self.exec_ok(&["cmd", "settings", "put", "system", "accelerometer_rotation", "0"])?;
-        self.exec_ok(&["cmd", "settings", "put", "system", "user_rotation", &rot.to_string()])?;
         let deadline = Instant::now() + Duration::from_secs(5);
+        let mut ask = Instant::now();
         loop {
+            // Again each half second: as auto-rotation goes off, Android 12 to 14 at times put the
+            // rotation the screen has back over the one asked for.
+            if Instant::now() >= ask {
+                self.exec_ok(&["cmd", "settings", "put", "system", "user_rotation", &rot.to_string()])?;
+                ask = Instant::now() + Duration::from_millis(500);
+            }
             self.refresh_info()?;
             if self.rotation == rot {
                 return Ok(());

@@ -245,6 +245,27 @@ fn a_screen_that_does_not_rotate_says_so() {
 }
 
 #[test]
+fn a_rotation_the_system_undoes_is_asked_for_again() {
+    // Android 12 to 14, as the auto-rotation goes off: the system puts the rotation the screen
+    // has into user_rotation, at times over the one just asked for, and the screen never turned.
+    let user_rotation = Arc::new(Mutex::new((0, 0)));
+    let u = user_rotation.clone();
+    let (mut d, _) = device(move |req| {
+        let mut at = u.lock().unwrap();
+        if req["op"] != "exec" {
+            return json!({"ok": true, "width": 1080, "height": 2400, "rotation": at.1});
+        }
+        if req["argv"][4] == "user_rotation" {
+            at.0 += 1;
+            // The first is undone.
+            at.1 = if at.0 > 1 { req["argv"][5].as_str().unwrap().parse().unwrap() } else { 0 };
+        }
+        json!({"ok": true, "code": 0, "out": ""})
+    });
+    d.set_orientation(Orientation::LandscapeLeft).unwrap();
+}
+
+#[test]
 fn airplane_mode_is_set_or_toggled_from_the_setting() {
     let (mut d, seen) = device(says(|line| if line.contains("airplane_mode_on") { "0\n" } else { "" }));
     d.set_airplane_mode(Some(false)).unwrap();
