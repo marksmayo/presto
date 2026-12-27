@@ -721,6 +721,26 @@ pub fn ios_device_label(simulator: String, safari: bool) -> String {
     }
 }
 
+/// Whether PRESTO_BENCH_KEEP_ANIMATIONS (android-bench-windows's `animations` input) asks for the
+/// device's animations to stay on: "true" or "1".
+pub fn keeps_animations(v: Option<&str>) -> bool {
+    matches!(v, Some("true" | "1"))
+}
+
+/// With `keep`, presto's tests leave the device's animation scales at 1.0 (`--keep-animations`;
+/// presto turns them off for a run by default). Every presto build in the field, the A/B base
+/// included, is told alike; nothing changes without it.
+pub fn keep_animations(tools: &mut [Tool], keep: bool) {
+    if !keep {
+        return;
+    }
+    for t in tools.iter_mut().filter(|t| t.name.starts_with("presto")) {
+        if let Some(at) = t.test_argv.iter().position(|a| a == "test") {
+            t.test_argv.insert(at + 1, "--keep-animations".to_string());
+        }
+    }
+}
+
 /// The tools for a platform: on iOS, each told so its own way (a flag, or for the tools whose
 /// tests are code, PRESTO_BENCH_PLATFORM). Agent memory is sampled through adb, so on iOS no
 /// tool has device processes to sample; the native Windows build has no part (iOS is a Mac's).
@@ -742,6 +762,7 @@ pub fn tools_for_in(repo: &Path, host: &Host, platform: Platform, safari: bool) 
     if platform == Platform::Android {
         // An A/B job (android-bench's ab_base): the base ref's build of the field's presto.
         let base = std::env::var("PRESTO_AB_BASE_BIN").ok().filter(|s| !s.is_empty());
+        keep_animations(&mut all, keeps_animations(std::env::var("PRESTO_BENCH_KEEP_ANIMATIONS").ok().as_deref()));
         return with_ab_base_of(all, base.as_deref(), &ab_base_of(std::env::var("PRESTO_AB_BASE_OF").ok()));
     }
     if platform == Platform::Ios {
