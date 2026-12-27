@@ -236,6 +236,7 @@ jobs:
           channel: canary
           arch: x86_64
           profile: pixel_7
+          cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -memory 4096 -noaudio -no-boot-anim -no-snapshot -no-metrics
           disable-animations: false
           script: failed=0; for i in $(seq "$RUNS"); do echo "== run $i of $RUNS"; PRESTO_DEVICE=emulator-5554 cargo test --locked --no-fail-fast -p presto --test device_agent --test device_flows -- --test-threads=1 || failed=1; done; adb -s emulator-5554 logcat -d > "$RUNNER_TEMP/logcat.txt"; exit $failed

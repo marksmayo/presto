@@ -91,6 +91,9 @@ fn keys_swipes_and_screenshots_work() {
 #[test]
 fn dark_mode_and_orientation_change_and_restore() {
     let Some(mut d) = device() else { return };
+    // What is in front can hold the screen upright (a phone's launcher does): said when it fails.
+    let front = d.adb().shell("dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mUserRotation|mLastOrientation|mCurrentRotation'").unwrap();
+    eprintln!("in front: {front}");
     passes(
         &mut d,
         &format!("{SETTINGS}- setDarkMode: true\n- assertDarkMode\n- setDarkMode: false\n- assertLightMode\n- setOrientation: LANDSCAPE_LEFT\n- setOrientation: PORTRAIT\n"),
@@ -632,7 +635,10 @@ fn last_downs(d: &AndroidDevice, n: usize) -> Vec<f64> {
     let downs: Vec<f64> = queue
         .lines()
         .filter(|l| l.contains("MotionEvent(") && l.contains("action=DOWN"))
-        .map(|l| l.split("eventTime=").nth(1).unwrap().split(',').next().unwrap().parse::<f64>().unwrap() / 1e6)
+        .map(|l| {
+            let ns = l.split("eventTime=").nth(1).and_then(|t| t.split(',').next()).and_then(|t| t.parse::<f64>().ok());
+            ns.unwrap_or_else(|| panic!("no event time in ns in `{l}`")) / 1e6
+        })
         .collect();
     downs[downs.len().saturating_sub(n)..].to_vec()
 }
