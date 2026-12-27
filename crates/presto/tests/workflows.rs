@@ -616,3 +616,17 @@ fn the_fuzz_crate_is_not_part_of_the_workspace() {
     assert!(fuzz.contains("\n[workspace]\n"), "the fuzz crate is a workspace of its own");
     assert!(fuzz.contains("cargo-fuzz = true"));
 }
+
+#[test]
+fn a_workflow_that_builds_the_ios_fixture_app_generates_the_project_first() {
+    // The fixture app's Info.plist is written by `xcodegen generate`, not committed: without it
+    // the build fails ("Build input file cannot be found"), as the weekly oldest iOS leg did.
+    let mut built = 0;
+    for (name, text) in workflows() {
+        let Some(build) = text.find("-scheme PrestoFixture") else { continue };
+        built += 1;
+        let generate = text.find("xcodegen generate");
+        assert!(generate.is_some_and(|g| g < build), "{name} builds the fixture app without `xcodegen generate` before it");
+    }
+    assert!(built >= 2, "ios.yml and supported-versions.yml build the fixture app, found {built}");
+}

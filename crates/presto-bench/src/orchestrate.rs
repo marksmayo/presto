@@ -626,6 +626,10 @@ pub const FAILURE_CAPTURES_VAR: &str = "PRESTO_BENCH_FAILURE_CAPTURES";
 /// folder as FAILURE_CAPTURES_VAR, the folder's name ending -pass or -fail.
 pub const CAPTURE_ALL_VAR: &str = "PRESTO_BENCH_CAPTURE_ALL";
 
+/// How long each of a capture's adb commands may take (see `capture_failure`): dumpsys gives a
+/// service 10 s to answer.
+const CAPTURE_LIMIT: Duration = Duration::from_secs(20);
+
 /// The folder name for a run's captures under `base`: `<scenario>-<tool>-<i>`, with `-pass` or
 /// `-fail` after it when `all` (CAPTURE_ALL_VAR is on); None when this run is not captured.
 fn capture_dir(base: &std::path::Path, scenario: &str, tool: &str, i: usize, ok: bool, all: bool) -> Option<std::path::PathBuf> {
@@ -636,20 +640,41 @@ fn capture_dir(base: &std::path::Path, scenario: &str, tool: &str, i: usize, ok:
     Some(base.join(format!("{}-{tool}-{i}{suffix}", scenario.replace('/', "_"))))
 }
 
+/// What `c` wrote on stdout, once it has ended; nothing when it could not be run or took longer
+/// than `limit`, when it is stopped. Its output is read on a thread that is not waited for past
+/// the limit: an adb server the command started can hold the pipe open after it.
+fn answer_within(c: &mut Command, limit: Duration) -> Vec<u8> {
+    let Ok(mut child) = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return Vec::new() };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut out = child.stdout.take().expect("a piped stdout");
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut out, &mut bytes);
+        let _ = tx.send(bytes);
+    });
+    let answer = rx.recv_timeout(limit);
+    if answer.is_err() {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    answer.unwrap_or_default()
+}
+
 /// The agent's gesture log lives in logcat (tag presto-gesture, from an agent built with
 /// PRESTO_AGENT_GESTURE_LOG=1; a shipped agent writes none): cleared before each captured run, so
-/// the capture holds that run's events alone.
-pub fn clear_gesture_log(adb: &std::path::Path, serial: &str) {
-    let _ = Command::new(adb).args(["-s", serial, "logcat", "-c"]).stdin(Stdio::null()).output();
+/// the capture holds that run's events alone. Given up on after `limit`, as a capture's commands are.
+pub fn clear_gesture_log(adb: &std::path::Path, serial: &str, limit: Duration) {
+    let _ = answer_within(Command::new(adb).args(["-s", serial, "logcat", "-c"]), limit);
 }
 
 /// What the device shows right after a failed run, for why it failed, into `dir`: the input
 /// state (a pointer still down), the frames the benchmark app drew, the focused window, and two
 /// screenshots `pause` apart (`shots.txt` says whether their bytes are the same, a frozen screen),
 /// and the gesture log (`gestures.txt`: each event the agent injected, empty from a shipped agent).
-/// Each is what adb answered, empty when it could not be run.
-pub fn capture_failure(adb: &std::path::Path, serial: &str, dir: &std::path::Path, pause: Duration) {
-    let ask = |args: &[&str]| Command::new(adb).args(["-s", serial]).args(args).stdin(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+/// Each is what adb answered, empty when it could not be run or took longer than `limit`: the
+/// device can be stuck, which may be why the run failed, and the runs after it still go ahead.
+pub fn capture_failure(adb: &std::path::Path, serial: &str, dir: &std::path::Path, pause: Duration, limit: Duration) {
+    let ask = |args: &[&str]| answer_within(Command::new(adb).args(["-s", serial]).args(args), limit);
     let _ = std::fs::create_dir_all(dir);
     let save = |name: &str, bytes: &[u8]| {
         let _ = std::fs::write(dir.join(name), bytes);
@@ -663,7 +688,12 @@ pub fn capture_failure(adb: &std::path::Path, serial: &str, dir: &std::path::Pat
     let second = ask(&["exec-out", "screencap", "-p"]);
     save("shot1.png", &first);
     save("shot2.png", &second);
-    save("shots.txt", if first == second { b"identical\n" } else { b"different\n" });
+    let shots = match (first.is_empty() || second.is_empty(), first == second) {
+        (true, _) => "no screenshot\n",
+        (_, true) => "identical\n",
+        _ => "different\n",
+    };
+    save("shots.txt", shots.as_bytes());
 }
 
 pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
@@ -745,7 +775,7 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                     }
                     plan.reset();
                     if android && std::env::var_os(FAILURE_CAPTURES_VAR).is_some() {
-                        clear_gesture_log(std::path::Path::new("adb"), plan.serial);
+                        clear_gesture_log(std::path::Path::new("adb"), plan.serial, CAPTURE_LIMIT);
                     }
                     let sampler = (scenario != "invalid" && samples_agent_memory(plan.platform, tool)).then(|| AgentSampler::start(plan.serial, tool.agent_processes.clone(), meminfo_wanted(std::env::var_os("PRESTO_BENCH_AGENT_MEMINFO").as_deref())));
                     let m = measured(run_tool(&tool.runner, &argv, &tool.env, &dir));
@@ -759,7 +789,7 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                         if let Some(base) = std::env::var_os(FAILURE_CAPTURES_VAR) {
                             let all = std::env::var(CAPTURE_ALL_VAR).is_ok_and(|v| !v.is_empty() && v != "0");
                             if let Some(dir) = capture_dir(std::path::Path::new(&base), scenario, &tool.name, i, ok, all) {
-                                capture_failure(std::path::Path::new("adb"), plan.serial, &dir, Duration::from_secs(1));
+                                capture_failure(std::path::Path::new("adb"), plan.serial, &dir, Duration::from_secs(1), CAPTURE_LIMIT);
                             }
                         }
                     }
