@@ -242,3 +242,15 @@ fn every_runner_the_release_builds_on_is_a_tested_version_of_its_platform() {
         assert!(tested.contains(r), "docs/supported.toml does not list the release runner {r}");
     }
 }
+
+#[test]
+fn android_levels_asked_for_by_hand_run_every_device_test() {
+    // What "passes on Android X" is said from: both device suites, on each level asked for, as
+    // often as asked, and none of it on a schedule or a pull request.
+    let wf = read(".github/workflows/supported-versions.yml");
+    let job = wf.split("\n  android-levels:\n").nth(1).expect("no android-levels job");
+    let job = job.split("\n  ios:\n").next().unwrap();
+    assert!(job.contains("github.event_name == 'workflow_dispatch' && inputs.android_levels != ''"), "{job}");
+    assert!(job.contains("--test device_agent --test device_flows"), "{job}");
+    assert!(job.contains("fail-fast: false"), "one level's failure must not stop the others");
+}
