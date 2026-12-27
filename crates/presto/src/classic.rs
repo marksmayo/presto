@@ -219,8 +219,9 @@ impl<D: Driver> Classic<D> {
                     _ => self.driver.command("GET", "/window", None).map_err(wd)?.as_str().map(String::from),
                 };
                 // A new session's only window is blank: its address is not asked (a round trip
-                // for nothing). With more windows the current one's is.
-                let url = if handles.as_array().is_some_and(|h| h.len() == 1) {
+                // for nothing). With more windows, or once a page has been opened, the current
+                // one's is.
+                let url = if self.navigations == 0 && handles.as_array().is_some_and(|h| h.len() == 1) {
                     "about:blank".to_string()
                 } else {
                     match self.driver.command("GET", "/url", None).map_err(wd)? {
@@ -645,6 +646,21 @@ mod tests {
         assert_eq!(t, json!({"targetInfos": [{"targetId": "tab-9", "type": "page", "url": "about:blank"}]}));
         let paths: Vec<String> = sent(&c).into_iter().map(|s| s.1).collect();
         assert_eq!(paths, ["/window/handles"], "{paths:?}");
+    }
+
+    #[test]
+    fn one_window_that_has_navigated_is_asked_its_address() {
+        // Only a new session's window is blank: once a page has been opened in it, it has that
+        // page's address.
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("GET", "/window/handles") => Ok(json!(["tab-9"])),
+            ("GET", "/url") => Ok(json!("https://example.test/")),
+            _ => Ok(Value::Null),
+        });
+        c.call(None, "Target.getTargets", json!({})).unwrap();
+        c.call(Some("tab-9"), "Page.navigate", json!({"url": "https://example.test/"})).unwrap();
+        let t = c.call(None, "Target.getTargets", json!({})).unwrap();
+        assert_eq!(t, json!({"targetInfos": [{"targetId": "tab-9", "type": "page", "url": "https://example.test/"}]}));
     }
 
     #[test]
