@@ -355,7 +355,7 @@ impl WebDriver {
                 Ok(v) => last = v.to_string(),
                 Err(e) => last = format!("{e:#}"),
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(10));
         }
         bail!("safaridriver on {} did not answer ready within {timeout:?} (last: {last})", self.addr)
     }
@@ -914,6 +914,16 @@ mod tests {
         // Not ready, then ready.
         let (a, _rx) = stand_in(vec![ok(json!({"ready": false, "message": "busy"})), ok(json!({"ready": true}))]);
         WebDriver::new(a).wait_ready(Duration::from_secs(5)).unwrap();
+    }
+
+    #[test]
+    fn a_server_not_ready_yet_is_asked_every_10_ms() {
+        // A 50 ms poll overshoots the moment safaridriver is ready by 25 ms on average. At 10 ms,
+        // 200 ms holds about 18 asks (at most 5 at 50 ms).
+        let (a, rx) = stand_in(vec![ok(json!({"ready": false})); 60]);
+        assert!(WebDriver::new(a).wait_ready(Duration::from_millis(200)).is_err());
+        let asked = rx.try_iter().count();
+        assert!(asked >= 8, "asked {asked} times in 200 ms");
     }
 
     #[test]
