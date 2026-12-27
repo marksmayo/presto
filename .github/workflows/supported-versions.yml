@@ -211,7 +211,7 @@ jobs:
           echo "$images"
           image=""
           for tag in google_apis google_apis_ps16k; do
-            for name in "$LEVEL" "$LEVEL\\.[0-9]+"; do
+            for name in "$LEVEL" "$LEVEL\\.[0-9]+" "$LEVEL\\.[0-9]+-beta[0-9]+"; do
               image=$(grep -E "^system-images;android-$name;$tag;" <<< "$images" | tail -1) || true
               [ -n "$image" ] && break 2
             done
