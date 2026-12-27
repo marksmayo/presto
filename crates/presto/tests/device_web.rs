@@ -2154,6 +2154,9 @@ fn a_key_with_typing_next_settles_without_waiting_for_quiet() {
         })
         .min()
         .unwrap();
+    // Within a millisecond: the page times the quiet on its own clock, which Firefox rounds to
+    // whole milliseconds (9.81 ms for the 10 on the CI Linux runner).
+    let quiet = quiet - std::time::Duration::from_millis(1);
     assert!(took >= quiet, "took {took:?}");
 }
 

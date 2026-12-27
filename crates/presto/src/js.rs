@@ -231,7 +231,7 @@ pub mod fuzzing {
 /// A QuickJS runtime with the prelude loaded.
 fn start_engine(platform: &str, sink: Rc<RefCell<Vec<String>>>, module_dirs: Rc<RefCell<Vec<PathBuf>>>) -> Engine {
     let rt = Runtime::new().expect("QuickJS runtime");
-    // The built-ins flows use; Proxy, typed arrays, BigInt, WeakRef and performance are left out.
+    // The built-ins flows use; Proxy, typed arrays, WeakRef and performance are left out.
     use rquickjs::context::intrinsic::{Date, Eval, Json, MapSet, Promise, RegExp, RegExpCompiler};
     let ctx = Context::custom::<(Date, Eval, RegExpCompiler, RegExp, Json, MapSet, Promise)>(&rt).expect("QuickJS context");
     let dirs = module_dirs.clone();
