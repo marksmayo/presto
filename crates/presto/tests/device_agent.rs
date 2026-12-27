@@ -8,6 +8,9 @@ use serde_json::json;
 #[path = "common/location.rs"]
 mod location;
 use location::gps_fix;
+#[path = "common/settings.rs"]
+mod settings;
+use settings::internet_row;
 
 fn device() -> Option<Adb> {
     let serial = std::env::var("PRESTO_DEVICE").ok()?;
@@ -452,7 +455,7 @@ fn a_settle_told_what_comes_next_ends_once_the_screen_shows_it() {
     }
     let b = row.expect("the Network & internet row");
     let (x, y) = ((b[0].as_i64().unwrap() + b[2].as_i64().unwrap()) / 2, (b[1].as_i64().unwrap() + b[3].as_i64().unwrap()) / 2);
-    let r = agent.client().call(json!({"op": "tap", "x": x, "y": y, "then": {"op": "settle", "quiet": 80, "nochange": 2000, "timeout": 5000, "until": "Internet", "trace": true}})).unwrap();
+    let r = agent.client().call(json!({"op": "tap", "x": x, "y": y, "then": {"op": "settle", "quiet": 80, "nochange": 2000, "timeout": 5000, "until": internet_row(&adb), "trace": true}})).unwrap();
     adb.shell("input keyevent KEYCODE_BACK").unwrap();
     assert_eq!(r["method"], "until", "{r}");
     assert_eq!(r["status"], 0, "{r}");

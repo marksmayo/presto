@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 #[path = "common/location.rs"]
 mod location;
 use location::gps_fix;
+#[path = "common/settings.rs"]
+mod settings;
+use settings::internet_row;
 
 fn device() -> Option<AndroidDevice> {
     let serial = std::env::var("PRESTO_DEVICE").ok()?;
@@ -36,18 +39,20 @@ const SETTINGS: &str = "appId: com.android.settings\n---\n";
 #[test]
 fn launch_tap_and_back_in_settings() {
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(
         &mut d,
-        &format!("{SETTINGS}- launchApp\n- tapOn: Network & internet\n- assertVisible: Internet\n- back\n- assertVisible: Network & internet\n"),
+        &format!("{SETTINGS}- launchApp\n- tapOn: Network & internet\n- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"),
     );
 }
 
 #[test]
 fn a_tap_that_opens_a_screen_returns_quickly() {
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(&mut d, &format!("{SETTINGS}- launchApp\n"));
     let start = Instant::now();
-    passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet\n- assertVisible: Internet\n- back\n"));
+    passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet\n- assertVisible: {internet}\n- back\n"));
     assert!(start.elapsed() < Duration::from_secs(5), "took {:?}", start.elapsed());
 }
 
@@ -380,11 +385,12 @@ fn a_tap_on_an_element_checks_taps_and_settles_in_one_request_after_the_lookup()
     // It was the lookup's read, a fresh read shipped whole to be compared on the host, then the
     // tap and its settle.
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- assertVisible: Network & internet\n"));
     let before = d.requests();
     passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet\n"));
     let sent = d.requests() - before;
-    passes(&mut d, &format!("{SETTINGS}- assertVisible: Internet\n- back\n- assertVisible: Network & internet\n"));
+    passes(&mut d, &format!("{SETTINGS}- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"));
     assert_eq!(sent, 2, "requests for a tapOn");
 }
 
@@ -393,12 +399,13 @@ fn a_lookup_right_after_a_settle_reads_the_screen_the_settle_brought() {
     // Each lookup after an action was a request of its own, for the screen the settle had just
     // waited on.
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(&mut d, &format!("{SETTINGS}- launchApp
 - assertVisible: Network & internet
 "));
     let before = d.requests();
     passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet
-- assertVisible: Internet
+- assertVisible: {internet}
 - back
 - assertVisible: Network & internet
 "));
@@ -412,6 +419,7 @@ fn a_lookup_right_after_a_settle_reads_the_screen_the_settle_brought() {
 fn a_screen_that_changed_since_the_lookup_is_not_tapped() {
     use presto::device::Device;
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- assertVisible: Network & internet\n"));
     let screen = d.screen().unwrap();
     let i = screen.elements.iter().position(|e| e.text == "Network & internet").unwrap();
@@ -423,12 +431,12 @@ fn a_screen_that_changed_since_the_lookup_is_not_tapped() {
     let untapped = d.tap_if_unchanged_and_settle(&changed, x, y, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
     let now = untapped.expect_err("tapped on a screen that changed");
     assert!(now.elements.iter().any(|e| e.text == "Network & internet"), "the screen as it is now");
-    passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- assertNotVisible: Internet\n"));
+    passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- assertNotVisible: {internet}\n"));
     // The same screen as the lookup's: tapped, and the settle went with it.
     let tapped = d.tap_if_unchanged_and_settle(&screen, x, y, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
     let Ok(settled) = tapped else { panic!("not tapped on the lookup's own screen") };
     assert!(settled.changed);
-    passes(&mut d, &format!("{SETTINGS}- assertVisible: Internet\n- back\n- assertVisible: Network & internet\n"));
+    passes(&mut d, &format!("{SETTINGS}- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"));
 }
 
 #[test]
@@ -666,6 +674,7 @@ fn a_read_with_nothing_happened_since_the_last_one_gives_that_tree_back() {
     // the whole screen and the host parse it, though no event had come in between.
     use presto::device::Device;
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- assertVisible: Network & internet\n"));
     // A status bar clock ticking over between two reads is an event: a few tries.
     let same = (0..5).any(|_| {
@@ -675,7 +684,7 @@ fn a_read_with_nothing_happened_since_the_last_one_gives_that_tree_back() {
     });
     assert!(same, "every second read was a new dump");
     // What happens after is seen.
-    passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- tapOn: Network & internet\n- assertVisible: Internet\n- back\n- assertVisible: Network & internet\n"));
+    passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- tapOn: Network & internet\n- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"));
 }
 
 /// Busy loops on every core of the device, as a slow CI emulator is (software rendering):
