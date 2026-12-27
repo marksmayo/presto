@@ -636,6 +636,19 @@ fn set_location_keeps_the_location_current_for_an_app_that_watches_late() {
     assert!(age < 3.0, "the fix is {age:.1} s old");
 }
 
+/// A `dumpsys input` event's time, in ms since boot.
+fn event_ms(line: &str) -> f64 {
+    let ns = line.split("eventTime=").nth(1).and_then(|t| t.split(',').next()).and_then(|t| t.trim_end_matches("ns").parse::<f64>().ok());
+    ns.unwrap_or_else(|| panic!("no event time in ns in `{line}`")) / 1e6
+}
+
+#[test]
+fn an_event_time_is_read_with_its_unit_and_without() {
+    assert_eq!(event_ms("MotionEvent(deviceId=-1, eventTime=258822000000, source=TOUCHSCREEN, action=DOWN)"), 258822.0);
+    // Android 18.
+    assert_eq!(event_ms("MotionEvent(deviceId=-1, eventTime=258822000000ns, source=TOUCHSCREEN, action=DOWN)"), 258822.0);
+}
+
 /// When the device got the last `n` touches down, in ms since boot (`dumpsys input`'s queue).
 fn last_downs(d: &AndroidDevice, n: usize) -> Vec<f64> {
     let dump = d.adb().shell("dumpsys input").unwrap();
@@ -643,10 +656,7 @@ fn last_downs(d: &AndroidDevice, n: usize) -> Vec<f64> {
     let downs: Vec<f64> = queue
         .lines()
         .filter(|l| l.contains("MotionEvent(") && l.contains("action=DOWN"))
-        .map(|l| {
-            let ns = l.split("eventTime=").nth(1).and_then(|t| t.split(',').next()).and_then(|t| t.parse::<f64>().ok());
-            ns.unwrap_or_else(|| panic!("no event time in ns in `{l}`")) / 1e6
-        })
+        .map(event_ms)
         .collect();
     downs[downs.len().saturating_sub(n)..].to_vec()
 }
@@ -664,6 +674,8 @@ fn a_double_tap_reaches_the_device_its_interval_apart() {
     presto::device::Device::taps(&mut d, x, y, 2, Duration::from_millis(100)).unwrap();
     presto::device::Device::settle(&mut d, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
     let downs = last_downs(&d, 2);
+    // Android 18 opens Quick Settings at a double tap there, over whatever the next tests open.
+    d.adb().shell("cmd statusbar collapse").unwrap();
     let gap = downs[1] - downs[0];
     assert!(gap >= 80.0, "the taps went {gap} ms apart");
 }
