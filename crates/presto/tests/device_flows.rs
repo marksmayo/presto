@@ -357,6 +357,8 @@ fn a_long_press_and_a_drag_each_go_with_their_settle() {
         d.exec(&["cmd", "statusbar", "collapse"]).unwrap();
         assert_eq!(sent, 1, "{step}");
     }
+    // On Android 18 they open Quick Settings, which the collapse leaves open: Home closes it.
+    d.exec(&["input", "keyevent", "KEYCODE_HOME"]).unwrap();
 }
 
 #[test]
@@ -703,12 +705,12 @@ fn a_read_with_nothing_happened_since_the_last_one_gives_that_tree_back() {
         let b = d.screen().unwrap();
         std::sync::Arc::ptr_eq(&a.elements, &b.elements)
     });
-    if !same {
-        drop(d);
-        let adb = presto::android::Adb::new(&std::env::var("PRESTO_DEVICE").unwrap());
-        let events = adb.shell("am force-stop com.android.settings; am start -W -n com.android.settings/.Settings >/dev/null; timeout 5 uiautomator events | cut -c1-260 | tail -40");
-        panic!("every second read was a new dump; what Settings sends once open:\n{}", events.unwrap());
-    }
+    // Compose sends no event when it changes, so a screen with any is read anew each time: Settings'
+    // own on Android 17.
+    let screen = d.screen().unwrap();
+    let compose = screen.elements.iter().any(|e| e.class.starts_with("androidx.compose") || e.class.contains("ComposeView"));
+    let classes: std::collections::BTreeSet<&str> = screen.elements.iter().map(|e| &*e.class).collect();
+    assert_eq!(same, !compose, "a second read gave the first's tree back: {same}; on screen: {classes:?}");
     // What happens after is seen.
     passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- tapOn: Network & internet\n- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"));
 }
