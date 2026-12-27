@@ -150,6 +150,42 @@ fn launch(clear_state: bool) -> String {
     presto::android_device::launch_script("com.app", Some("com.app/.Main"), &o)
 }
 
+/// Runs a launch script with a `cmd` whose `activity start` is `start`, and a `timeout` that is up
+/// after 0.2 s: its exit code and output.
+#[cfg(unix)]
+fn run_launch(start: &str) -> (Option<i32>, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    for (name, body) in [
+        ("cmd", format!("case \"$2\" in start) echo 'Starting: Intent'; {start};; esac")),
+        ("timeout", "shift; \"$@\" & p=$!; { sleep 0.2; kill $p 2>/dev/null && echo up > \"${0%/*}/up\"; } & wait $p; c=$?; wait; [ -e \"${0%/*}/up\" ] && exit 124; exit $c".to_string()),
+        ("dumpsys", String::new()),
+        ("pidof", "exit 1".to_string()),
+    ] {
+        let path = dir.path().join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let path = format!("{}:{}", dir.path().display(), std::env::var("PATH").unwrap());
+    let out = std::process::Command::new("sh").arg("-c").arg(launch(false)).env("PATH", path).output().unwrap();
+    (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[test]
+#[cfg(unix)]
+fn a_start_android_never_reports_the_end_of_is_taken_as_started() {
+    // Android 14: `start -W` at times never returned (600 s and more) though the app was up, and
+    // the launch waited for it with no end. The app's window is waited for next all the same.
+    let began = Instant::now();
+    let (code, out) = run_launch("exec sleep 5");
+    assert!(began.elapsed() < Duration::from_secs(4), "waited {:?}", began.elapsed());
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("Starting: Intent"), "{out}");
+    // A start that fails still says so, and one that ends is as before.
+    assert_eq!(run_launch("exit 1").0, Some(1));
+    assert_eq!(run_launch("exit 0").0, Some(0));
+}
+
 #[test]
 fn a_launch_grants_the_permissions_side_by_side_and_starts_once_all_are_done() {
     // One after another, nine grants took ~270 ms on the emulator; side by side ~110 ms.

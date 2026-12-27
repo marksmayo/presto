@@ -193,7 +193,9 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
         // others' (nine took ~270 ms in a row on an emulator, ~110 ms together).
         script.push_str(&format!("for p in {list}; do cmd package grant {app} $p 2>/dev/null & done; wait; "));
     }
-    let mut start: Vec<String> = ["cmd", "activity", "start", "-W", "-n"].iter().map(|s| s.to_string()).collect();
+    // Bounded: Android 14 at times never reports the end of a start it made. Past the limit it is
+    // taken as made (`timeout` exits 124), and the app's window is waited for as after any.
+    let mut start: Vec<String> = ["timeout", START_LIMIT_S, "cmd", "activity", "start", "-W", "-n"].iter().map(|s| s.to_string()).collect();
     // The looked-up one is a component name, a single word: unquoted, the shell expands it.
     start.push(activity.map_or("$a".to_string(), sh_quote));
     start.extend(["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", "0x10200000"].iter().map(|s| sh_quote(s)));
@@ -206,8 +208,12 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
         start.extend([sh_quote(flag), sh_quote(k), sh_quote(v)]);
     }
     script.push_str(&start.join(" "));
+    script.push_str("; c=$?; [ $c = 124 ] && c=0; exit $c");
     script
 }
+
+/// How long `am start -W` may take, in seconds. A slow emulator's first start takes 8 to 12.
+const START_LIMIT_S: &str = "30";
 
 /// The largest file addMedia sends through the adb server from memory; a bigger one (a long
 /// video) goes by `adb push`, which streams it.
