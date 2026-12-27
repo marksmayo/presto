@@ -35,7 +35,7 @@ instrument = []
 # rquickjs-sys ships no prebuilt bindings for Windows on arm64: generate them there (needs libclang,
 # which the windows-11-arm runner has). No other target builds bindgen.
 [target.'cfg(all(windows, target_arch = "aarch64"))'.dependencies]
-rquickjs = { version = "0.9", default-features = false, features = ["bindgen"] }
+rquickjs = { version = "0.15", default-features = false, features = ["bindgen"] }
 
 [dev-dependencies]
 tempfile = "3"
