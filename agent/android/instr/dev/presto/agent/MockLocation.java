@@ -1,5 +1,11 @@
 package dev.presto.agent;
 
+import android.location.Location;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.SystemClock;
+
+import java.lang.reflect.Constructor;
 import java.util.Locale;
 
 /**
@@ -7,6 +13,9 @@ import java.util.Locale;
  * or the host leaving. Sent once, it reached only the requests already made: an app that began
  * watching a moment later (a fresh emulator's location service still starting) waited for a
  * fix that never came. speedrun's agent re-sends too.
+ *
+ * Android 11 has no `cmd location providers`: there the location service is called itself, as
+ * the shell package.
  */
 final class MockLocation implements Runnable {
     static final long EVERY_MS = 2000;
@@ -17,12 +26,26 @@ final class MockLocation implements Runnable {
     private volatile String at;
     /** The mock_location op granted and the test providers added, for this host. */
     private boolean ready;
+    /** The location service, where `cmd location` has no `providers` (before API 31); else null. */
+    private Object service;
 
     synchronized void set(double lat, double lon) throws Exception {
         stop();
         if (!ready) {
             run(false, "appops", "set", "com.android.shell", "android:mock_location", "allow");
+            if (Build.VERSION.SDK_INT < 31) {
+                IBinder binder = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "location");
+                service = Class.forName("android.location.ILocationManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, binder);
+            }
             for (String p : PROVIDERS) {
+                if (service != null) {
+                    Constructor<?> c = Class.forName("com.android.internal.location.ProviderProperties").getConstructors()[0];
+                    // Needs nothing and costs nothing; low power, fine accuracy.
+                    Object properties = c.newInstance(false, false, false, false, true, true, true, 1, 1);
+                    call("addTestProvider", p, properties.getClass(), properties);
+                    call("setTestProviderEnabled", p, boolean.class, true);
+                    continue;
+                }
                 run(false, "cmd", "location", "providers", "add-test-provider", p);
                 run(false, "cmd", "location", "providers", "set-test-provider-enabled", p, "true");
             }
@@ -64,10 +87,26 @@ final class MockLocation implements Runnable {
         }
     }
 
-    private static void send(String at, boolean check) throws Exception {
+    private void send(String at, boolean check) throws Exception {
         for (String p : PROVIDERS) {
+            if (service != null) {
+                String[] ll = at.split(",");
+                Location l = new Location(p);
+                l.setLatitude(Double.parseDouble(ll[0]));
+                l.setLongitude(Double.parseDouble(ll[1]));
+                l.setAccuracy(100);
+                l.setTime(System.currentTimeMillis());
+                l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+                call("setTestProviderLocation", p, Location.class, l);
+                continue;
+            }
             run(check, "cmd", "location", "providers", "set-test-provider-location", p, "--location", at);
         }
+    }
+
+    /** A test provider call of Android 11's location service. */
+    private void call(String name, String provider, Class<?> type, Object value) throws Exception {
+        service.getClass().getMethod(name, String.class, type, String.class).invoke(service, provider, value, "com.android.shell");
     }
 
     /** Runs a program as the shell user; `check`: failing with its output when it fails. */
