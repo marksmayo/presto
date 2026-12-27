@@ -253,7 +253,8 @@ fn a_variable_is_expanded_without_starting_the_engine() {
 
 #[test]
 fn scripts_get_the_built_ins_flows_use_and_not_the_rest() {
-    // Proxy, typed arrays, BigInt, WeakRef and performance are left out of the engine (~70 KB).
+    // Proxy, typed arrays, WeakRef and performance are left out of the engine (~70 KB). BigInt
+    // is one of QuickJS's base objects since rquickjs 0.15: it cannot be left out.
     let js = Js::new("android");
     js.run_script(
         "var m = new Map([['a', 1]]); var s = new Set([1, 1, 2]);
@@ -264,7 +265,7 @@ fn scripts_get_the_built_ins_flows_use_and_not_the_rest() {
     )
     .unwrap();
     assert!(js.truthy("output.ok").unwrap());
-    for gone in ["Proxy", "Uint8Array", "BigInt", "WeakRef"] {
+    for gone in ["Proxy", "Uint8Array", "WeakRef"] {
         assert!(js.truthy(&format!("typeof {gone} === 'undefined'")).unwrap(), "{gone} is still there");
     }
 }

@@ -7,6 +7,16 @@ change behaviour).
 
 ## [Unreleased]
 
+### Changed
+
+- Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.
+- The Linux release binary is about 60 KB larger (2.05 MB), most of it the newer QuickJS.
+
+### Security
+
+- The embedded QuickJS engine is updated (rquickjs 0.9 to 0.15) for the memory-safety fixes of
+  RUSTSEC-2026-0709, on Windows on arm64 too.
+
 ## [0.1.1] - 2026-12-21
 
 ### Changed

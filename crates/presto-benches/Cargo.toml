@@ -13,7 +13,7 @@ presto = { path = "../presto" }
 [dev-dependencies]
 divan = { version = "6.0.0", package = "codspeed-divan-compat" }
 # Encodes the screenshot the PNG benchmarks read.
-png = "0.17"
+png = "0.18"
 # Builds the screen replies the parsing benchmarks read.
 serde_json = "1"
 
