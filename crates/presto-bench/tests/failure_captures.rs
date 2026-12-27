@@ -4,10 +4,11 @@
 //! it sets the process's PATH and environment.
 #![cfg(unix)]
 
-use presto_bench::orchestrate::{execute, Plan, Tool};
+use presto_bench::orchestrate::{capture_failure, execute, Plan, Tool};
 use presto_bench::tools::Platform;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::time::Duration;
 
 fn tool(name: &str, script: &str) -> Tool {
     Tool {
@@ -57,12 +58,13 @@ fn a_failed_android_run_saves_what_the_device_shows_only_when_asked() {
     let bin = tempfile::tempdir().unwrap();
     let log = bin.path().join("adb.log");
     // The stand-in adb: records its arguments, answers each command with a line naming it, and
-    // gives a screenshot whose bytes change from one to the next when SHOTS=differ.
+    // gives a screenshot whose bytes change from one to the next when SHOTS=differ, or that does
+    // not come for 10 s when SHOTS=hang.
     let adb = bin.path().join("adb");
     std::fs::write(
         &adb,
         format!(
-            "#!/bin/sh\necho \"$@\" >> {log}\ncase \"$*\" in\n*screencap*) if [ \"$SHOTS\" = differ ]; then date +%s%N; else echo same; fi;;\n*) echo \"answer to $*\";;\nesac\n",
+            "#!/bin/sh\necho \"$@\" >> {log}\ncase \"$*\" in\n*screencap*) case \"$SHOTS\" in differ) date +%s%N;; hang) exec sleep 10;; *) echo same;; esac;;\n*) echo \"answer to $*\";;\nesac\n",
             log = log.display()
         ),
     )
@@ -127,4 +129,17 @@ fn a_failed_android_run_saves_what_the_device_shows_only_when_asked() {
     assert_eq!(names(caps.path()), ["app_x-fails-0-fail", "app_x-passes-0-pass"]);
     assert_eq!(names(&caps.path().join("app_x-passes-0-pass")), ["gfxinfo.txt", "input.txt", "shot1.png", "shot2.png", "shots.txt", "window.txt"]);
     std::env::remove_var("PRESTO_BENCH_CAPTURE_ALL");
+
+    // A device too stuck to give a screenshot does not hold the benchmark up: each command is
+    // given up on at the limit, the rest saved, and no screenshot is not said to be a frozen screen.
+    std::env::set_var("SHOTS", "hang");
+    let stuck = caps.path().join("stuck");
+    let start = std::time::Instant::now();
+    capture_failure(&adb, "emulator-5554", &stuck, Duration::ZERO, Duration::from_secs(1));
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(8), "the captures took {took:?}");
+    let read = |n: &str| std::fs::read_to_string(stuck.join(n)).unwrap();
+    assert!(read("input.txt").contains("dumpsys input"), "{}", read("input.txt"));
+    assert_eq!(read("shot1.png"), "");
+    assert_eq!(read("shots.txt"), "no screenshot\n");
 }
