@@ -85,6 +85,22 @@ fn an_agent_that_quits_lets_go_of_its_uiautomation() {
     }
 }
 
+/// Runs `run`; while it takes over a minute, says what runs on the device (over adb again).
+fn watched(adb: &Adb, cmd: &str, run: impl FnOnce() -> String) {
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            if wait.recv_timeout(std::time::Duration::from_secs(60)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                let ps = adb.shell("ps -A -o PID,PPID,STAT,ETIME,WCHAN,ARGS | grep -vE ' \\[|zygote|/system/bin/hw|/vendor/' | tail -60");
+                let host = std::process::Command::new("sh").arg("-c").arg("ps -eo pid,ppid,stat,etime,args | grep '[a]db'").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+                eprintln!("over a minute: {cmd}\non the device: {}\nhere: {}", ps.unwrap_or_else(|e| format!("{e:#}")), host.unwrap_or_default());
+            }
+        });
+        run();
+        drop(done);
+    });
+}
+
 #[test]
 fn an_agent_starts_right_after_the_last_one_stopped() {
     // Run after run, as the benchmark does: each run's agent quits, the device is put back
@@ -93,14 +109,15 @@ fn an_agent_starts_right_after_the_last_one_stopped() {
     let Some(adb) = device() else { return };
     for i in 0..10 {
         for cmd in [
-            // Bounded, as presto's launch is: on Android 14 it at times never returns. Not `am`, a
-            // script: the `cmd` it starts would outlive it, holding this shell open.
+            // Android 14: the command after an agent quit has at times never returned, whatever
+            // bound the start had. Is it the start, or the first thing asked of adb?
+            "true",
             "timeout 30 cmd activity start -W -n com.android.settings/.Settings >/dev/null || [ $? = 124 ]",
             "pm clear com.android.settings >/dev/null",
             "for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done",
             "input keyevent KEYCODE_HOME",
         ] {
-            adb.shell(cmd).unwrap_or_else(|e| panic!("round {i}: {e:#}"));
+            watched(&adb, cmd, || adb.shell(cmd).unwrap_or_else(|e| panic!("round {i}: {e:#}")));
         }
         let start = std::time::Instant::now();
         let mut agent = AndroidAgent::start_with(&adb, true).unwrap_or_else(|e| panic!("start {i}: {e:#}"));
@@ -384,22 +401,27 @@ fn a_drag_takes_the_time_it_was_given() {
     // Its moves keep to the clock: a sleep of the step's length before each one ran late by
     // each injection and each sleep's overshoot, over 125 steps for a 1 s drag.
     let Some(adb) = device() else { return };
-    adb.shell("am start -W -n com.android.settings/.Settings >/dev/null").unwrap();
-    let mut agent = AndroidAgent::start(&adb).unwrap();
-    let (w, h) = (agent.display().width, agent.display().height);
-    let mut drag = |ms: u64, from: i32, to: i32| {
-        let r = agent.client().call(json!({"op": "drag", "x1": w / 2, "y1": h * from / 100, "x2": w / 2, "y2": h * to / 100, "hold": 0, "ms": ms})).unwrap();
-        r["us"].as_u64().unwrap() / 1000
-    };
-    let (mut long, mut short) = (Vec::new(), Vec::new());
-    for _ in 0..3 {
-        long.push(drag(1000, 60, 50));
-        short.push(drag(200, 50, 60));
-    }
-    adb.shell("am start -W -n com.android.settings/.Settings >/dev/null").unwrap();
-    // What both share (the rest on the target, the lift the app is waited for) cancels out.
-    let extra = long.iter().min().unwrap() - short.iter().min().unwrap();
-    assert!(extra <= 800 + 60, "a 1000 ms drag took {extra} ms more than a 200 ms one: {long:?} vs {short:?}");
+    let sdk = sdk(&adb);
+    check(sdk, || {
+        adb.shell("am start -W -n com.android.settings/.Settings >/dev/null").unwrap();
+        let mut agent = AndroidAgent::start(&adb).unwrap();
+        let (w, h) = (agent.display().width, agent.display().height);
+        let mut drag = |ms: u64, from: i32, to: i32| {
+            let r = agent.client().call(json!({"op": "drag", "x1": w / 2, "y1": h * from / 100, "x2": w / 2, "y2": h * to / 100, "hold": 0, "ms": ms})).unwrap();
+            r["us"].as_u64().unwrap() / 1000
+        };
+        let (mut long, mut short) = (Vec::new(), Vec::new());
+        for _ in 0..3 {
+            long.push(drag(1000, 60, 50));
+            short.push(drag(200, 50, 60));
+        }
+        adb.shell("am start -W -n com.android.settings/.Settings >/dev/null").unwrap();
+        // What both share (the rest on the target, the lift the app is waited for) cancels out.
+        let extra = *long.iter().min().unwrap() as i64 - *short.iter().min().unwrap() as i64;
+        // Never shorter: a drag cut short is a fling.
+        assert!(extra >= 700, "a 1000 ms drag took only {extra} ms more than a 200 ms one: {long:?} vs {short:?}");
+        held(extra <= 800 + 60, format!("a 1000 ms drag took {extra} ms more than a 200 ms one: {long:?} vs {short:?}"))
+    });
 }
 
 #[test]

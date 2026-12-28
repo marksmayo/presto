@@ -31,9 +31,10 @@ fn has_keyboard(windows: &[Value]) -> bool {
 /// took more than 2 s.
 const KEYBOARD_CLOSE_LIMIT: Duration = Duration::from_secs(5);
 
-/// Closes the keyboard with Back, once: `keyboard(after, deadline)` says whether one is shown
+/// Closes the keyboard with Back: `keyboard(after, deadline)` says whether one is shown
 /// (waiting, past the window change `after`, for another), and the keyboard gets `limit` from
-/// the press to go. Back again would leave the screen if it had just gone.
+/// the press to go. Back again would leave the screen if it had just gone: only once the whole
+/// limit has passed with it still up (Gboard at times takes a Back itself), and once.
 pub fn close_keyboard(
     mut keyboard: impl FnMut(Option<u64>, Instant) -> Result<(bool, Option<u64>)>,
     mut back: impl FnMut() -> Result<()>,
@@ -44,14 +45,20 @@ pub fn close_keyboard(
         return Ok(());
     }
     back()?;
-    let deadline = Instant::now() + limit;
+    let mut deadline = Instant::now() + limit;
+    let mut again = true;
     loop {
         let (shown, now_seq) = keyboard(seq, deadline)?;
         if !shown {
             return Ok(());
         }
         if Instant::now() >= deadline {
-            bail!("the keyboard is still shown");
+            if !again {
+                bail!("the keyboard is still shown");
+            }
+            again = false;
+            back()?;
+            deadline = Instant::now() + limit;
         }
         seq = now_seq;
     }
@@ -198,7 +205,11 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
     let mut start: Vec<String> = ["timeout", START_LIMIT_S, "cmd", "activity", "start", "-W", "-n"].iter().map(|s| s.to_string()).collect();
     // The looked-up one is a component name, a single word: unquoted, the shell expands it.
     start.push(activity.map_or("$a".to_string(), sh_quote));
-    start.extend(["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", "0x10200000"].iter().map(|s| sh_quote(s)));
+    // As a launcher starts it: a new task (its own, when it has one, brought to the front). Stopped,
+    // that task is cleared too: what another app shows in it (Settings' Default apps) outlives
+    // the stop, and would be what comes to the front.
+    let flags = if o.stop_app || o.clear_state { "0x10208000" } else { "0x10200000" };
+    start.extend(["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", flags].iter().map(|s| sh_quote(s)));
     for (k, v) in &o.arguments {
         let flag = match v.as_str() {
             "true" | "false" => "--ez",

@@ -134,6 +134,24 @@ fn hide_keyboard_fails_on_a_keyboard_that_stays() {
 }
 
 #[test]
+fn hide_keyboard_presses_back_again_when_the_first_did_nothing() {
+    // Android 12: Gboard at times takes the first Back itself, and stayed up for the whole limit.
+    let presses = std::cell::Cell::new(0);
+    let shown = |_: Option<u64>, _: Instant| {
+        std::thread::sleep(Duration::from_millis(5));
+        Ok((presses.get() < 2, Some(1)))
+    };
+    let back = || {
+        presses.set(presses.get() + 1);
+        Ok(())
+    };
+    let began = Instant::now();
+    presto::android_device::close_keyboard(shown, back, Duration::from_millis(100)).unwrap();
+    assert_eq!(presses.get(), 2);
+    assert!(began.elapsed() >= Duration::from_millis(100), "not before the first had its whole limit");
+}
+
+#[test]
 fn hide_keyboard_without_a_keyboard_presses_nothing() {
     let pressed = std::cell::Cell::new(false);
     let none = |_: Option<u64>, _: Instant| Ok((false, Some(1)));
@@ -184,6 +202,25 @@ fn a_start_android_never_reports_the_end_of_is_taken_as_started() {
     // A start that fails still says so, and one that ends is as before.
     assert_eq!(run_launch("exit 1").0, Some(1));
     assert_eq!(run_launch("exit 0").0, Some(0));
+}
+
+#[test]
+fn a_launch_that_stops_the_app_leaves_nothing_of_its_task_on_top() {
+    // Another app's screen the app had opened in its own task (Settings' Default apps) outlives
+    // the stop, and the start only brought that task back to the front, that screen on top.
+    let flags = |o: presto::device::LaunchOptions| {
+        let script = presto::android_device::launch_script("com.app", Some("com.app/.Main"), &o);
+        let at = script.find(" -f ").unwrap_or_else(|| panic!("{script}")) + 4;
+        let flags = script[at..].split([' ', ';']).next().unwrap().trim_matches('\'').trim_start_matches("0x").to_string();
+        u32::from_str_radix(&flags, 16).unwrap()
+    };
+    let (new_task, clear_task) = (0x1000_0000, 0x8000);
+    let stopped = flags(presto::device::LaunchOptions { stop_app: true, ..Default::default() });
+    let cleared = flags(presto::device::LaunchOptions { stop_app: false, clear_state: true, ..Default::default() });
+    let kept = flags(presto::device::LaunchOptions { stop_app: false, ..Default::default() });
+    assert_eq!(stopped & (new_task | clear_task), new_task | clear_task);
+    assert_eq!(cleared & (new_task | clear_task), new_task | clear_task);
+    assert_eq!(kept & (new_task | clear_task), new_task, "an app not stopped is left where it was");
 }
 
 #[test]

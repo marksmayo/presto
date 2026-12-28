@@ -176,17 +176,19 @@ fn erasing_a_whole_field_takes_about_as_long_as_typing_it_and_typing_goes_on() {
     // what typing them did, not a settle's timeout or more. Measured against the typing in the
     // same run, the bound holds on a loaded emulator too, where both slow down alike.
     let Some(mut d) = device() else { return };
-    let r = run(
-        &mut d,
-        &format!("{SETTINGS}- launchApp\n- tapOn: Search Settings\n- inputText: brightness level\n- eraseText: 16\n- inputText: dark\n- assertVisible: dark\n- assertNotVisible: brightness level\n- hideKeyboard\n- back\n"),
-    );
-    let steps: Vec<String> = r.steps.iter().map(|s| format!("{} {:?}", s.name, s.duration)).collect();
-    assert_eq!(r.status, FlowStatus::Passed, "{:?}\n{}", r.error, steps.join("\n"));
-    let took = |name: &str| r.steps.iter().find(|s| s.name.starts_with(name)).unwrap_or_else(|| panic!("{}", steps.join("
-"))).duration;
-    let (typing, erase) = (took("Input text brightness level"), took("EraseText"));
-    eprintln!("typing 16: {typing:?}, erasing 16: {erase:?}");
-    assert!(erase < typing * 2 + Duration::from_millis(500), "erasing 16 took {erase:?}, typing them {typing:?}\n{}", steps.join("\n"));
+    let sdk = sdk(d.adb());
+    check(sdk, || {
+        let r = run(
+            &mut d,
+            &format!("{SETTINGS}- launchApp\n- tapOn: Search Settings\n- inputText: brightness level\n- eraseText: 16\n- inputText: dark\n- assertVisible: dark\n- assertNotVisible: brightness level\n- hideKeyboard\n- back\n"),
+        );
+        let steps: Vec<String> = r.steps.iter().map(|s| format!("{} {:?}", s.name, s.duration)).collect();
+        assert_eq!(r.status, FlowStatus::Passed, "{:?}\n{}", r.error, steps.join("\n"));
+        let took = |name: &str| r.steps.iter().find(|s| s.name.starts_with(name)).unwrap_or_else(|| panic!("{}", steps.join("\n"))).duration;
+        let (typing, erase) = (took("Input text brightness level"), took("EraseText"));
+        eprintln!("typing 16: {typing:?}, erasing 16: {erase:?}");
+        held(erase < typing * 2 + Duration::from_millis(500), format!("erasing 16 took {erase:?}, typing them {typing:?}\n{}", steps.join("\n")))
+    });
 }
 
 #[test]
