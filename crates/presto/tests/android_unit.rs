@@ -714,3 +714,23 @@ fn a_launch_that_cannot_tell_the_apk_apart_lists_the_permissions_every_time() {
     // A stop launch lists the ungranted ones, which change with each run: not cached.
     assert!(!launch(false).contains(".pp-"), "{}", launch(false));
 }
+
+#[test]
+#[cfg(unix)]
+fn a_recording_is_stopped_only_once_it_has_been_written_to() {
+    // Stopped before its first frame, screenrecord leaves a file that is no video: on a slow
+    // Android 14 emulator, 1.5 s after it was started.
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("clip.mp4");
+    std::fs::write(&file, "").unwrap();
+    let pkill = dir.path().join("pkill");
+    std::fs::write(&pkill, format!("#!/bin/sh\n[ -s {} ] && echo \"written $*\" || echo \"empty $*\"\n", file.display())).unwrap();
+    std::fs::set_permissions(&pkill, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", dir.path().display(), std::env::var("PATH").unwrap());
+    let stop = std::process::Command::new("sh").arg("-c").arg(presto::android_device::stop_recording_script(&file.to_string_lossy())).env("PATH", path).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    std::fs::write(&file, "ftyp").unwrap();
+    let out = String::from_utf8(stop.wait_with_output().unwrap().stdout).unwrap();
+    assert_eq!(out, "written -INT screenrecord\n");
+}

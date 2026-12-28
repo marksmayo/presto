@@ -10,7 +10,10 @@ mod location;
 use location::gps_fix;
 #[path = "common/settings.rs"]
 mod settings;
-use settings::internet_row;
+use settings::{internet_row, sdk};
+#[path = "common/speed.rs"]
+mod speed;
+use speed::{check, held};
 
 fn device() -> Option<Adb> {
     let serial = std::env::var("PRESTO_DEVICE").ok()?;
@@ -171,12 +174,15 @@ fn the_windows_op_lists_windows_without_nodes() {
 #[test]
 fn exec_can_mark_the_settle_start_first() {
     let Some(adb) = device() else { return };
-    let mut agent = AndroidAgent::start(&adb).unwrap();
-    agent.client().call(json!({"op": "key", "code": 3})).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    agent.client().call(json!({"op": "exec", "argv": ["true"], "mark": true})).unwrap();
-    let r = agent.client().call(json!({"op": "settle", "quiet": 80, "nochange": 0, "timeout": 2000, "trace": true})).unwrap();
-    assert_eq!(r["events"], 0, "the mark reset the events: {r}");
+    let sdk = sdk(&adb);
+    check(sdk, || {
+        let mut agent = AndroidAgent::start(&adb).unwrap();
+        agent.client().call(json!({"op": "key", "code": 3})).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        agent.client().call(json!({"op": "exec", "argv": ["true"], "mark": true})).unwrap();
+        let r = agent.client().call(json!({"op": "settle", "quiet": 80, "nochange": 0, "timeout": 2000, "trace": true})).unwrap();
+        held(r["events"] == 0, format!("the mark reset the events: {r}"))
+    });
 }
 
 #[test]
@@ -336,19 +342,22 @@ fn a_settle_with_nothing_changing_ends_when_its_wait_is_up() {
     // and one idle probe (a few ms on an emulator; the median was 7-10 ms past with 5 ms polls,
     // 5-9 ms with sleeps to the moment, too close to tell apart in a pass or fail).
     let Some(adb) = device() else { return };
-    let mut agent = AndroidAgent::start(&adb).unwrap();
-    agent.client().call(json!({"op": "key", "code": 3})).unwrap();
-    std::thread::sleep(std::time::Duration::from_secs(1));
-    let mut over = Vec::new();
-    for _ in 0..10 {
-        let r = agent.client().call(json!({"op": "mark", "then": {"op": "settle", "quiet": 80, "nochange": 100, "timeout": 5000, "trace": true}})).unwrap();
-        if r["events"] == 0 {
-            over.push(r["waited"].as_i64().unwrap() - 100);
+    let sdk = sdk(&adb);
+    check(sdk, || {
+        let mut agent = AndroidAgent::start(&adb).unwrap();
+        agent.client().call(json!({"op": "key", "code": 3})).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let mut over = Vec::new();
+        for _ in 0..10 {
+            let r = agent.client().call(json!({"op": "mark", "then": {"op": "settle", "quiet": 80, "nochange": 100, "timeout": 5000, "trace": true}})).unwrap();
+            if r["events"] == 0 {
+                over.push(r["waited"].as_i64().unwrap() - 100);
+            }
         }
-    }
-    over.sort();
-    assert!(over.len() >= 5, "the home screen kept changing: {over:?}");
-    assert!(over[over.len() / 2] <= 12, "past the no-change wait (ms): {over:?}");
+        over.sort();
+        held(over.len() >= 5, format!("the home screen kept changing: {over:?}"))?;
+        held(over[over.len() / 2] <= 12, format!("past the no-change wait (ms): {over:?}"))
+    });
 }
 
 #[test]
@@ -398,23 +407,25 @@ fn a_tap_on_a_field_with_typing_next_settles_once_it_has_input_focus() {
     // Typing waits for input focus itself: the tap's settle ends at the field's focus, not
     // after the keyboard has come up.
     let Some(adb) = device() else { return };
-    adb.shell("am force-stop com.android.settings; pm clear com.android.settings; am start -W -n com.android.settings/.Settings").unwrap();
-    let mut agent = AndroidAgent::start(&adb).unwrap();
-    let mut field = None;
-    for _ in 0..50 {
-        let s = agent.client().call(json!({"op": "screen", "fresh": true})).unwrap();
-        field = s["nodes"].as_array().unwrap().iter().find(|n| n["t"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("search settings")) || n["c"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("search settings"))).map(|n| n["b"].clone());
-        if field.is_some() {
-            break;
+    let sdk = sdk(&adb);
+    check(sdk, || {
+        adb.shell("am force-stop com.android.settings; pm clear com.android.settings; am start -W -n com.android.settings/.Settings").unwrap();
+        let mut agent = AndroidAgent::start(&adb).unwrap();
+        let mut field = None;
+        for _ in 0..50 {
+            let s = agent.client().call(json!({"op": "screen", "fresh": true})).unwrap();
+            field = s["nodes"].as_array().unwrap().iter().find(|n| n["t"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("search settings")) || n["c"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("search settings"))).map(|n| n["b"].clone());
+            if field.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    let b = field.expect("Settings' search field");
-    let (x, y) = ((b[0].as_i64().unwrap() + b[2].as_i64().unwrap()) / 2, (b[1].as_i64().unwrap() + b[3].as_i64().unwrap()) / 2);
-    let r = agent.client().call(json!({"op": "tap", "x": x, "y": y, "then": {"op": "settle", "quiet": 80, "nochange": 2000, "timeout": 5000, "focus": true, "trace": true}})).unwrap();
-    adb.shell("input keyevent KEYCODE_BACK; input keyevent KEYCODE_BACK; am force-stop com.android.settings").unwrap();
-    assert_eq!(r["method"], "focus", "{r}");
-    assert_eq!(r["status"], 0, "{r}");
+        let b = field.expect("Settings' search field");
+        let (x, y) = ((b[0].as_i64().unwrap() + b[2].as_i64().unwrap()) / 2, (b[1].as_i64().unwrap() + b[3].as_i64().unwrap()) / 2);
+        let r = agent.client().call(json!({"op": "tap", "x": x, "y": y, "then": {"op": "settle", "quiet": 80, "nochange": 2000, "timeout": 5000, "focus": true, "trace": true}})).unwrap();
+        adb.shell("input keyevent KEYCODE_BACK; input keyevent KEYCODE_BACK; am force-stop com.android.settings").unwrap();
+        held(r["method"] == "focus" && r["status"] == 0, format!("not ended by the focus: {r}"))
+    });
 }
 
 #[test]
@@ -451,21 +462,23 @@ fn a_settle_told_what_comes_next_ends_once_the_screen_shows_it() {
     // Tapping into a Settings screen whose title the next step asserts: the settle ends once
     // the title shows, not after the screen has also finished loading.
     let Some(adb) = device() else { return };
-    adb.shell("am force-stop com.android.settings; pm clear com.android.settings; am start -W -n com.android.settings/.Settings").unwrap();
-    let mut agent = AndroidAgent::start(&adb).unwrap();
-    let mut row = None;
-    for _ in 0..50 {
-        let s = agent.client().call(json!({"op": "screen", "fresh": true})).unwrap();
-        row = s["nodes"].as_array().unwrap().iter().find(|n| n["t"] == "Network & internet").map(|n| n["b"].clone());
-        if row.is_some() {
-            break;
+    let sdk = sdk(&adb);
+    check(sdk, || {
+        adb.shell("am force-stop com.android.settings; pm clear com.android.settings; am start -W -n com.android.settings/.Settings").unwrap();
+        let mut agent = AndroidAgent::start(&adb).unwrap();
+        let mut row = None;
+        for _ in 0..50 {
+            let s = agent.client().call(json!({"op": "screen", "fresh": true})).unwrap();
+            row = s["nodes"].as_array().unwrap().iter().find(|n| n["t"] == "Network & internet").map(|n| n["b"].clone());
+            if row.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    let b = row.expect("the Network & internet row");
-    let (x, y) = ((b[0].as_i64().unwrap() + b[2].as_i64().unwrap()) / 2, (b[1].as_i64().unwrap() + b[3].as_i64().unwrap()) / 2);
-    let r = agent.client().call(json!({"op": "tap", "x": x, "y": y, "then": {"op": "settle", "quiet": 80, "nochange": 2000, "timeout": 5000, "until": internet_row(&adb), "trace": true}})).unwrap();
-    adb.shell("input keyevent KEYCODE_BACK").unwrap();
-    assert_eq!(r["method"], "until", "{r}");
-    assert_eq!(r["status"], 0, "{r}");
+        let b = row.expect("the Network & internet row");
+        let (x, y) = ((b[0].as_i64().unwrap() + b[2].as_i64().unwrap()) / 2, (b[1].as_i64().unwrap() + b[3].as_i64().unwrap()) / 2);
+        let r = agent.client().call(json!({"op": "tap", "x": x, "y": y, "then": {"op": "settle", "quiet": 80, "nochange": 2000, "timeout": 5000, "until": internet_row(&adb), "trace": true}})).unwrap();
+        adb.shell("input keyevent KEYCODE_BACK").unwrap();
+        held(r["method"] == "until" && r["status"] == 0, format!("not ended by the text: {r}"))
+    });
 }

@@ -1302,7 +1302,8 @@ impl Device for AndroidDevice {
         let child = self
             .adb
             .command()
-            .args(["shell", "screenrecord", "--bit-rate", "4000000", "/sdcard/presto-recording.mp4"])
+            // Not over an earlier one: its size says when this one has begun (stop_recording_script).
+            .args(["shell", &format!("rm -f {RECORDING}; exec screenrecord --bit-rate 4000000 {RECORDING}")])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -1313,18 +1314,26 @@ impl Device for AndroidDevice {
 
     fn stop_recording(&mut self) -> Result<()> {
         let (mut child, path) = self.recording.take().ok_or_else(|| anyhow!("no recording is running"))?;
-        let _ = self.exec(&["pkill", "-INT", "screenrecord"]);
+        let _ = self.exec(&["sh", "-c", &stop_recording_script(RECORDING)]);
         let _ = child.wait();
         // The adb shell ends when screenrecord has written the file and exited; what is left is
         // to make sure it is gone (one look, then up to 1 s), not a fixed 300 ms after it.
         if self.exec(&["pidof", "screenrecord"]).is_ok_and(|(code, _)| code == 0) {
             let _ = self.exec(&["sh", "-c", "for i in $(seq 50); do pidof screenrecord >/dev/null || exit 0; sleep 0.02; done"]);
         }
-        self.adb.run(&["pull", "/sdcard/presto-recording.mp4", &path.to_string_lossy()])?;
-        let _ = self.exec(&["rm", "/sdcard/presto-recording.mp4"]);
+        self.adb.run(&["pull", RECORDING, &path.to_string_lossy()])?;
+        let _ = self.exec(&["rm", RECORDING]);
         Ok(())
     }
 }
+
+/// Stops screenrecord once it has written to `file` (its first frame is in: up to 5 s), as one
+/// stopped before leaves no video.
+pub fn stop_recording_script(file: &str) -> String {
+    format!("for i in $(seq 100); do [ -s {file} ] && break; sleep 0.05; done; pkill -INT screenrecord")
+}
+
+const RECORDING: &str = "/sdcard/presto-recording.mp4";
 
 /// Android KeyEvent codes.
 pub fn keycode(k: Key) -> i32 {

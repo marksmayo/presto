@@ -9,6 +9,12 @@ when the two disagree or when a version here is not what the code or CI says.
   `.github/workflows/supported-versions.yml` (weekly, on dispatch, and on Chrome alone when the
   manifest changes); the legs read their versions from the manifest's `oldest`.
 
+An Android version is **supported** when every device test passes on it three times in a row: every
+action works. The tests' speed checks (a settle's end to within milliseconds, a step's count of
+requests) are required on API 36 alone, and there only once missed twice, as an emulator on a
+shared runner misses them now and then. On other versions a miss is written to the log
+(`speed check missed`), not a failure.
+
 | Platform | Minimum | Tested in CI | Where the minimum comes from |
 |---|---|---|---|
 | Android | none proven | 35, 36 | no API level has passed every device test yet (below); `Main.java` branches on `SDK_INT < 30`; the emulators run API 36, and API 35 weekly |

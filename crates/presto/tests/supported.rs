@@ -254,3 +254,15 @@ fn android_levels_asked_for_by_hand_run_every_device_test() {
     assert!(job.contains("--test device_agent --test device_flows"), "{job}");
     assert!(job.contains("fail-fast: false"), "one level's failure must not stop the others");
 }
+
+#[path = "common/speed.rs"]
+#[allow(dead_code)]
+mod speed;
+
+#[test]
+fn the_android_version_the_speed_checks_are_required_on_is_tested_and_said() {
+    let level = speed::SPEED_SDK.to_string();
+    assert!(manifest()["android"].tested.contains(&level), "CI does not run API {level}");
+    let doc = read("docs/supported-versions.md").replace('\n', " ");
+    assert!(doc.contains(&format!("are required on API {level} alone")), "docs/supported-versions.md");
+}
