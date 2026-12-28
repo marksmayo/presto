@@ -42,11 +42,7 @@ final class MockLocation implements Runnable {
                     Constructor<?> c = Class.forName("com.android.internal.location.ProviderProperties").getConstructors()[0];
                     // Needs nothing and costs nothing; low power, fine accuracy.
                     Object properties = c.newInstance(false, false, false, false, true, true, true, 1, 1);
-                    try {
-                        call("addTestProvider", p, properties.getClass(), properties);
-                    } catch (java.lang.reflect.InvocationTargetException e) {
-                        // Android 10 refuses one there already, from an earlier host.
-                    }
+                    call("addTestProvider", p, properties.getClass(), properties);
                     call("setTestProviderEnabled", p, boolean.class, true);
                     continue;
                 }
