@@ -142,7 +142,10 @@ mod linux {
     /// RUSTSEC-2026-0709 (about +51 KB), and the other crates updated with it (about +23 KB,
     /// fancy-regex 0.21 among them; both measured without the agent). About 1 KB of room. At this
     /// size presto is no longer within 2% of uiautomator's.
-    const LINUX_BUDGET: usize = 2_047_000;
+    /// Raised from 2_047_000 to 2_049_000, 28 Dec 2026 (owner-approved): the fixes that make every
+    /// device test pass from Android 11 to the Android 18 beta are about 1.5 KB (2_040_976 against
+    /// main's 2_039_472, both built on one machine), after 512 bytes were trimmed from them.
+    const LINUX_BUDGET: usize = 2_049_000;
 
     #[test]
     fn the_linux_release_fits_its_budget() {
