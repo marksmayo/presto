@@ -40,6 +40,9 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
     private volatile long lastMark;
     /** When a view last took focus (TYPE_VIEW_FOCUSED): a tap's field, before its keyboard. */
     private volatile long lastFocus;
+    /** What had input focus before the action ({@link #noteFocus}), and whether that was looked at. */
+    private AccessibilityNodeInfo focusBefore;
+    private boolean focusNoted;
     private volatile int events;
     /**
      * The package whose window last came up (TYPE_WINDOW_STATE_CHANGED): the app in front, read
@@ -86,8 +89,8 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
                 lastFocus = SystemClock.uptimeMillis();
                 break;
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
-                CharSequence up = e.getPackageName();
-                if (up != null) front = up.toString();
+                CharSequence app = e.getPackageName();
+                if (app != null) front = app.toString();
                 // and a UI change, as the ones below
             case AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:
             case AccessibilityEvent.TYPE_WINDOWS_CHANGED:
@@ -126,6 +129,16 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
         }
     }
 
+    /**
+     * Before each request. `typing`, an action that typing follows: notes what has input focus. A
+     * field that opens focused in a new window often sends no TYPE_VIEW_FOCUSED (Android 12 to
+     * 15): being another than before says it.
+     */
+    void noteFocus(boolean typing) {
+        focusNoted = typing;
+        if (typing) focusBefore = ua.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+    }
+
     void mark() {
         events = 0;
         sources.clear();
@@ -134,8 +147,9 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
 
     /**
      * `focus`: typing comes next, which waits for input focus itself. Settled once a view took
-     * focus after the mark, an editable has input focus and the app is idle: the keyboard
-     * window coming up, and the events it sends, are not waited out.
+     * focus after the mark (or another has it than before), an editable has input focus and the
+     * app is idle: the keyboard window coming up, and the events it sends, are not waited out. A screen gone
+     * quiet with nothing to type into yet is still opening: given as long as typing would.
      */
     /**
      * `until`: the text the next step waits to see. Once something has changed since the mark,
@@ -170,11 +184,11 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
                     break;
                 }
             }
-            // Once a view took focus, each poll: an editable with input focus, the app idle (the
-            // event can come before the field reports input focus).
-            if (focus && lastFocus >= lastMark) {
+            // Each poll: an editable with input focus it took since the mark, the app idle (the
+            // event can come before the field reports it).
+            if (focus && (focusNoted || lastFocus >= lastMark)) {
                 AccessibilityNodeInfo in = ua.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-                if (in != null && in.isEditable() && idle()) {
+                if (in != null && in.isEditable() && (lastFocus >= lastMark || !in.equals(focusBefore)) && idle()) {
                     status = 0;
                     method = "focus";
                     focused = true;
@@ -194,7 +208,7 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
                 } else {
                     if (now - lastEvent >= quiet) {
                         probes++;
-                        if (idle() && now - lastEvent >= quiet) { status = 0; break; }
+                        if (idle() && now - lastEvent >= quiet && ready(focus)) { status = 0; break; }
                     }
                     next = lastEvent + quiet;
                 }
@@ -203,7 +217,7 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
                 if (now - lastMark >= RESTLESS_START_MS && now >= nextRead) {
                     if (restless == null) restless = new Restless();
                     nextRead = now + READ_MS;
-                    if (restless.stableAfter(screen.signature())) {
+                    if (restless.stableAfter(screen.signature()) && ready(focus)) {
                         status = 0;
                         method = "stable";
                         break;
@@ -228,6 +242,11 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
         o.key("sources").open();
         for (Map.Entry<String, Integer> e : sources.entrySet()) o.put(e.getKey(), e.getValue());
         o.close();
+    }
+
+    /** With typing next (`focus`), whether it could start: see Pace.canType. */
+    private boolean ready(boolean focus) {
+        return !focus || Input.canType(ua, SystemClock.uptimeMillis() - lastMark);
     }
 
     /** Whether a visible node of the active window shows `text` (its text or description). */

@@ -245,6 +245,27 @@ fn a_screen_that_does_not_rotate_says_so() {
 }
 
 #[test]
+fn a_rotation_the_system_undoes_is_asked_for_again() {
+    // Android 12 to 14, as the auto-rotation goes off: the system puts the rotation the screen
+    // has into user_rotation, at times over the one just asked for, and the screen never turned.
+    let user_rotation = Arc::new(Mutex::new((0, 0)));
+    let u = user_rotation.clone();
+    let (mut d, _) = device(move |req| {
+        let mut at = u.lock().unwrap();
+        if req["op"] != "exec" {
+            return json!({"ok": true, "width": 1080, "height": 2400, "rotation": at.1});
+        }
+        if req["argv"][4] == "user_rotation" {
+            at.0 += 1;
+            // The first is undone.
+            at.1 = if at.0 > 1 { req["argv"][5].as_str().unwrap().parse().unwrap() } else { 0 };
+        }
+        json!({"ok": true, "code": 0, "out": ""})
+    });
+    d.set_orientation(Orientation::LandscapeLeft).unwrap();
+}
+
+#[test]
 fn airplane_mode_is_set_or_toggled_from_the_setting() {
     let (mut d, seen) = device(says(|line| if line.contains("airplane_mode_on") { "0\n" } else { "" }));
     d.set_airplane_mode(Some(false)).unwrap();
@@ -264,6 +285,24 @@ fn dark_mode_is_set_read_and_toggled() {
     assert_eq!(execs(&seen), ["cmd uimode night", "cmd uimode night yes", "cmd uimode night", "cmd uimode night no"]);
     let (mut d, _) = device(says(|_| "Night mode: no\n"));
     assert!(!d.dark_mode().unwrap());
+}
+
+#[test]
+fn dark_mode_that_android_does_not_change_is_an_error_that_says_so() {
+    // Android 10 does not let the shell change it: the command said "Night mode: no" and exited
+    // 0, and the step passed with the device in light mode.
+    let (mut d, _) = device(says(|_| "Night mode: no\n"));
+    let e = d.set_dark_mode(Some(true)).unwrap_err().to_string();
+    assert!(e.contains("dark mode") && e.contains("Android 11"), "{e}");
+    d.set_dark_mode(Some(false)).unwrap();
+    let (mut d, _) = device(says(|_| "Night mode: yes\n"));
+    d.set_dark_mode(Some(true)).unwrap();
+}
+
+#[test]
+fn the_shade_of_android_10_and_older_is_the_status_bars_own_window() {
+    let (mut d, _) = device(says(|line| if line.contains("mCurrentFocus") { "  mCurrentFocus=Window{a60a8fc u0 StatusBar}\n" } else { "" }));
+    d.open_notifications().unwrap();
 }
 
 #[test]
@@ -402,6 +441,29 @@ fn a_checked_tap_that_found_another_screen_gives_that_screen_back_untapped() {
     let first = d.screen().unwrap();
     let r = d.tap_if_unchanged_and_settle(&first, 1, 1, Duration::from_millis(50), Duration::from_secs(1)).unwrap();
     assert_eq!(r.unwrap_err().elements.len(), 5);
+}
+
+#[test]
+fn the_look_after_back_has_the_agent_wait_for_the_keyboard_to_go() {
+    // It came back at the first event after Back, the keyboard often still there: a slow device
+    // was asked three times and more.
+    let up = Arc::new(Mutex::new(true));
+    let u = up.clone();
+    let (mut d, seen) = device(move |req| {
+        let look = if req["op"] == "windows" { req } else { &req["then"] };
+        if look["op"] != "windows" {
+            return quiet(req);
+        }
+        // An agent that waits for it is answered once it has gone; one that does not, before.
+        let mut up = u.lock().unwrap();
+        *up &= look["gone"].as_u64().is_none_or(|ms| ms < 4000);
+        json!({"ok": true, "seq": 1, "windows": [{"pkg": "com.app", "type": if *up { 2 } else { 1 }, "active": true}]})
+    });
+    d.hide_keyboard().unwrap();
+    let reqs = seen.lock().unwrap().clone();
+    let looks = reqs.iter().filter(|r| r["op"] == "windows" || r["then"]["op"] == "windows").count();
+    assert_eq!(looks, 2, "one before Back and one after: {reqs:#?}");
+    assert!(reqs[0]["gone"].is_null(), "nothing to wait for before Back: {reqs:#?}");
 }
 
 #[test]

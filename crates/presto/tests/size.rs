@@ -77,12 +77,17 @@ fn the_embedded_agent_fits_its_budget() {
     // instrumentation class: 19_507 signed by build.rs with no gap before the signing block.
     // Raised for the non-instrument jar, 2026-12-18, for the token the agent makes and says on its ready
     // line (not in its command line): a measured bump, see the pull request.
+    // Raised to 17_450 (the APK to 20_540), 2026-12-28, for what Android 11 to 18 need: the location
+    // service called itself on 11 (~500 bytes), a field that opens focused without saying so, the
+    // keyboard waited for until it is gone, and no read of a screen before it has a window. The
+    // service calls and the reading of a program's output were shared first (-180). The jar is
+    // 17_441 with build-tools 37 (CI's); an older R8 gives other sizes (36.0 made it look smaller).
     #[cfg(not(instrument))]
-    const AGENT_BUDGET: usize = 16_600;
+    const AGENT_BUDGET: usize = 17_450;
     // Raised to 19_690, 2026-12-18, for the token the instrumentation makes and says on its ready
     // line (not in its command line): the APK is 19_638 with it.
     #[cfg(instrument)]
-    const AGENT_BUDGET: usize = 19_690;
+    const AGENT_BUDGET: usize = 20_540;
     let n = presto::android::AGENT_JAR.len();
     assert!(n > 0 && n <= AGENT_BUDGET, "the agent jar is {n} bytes, over the budget of {AGENT_BUDGET}");
 }
@@ -138,7 +143,10 @@ mod linux {
     /// RUSTSEC-2026-0709 (about +51 KB), and the other crates updated with it (about +23 KB,
     /// fancy-regex 0.21 among them; both measured without the agent). About 1 KB of room. At this
     /// size presto is no longer within 2% of uiautomator's.
-    const LINUX_BUDGET: usize = 2_047_000;
+    /// Raised from 2_047_000 to 2_049_000, 28 Dec 2026 (owner-approved): the fixes that make every
+    /// device test pass from Android 11 to the Android 18 beta are about 1.5 KB (2_040_976 against
+    /// main's 2_039_472, both built on one machine), after 512 bytes were trimmed from them.
+    const LINUX_BUDGET: usize = 2_049_000;
 
     #[test]
     fn the_linux_release_fits_its_budget() {

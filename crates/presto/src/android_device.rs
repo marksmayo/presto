@@ -31,9 +31,10 @@ fn has_keyboard(windows: &[Value]) -> bool {
 /// took more than 2 s.
 const KEYBOARD_CLOSE_LIMIT: Duration = Duration::from_secs(5);
 
-/// Closes the keyboard with Back, once: `keyboard(after, deadline)` says whether one is shown
+/// Closes the keyboard with Back: `keyboard(after, deadline)` says whether one is shown
 /// (waiting, past the window change `after`, for another), and the keyboard gets `limit` from
-/// the press to go. Back again would leave the screen if it had just gone.
+/// the press to go. Back again would leave the screen if it had just gone: only once the whole
+/// limit has passed with it still up (Gboard at times takes a Back itself), and once.
 pub fn close_keyboard(
     mut keyboard: impl FnMut(Option<u64>, Instant) -> Result<(bool, Option<u64>)>,
     mut back: impl FnMut() -> Result<()>,
@@ -44,14 +45,20 @@ pub fn close_keyboard(
         return Ok(());
     }
     back()?;
-    let deadline = Instant::now() + limit;
+    let mut deadline = Instant::now() + limit;
+    let mut again = true;
     loop {
         let (shown, now_seq) = keyboard(seq, deadline)?;
         if !shown {
             return Ok(());
         }
         if Instant::now() >= deadline {
-            bail!("the keyboard is still shown");
+            if !again {
+                bail!("the keyboard is still shown");
+            }
+            again = false;
+            back()?;
+            deadline = Instant::now() + limit;
         }
         seq = now_seq;
     }
@@ -193,21 +200,37 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
         // others' (nine took ~270 ms in a row on an emulator, ~110 ms together).
         script.push_str(&format!("for p in {list}; do cmd package grant {app} $p 2>/dev/null & done; wait; "));
     }
-    let mut start: Vec<String> = ["cmd", "activity", "start", "-W", "-n"].iter().map(|s| s.to_string()).collect();
+    // Bounded: Android 14 at times never reports the end of a start it made. Past the limit it is
+    // taken as made (`timeout` exits 124), and the app's window is waited for as after any. The
+    // system holds the start's output (it is passed to it) past its end then, so that is read to
+    // the line that ends it, not to its end; and its input is not this shell's.
+    script.push_str("{ timeout ");
+    script.push_str(START_LIMIT_S);
+    script.push_str(" cmd activity start -W -n ");
     // The looked-up one is a component name, a single word: unquoted, the shell expands it.
-    start.push(activity.map_or("$a".to_string(), sh_quote));
-    start.extend(["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", "0x10200000"].iter().map(|s| sh_quote(s)));
+    script.push_str(&activity.map_or("$a".to_string(), sh_quote));
+    // As a launcher starts it: a new task (its own, when it has one, brought to the front). Stopped,
+    // that task is cleared too: what another app shows in it (Settings' Default apps) outlives
+    // the stop, and would be what comes to the front.
+    script.push_str(" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x1020");
+    script.push_str(if o.stop_app || o.clear_state { "8000" } else { "0000" });
     for (k, v) in &o.arguments {
         let flag = match v.as_str() {
             "true" | "false" => "--ez",
             v if v.parse::<i32>().is_ok() && (v == "0" || !v.starts_with('0')) => "--ei",
             _ => "--es",
         };
-        start.extend([sh_quote(flag), sh_quote(k), sh_quote(v)]);
+        for word in [flag, k, v] {
+            script.push(' ');
+            script.push_str(&sh_quote(word));
+        }
     }
-    script.push_str(&start.join(" "));
+    script.push_str(" </dev/null; echo \"start-exit $?\"; } 2>&1 | while IFS= read -r l; do case $l in 'start-exit '*) c=${l#start-exit }; [ $c = 124 ] && c=0; exit $c;; *) echo \"$l\";; esac; done");
     script
 }
+
+/// How long `am start -W` may take, in seconds. A slow emulator's first start takes 8 to 12.
+const START_LIMIT_S: &str = "30";
 
 /// The largest file addMedia sends through the adb server from memory; a bigger one (a long
 /// video) goes by `adb push`, which streams it.
@@ -703,7 +726,7 @@ impl AndroidDevice {
         loop {
             let (w, now_seq) = match first.take() {
                 Some(seen) => seen,
-                None => self.windows(seq, deadline)?,
+                None => self.windows(seq, deadline, false)?,
             };
             if w.iter().any(|w| w["pkg"] == app && w["active"] == true) {
                 return Ok(());
@@ -721,13 +744,17 @@ impl AndroidDevice {
 
     /// The windows on screen, without their nodes, and the agent's event count. With `after`
     /// (an earlier count) the agent first waits for an event after it, at most until
-    /// `deadline` or CHANGE_WAIT.
-    fn windows(&mut self, after: Option<u64>, deadline: Instant) -> Result<(Vec<Value>, Option<u64>)> {
+    /// `deadline` or CHANGE_WAIT. `keyboard_gone`: that again until no keyboard is shown, up to
+    /// `deadline`.
+    fn windows(&mut self, after: Option<u64>, deadline: Instant, keyboard_gone: bool) -> Result<(Vec<Value>, Option<u64>)> {
         let mut req = req("windows", []);
         if let Some(seq) = after {
-            let wait = deadline.saturating_duration_since(Instant::now()).min(CHANGE_WAIT);
+            let left = deadline.saturating_duration_since(Instant::now());
             req["after"] = json!(seq);
-            req["waitMs"] = json!(wait.as_millis() as u64);
+            req["waitMs"] = json!(left.min(CHANGE_WAIT).as_millis() as u64);
+            if keyboard_gone {
+                req["gone"] = json!(left.as_millis() as u64);
+            }
         }
         let mut r = self.call(req)?;
         let seq = r["seq"].as_u64();
@@ -1093,7 +1120,7 @@ impl Device for AndroidDevice {
     /// The windows say whether a keyboard is up (a few ms); only when none is does a field's
     /// focus need a whole read past the cache (the keyboard's keys and all).
     fn await_keyboard(&mut self, wait: Duration, poll: Duration) -> Result<()> {
-        let (w, seq) = self.windows(None, Instant::now())?;
+        let (w, seq) = self.windows(None, Instant::now(), false)?;
         if has_keyboard(&w) {
             self.keyboard_up = Some((self.requests, seq));
             return Ok(());
@@ -1110,7 +1137,7 @@ impl Device for AndroidDevice {
                 if let Some(seq) = seen.take() {
                     return Ok((true, seq));
                 }
-                let (w, seq) = dev.borrow_mut().windows(after, deadline)?;
+                let (w, seq) = dev.borrow_mut().windows(after, deadline, true)?;
                 Ok((has_keyboard(&w), seq))
             },
             || dev.borrow_mut().press_key(Key::Back),
@@ -1137,9 +1164,15 @@ impl Device for AndroidDevice {
             Orientation::LandscapeRight => 3,
         };
         self.exec_ok(&["cmd", "settings", "put", "system", "accelerometer_rotation", "0"])?;
-        self.exec_ok(&["cmd", "settings", "put", "system", "user_rotation", &rot.to_string()])?;
         let deadline = Instant::now() + Duration::from_secs(5);
+        let mut ask = Instant::now();
         loop {
+            // Again each half second: as auto-rotation goes off, Android 12 to 14 at times put the
+            // rotation the screen has back over the one asked for.
+            if Instant::now() >= ask {
+                self.exec_ok(&["cmd", "settings", "put", "system", "user_rotation", &rot.to_string()])?;
+                ask = Instant::now() + Duration::from_millis(500);
+            }
             self.refresh_info()?;
             if self.rotation == rot {
                 return Ok(());
@@ -1258,7 +1291,8 @@ impl Device for AndroidDevice {
             self.exec_ok(&["cmd", "statusbar", "expand-notifications"])?;
             std::thread::sleep(Duration::from_millis(250));
             let focus = self.exec_ok(&["sh", "-c", "dumpsys window | grep mCurrentFocus"])?;
-            if focus.contains("NotificationShade") {
+            // Up to Android 10 the shade is the status bar's own window, focused only when open.
+            if focus.contains("NotificationShade") || focus.contains(" StatusBar}") {
                 return Ok(());
             }
             if std::time::Instant::now() >= deadline {
@@ -1272,7 +1306,13 @@ impl Device for AndroidDevice {
             Some(v) => v,
             None => !self.dark_mode()?,
         };
-        self.exec_ok(&["cmd", "uimode", "night", if on { "yes" } else { "no" }]).map(|_| ())
+        // It answers with the mode it has then. Android 10 does not let the shell change it, and
+        // says so by that alone.
+        let now = self.exec_ok(&["cmd", "uimode", "night", if on { "yes" } else { "no" }])?;
+        if now.contains(if on { "Night mode: no" } else { "Night mode: yes" }) {
+            bail!("the device did not change dark mode: it can be set from Android 11 on");
+        }
+        Ok(())
     }
 
     fn dark_mode(&mut self) -> Result<bool> {
@@ -1286,7 +1326,8 @@ impl Device for AndroidDevice {
         let child = self
             .adb
             .command()
-            .args(["shell", "screenrecord", "--bit-rate", "4000000", "/sdcard/presto-recording.mp4"])
+            // Not over an earlier one: its size says when this one has begun (stop_recording_script).
+            .args(["shell", &format!("rm -f {RECORDING}; exec screenrecord --bit-rate 4000000 {RECORDING}")])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -1297,18 +1338,26 @@ impl Device for AndroidDevice {
 
     fn stop_recording(&mut self) -> Result<()> {
         let (mut child, path) = self.recording.take().ok_or_else(|| anyhow!("no recording is running"))?;
-        let _ = self.exec(&["pkill", "-INT", "screenrecord"]);
+        let _ = self.exec(&["sh", "-c", &stop_recording_script(RECORDING)]);
         let _ = child.wait();
         // The adb shell ends when screenrecord has written the file and exited; what is left is
         // to make sure it is gone (one look, then up to 1 s), not a fixed 300 ms after it.
         if self.exec(&["pidof", "screenrecord"]).is_ok_and(|(code, _)| code == 0) {
             let _ = self.exec(&["sh", "-c", "for i in $(seq 50); do pidof screenrecord >/dev/null || exit 0; sleep 0.02; done"]);
         }
-        self.adb.run(&["pull", "/sdcard/presto-recording.mp4", &path.to_string_lossy()])?;
-        let _ = self.exec(&["rm", "/sdcard/presto-recording.mp4"]);
+        self.adb.run(&["pull", RECORDING, &path.to_string_lossy()])?;
+        let _ = self.exec(&["rm", RECORDING]);
         Ok(())
     }
 }
+
+/// Stops screenrecord once it has written to `file` (its first frame is in: up to 5 s), as one
+/// stopped before leaves no video.
+pub fn stop_recording_script(file: &str) -> String {
+    format!("for i in $(seq 100); do [ -s {file} ] && break; sleep 0.05; done; pkill -INT screenrecord")
+}
+
+const RECORDING: &str = "/sdcard/presto-recording.mp4";
 
 /// Android KeyEvent codes.
 pub fn keycode(k: Key) -> i32 {

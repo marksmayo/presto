@@ -134,6 +134,24 @@ fn hide_keyboard_fails_on_a_keyboard_that_stays() {
 }
 
 #[test]
+fn hide_keyboard_presses_back_again_when_the_first_did_nothing() {
+    // Android 12: Gboard at times takes the first Back itself, and stayed up for the whole limit.
+    let presses = std::cell::Cell::new(0);
+    let shown = |_: Option<u64>, _: Instant| {
+        std::thread::sleep(Duration::from_millis(5));
+        Ok((presses.get() < 2, Some(1)))
+    };
+    let back = || {
+        presses.set(presses.get() + 1);
+        Ok(())
+    };
+    let began = Instant::now();
+    presto::android_device::close_keyboard(shown, back, Duration::from_millis(100)).unwrap();
+    assert_eq!(presses.get(), 2);
+    assert!(began.elapsed() >= Duration::from_millis(100), "not before the first had its whole limit");
+}
+
+#[test]
 fn hide_keyboard_without_a_keyboard_presses_nothing() {
     let pressed = std::cell::Cell::new(false);
     let none = |_: Option<u64>, _: Instant| Ok((false, Some(1)));
@@ -148,6 +166,70 @@ fn hide_keyboard_without_a_keyboard_presses_nothing() {
 fn launch(clear_state: bool) -> String {
     let o = presto::device::LaunchOptions { clear_state, stop_app: true, ..Default::default() };
     presto::android_device::launch_script("com.app", Some("com.app/.Main"), &o)
+}
+
+/// Runs a launch script with a `cmd` whose `activity start` is `start`, and a `timeout` that is up
+/// after 0.2 s: its exit code and output.
+#[cfg(unix)]
+fn run_launch(start: &str) -> (Option<i32>, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    for (name, body) in [
+        ("cmd", format!("case \"$2\" in start) echo 'Starting: Intent'; {start};; esac")),
+        ("timeout", "shift; \"$@\" & p=$!; { sleep 0.2; kill $p 2>/dev/null && echo up > \"${0%/*}/up\"; } & wait $p; c=$?; wait; [ -e \"${0%/*}/up\" ] && exit 124; exit $c".to_string()),
+        ("dumpsys", String::new()),
+        ("pidof", "exit 1".to_string()),
+    ] {
+        let path = dir.path().join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let path = format!("{}:{}", dir.path().display(), std::env::var("PATH").unwrap());
+    let out = std::process::Command::new("sh").arg("-c").arg(launch(false)).env("PATH", path).output().unwrap();
+    (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[test]
+#[cfg(unix)]
+fn a_start_android_never_reports_the_end_of_is_taken_as_started() {
+    // Android 14: `start -W` at times never returned (600 s and more) though the app was up, and
+    // the launch waited for it with no end. The app's window is waited for next all the same.
+    let began = Instant::now();
+    let (code, out) = run_launch("exec sleep 5");
+    assert!(began.elapsed() < Duration::from_secs(4), "waited {:?}", began.elapsed());
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("Starting: Intent"), "{out}");
+    // Nor when the system holds on to the start's output and input past its end, as it does then
+    // (they are passed to it): read to their end, they would be waited for as long.
+    let began = Instant::now();
+    let (code, out) = run_launch("sleep 5 & exec sleep 5");
+    assert!(began.elapsed() < Duration::from_secs(4), "waited {:?} for the output", began.elapsed());
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("Starting: Intent"), "{out}");
+    // A start that fails still says so, and one that ends is as before.
+    let (code, out) = run_launch("echo 'Error: no such activity' >&2; exit 1");
+    assert_eq!(code, Some(1));
+    assert!(out.contains("Error: no such activity"), "{out}");
+    assert_eq!(run_launch("exit 0").0, Some(0));
+}
+
+#[test]
+fn a_launch_that_stops_the_app_leaves_nothing_of_its_task_on_top() {
+    // Another app's screen the app had opened in its own task (Settings' Default apps) outlives
+    // the stop, and the start only brought that task back to the front, that screen on top.
+    let flags = |o: presto::device::LaunchOptions| {
+        let script = presto::android_device::launch_script("com.app", Some("com.app/.Main"), &o);
+        let at = script.find(" -f ").unwrap_or_else(|| panic!("{script}")) + 4;
+        let flags = script[at..].split([' ', ';']).next().unwrap().trim_matches('\'').trim_start_matches("0x").to_string();
+        u32::from_str_radix(&flags, 16).unwrap()
+    };
+    let (new_task, clear_task) = (0x1000_0000, 0x8000);
+    let stopped = flags(presto::device::LaunchOptions { stop_app: true, ..Default::default() });
+    let cleared = flags(presto::device::LaunchOptions { stop_app: false, clear_state: true, ..Default::default() });
+    let kept = flags(presto::device::LaunchOptions { stop_app: false, ..Default::default() });
+    assert_eq!(stopped & (new_task | clear_task), new_task | clear_task);
+    assert_eq!(cleared & (new_task | clear_task), new_task | clear_task);
+    assert_eq!(kept & (new_task | clear_task), new_task, "an app not stopped is left where it was");
 }
 
 #[test]
@@ -677,4 +759,24 @@ fn a_launch_that_cannot_tell_the_apk_apart_lists_the_permissions_every_time() {
     assert!(script.contains("[ \"$m\" -a \"$k\" = \"$m\" ]") && script.contains("[ \"$m\" ]&&echo"), "{script}");
     // A stop launch lists the ungranted ones, which change with each run: not cached.
     assert!(!launch(false).contains(".pp-"), "{}", launch(false));
+}
+
+#[test]
+#[cfg(unix)]
+fn a_recording_is_stopped_only_once_it_has_been_written_to() {
+    // Stopped before its first frame, screenrecord leaves a file that is no video: on a slow
+    // Android 14 emulator, 1.5 s after it was started.
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("clip.mp4");
+    std::fs::write(&file, "").unwrap();
+    let pkill = dir.path().join("pkill");
+    std::fs::write(&pkill, format!("#!/bin/sh\n[ -s {} ] && echo \"written $*\" || echo \"empty $*\"\n", file.display())).unwrap();
+    std::fs::set_permissions(&pkill, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", dir.path().display(), std::env::var("PATH").unwrap());
+    let stop = std::process::Command::new("sh").arg("-c").arg(presto::android_device::stop_recording_script(&file.to_string_lossy())).env("PATH", path).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    std::fs::write(&file, "ftyp").unwrap();
+    let out = String::from_utf8(stop.wait_with_output().unwrap().stdout).unwrap();
+    assert_eq!(out, "written -INT screenrecord\n");
 }

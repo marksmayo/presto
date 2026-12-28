@@ -11,6 +11,12 @@ use std::time::{Duration, Instant};
 #[path = "common/location.rs"]
 mod location;
 use location::gps_fix;
+#[path = "common/settings.rs"]
+mod settings;
+use settings::{internet_row, sdk};
+#[path = "common/speed.rs"]
+mod speed;
+use speed::{check, held};
 
 fn device() -> Option<AndroidDevice> {
     let serial = std::env::var("PRESTO_DEVICE").ok()?;
@@ -36,18 +42,20 @@ const SETTINGS: &str = "appId: com.android.settings\n---\n";
 #[test]
 fn launch_tap_and_back_in_settings() {
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(
         &mut d,
-        &format!("{SETTINGS}- launchApp\n- tapOn: Network & internet\n- assertVisible: Internet\n- back\n- assertVisible: Network & internet\n"),
+        &format!("{SETTINGS}- launchApp\n- tapOn: Network & internet\n- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"),
     );
 }
 
 #[test]
 fn a_tap_that_opens_a_screen_returns_quickly() {
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(&mut d, &format!("{SETTINGS}- launchApp\n"));
     let start = Instant::now();
-    passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet\n- assertVisible: Internet\n- back\n"));
+    passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet\n- assertVisible: {internet}\n- back\n"));
     assert!(start.elapsed() < Duration::from_secs(5), "took {:?}", start.elapsed());
 }
 
@@ -91,10 +99,18 @@ fn keys_swipes_and_screenshots_work() {
 #[test]
 fn dark_mode_and_orientation_change_and_restore() {
     let Some(mut d) = device() else { return };
-    passes(
+    let r = run(
         &mut d,
         &format!("{SETTINGS}- setDarkMode: true\n- assertDarkMode\n- setDarkMode: false\n- assertLightMode\n- setOrientation: LANDSCAPE_LEFT\n- setOrientation: PORTRAIT\n"),
     );
+    if r.status != FlowStatus::Passed {
+        // Whether the screen did not turn, or it did and the agent was told otherwise.
+        let system = "cmd uimode night yes; cmd uimode night; settings get secure ui_night_mode; cmd uimode night no; settings get system user_rotation; settings get system accelerometer_rotation; dumpsys window displays | grep -iE 'mCurrentFocus|rotation' | head -40; dumpsys display | grep -E 'mBaseDisplayInfo|mOverrideDisplayInfo' | cut -c1-400";
+        let system = d.adb().shell(system).unwrap();
+        let agent = presto::device::Device::screen_rect(&mut d);
+        d.adb().shell("settings put system user_rotation 0").unwrap();
+        panic!("{:?}\nthe agent's screen: {agent:?}\nthe system's:\n{system}", r.error);
+    }
 }
 
 #[test]
@@ -137,7 +153,7 @@ fn open_notifications_pulls_down_the_shade_and_drag_and_drop_runs() {
     let Some(mut d) = device() else { return };
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- openNotifications\n"));
     let windows = d.exec(&["sh", "-c", "dumpsys window | grep mCurrentFocus"]).unwrap().1;
-    let shade = windows.lines().any(|l| l.contains("mCurrentFocus") && l.contains("NotificationShade"));
+    let shade = windows.lines().any(|l| l.contains("mCurrentFocus") && (l.contains("NotificationShade") || l.contains(" StatusBar}")));
     d.exec(&["cmd", "statusbar", "collapse"]).unwrap();
     assert!(shade, "the notification shade has focus: {windows}");
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- dragAndDrop:\n    from: Network & internet\n    to:\n      point: 50%,80%\n    holdDuration: 300\n    duration: 300\n"));
@@ -160,17 +176,19 @@ fn erasing_a_whole_field_takes_about_as_long_as_typing_it_and_typing_goes_on() {
     // what typing them did, not a settle's timeout or more. Measured against the typing in the
     // same run, the bound holds on a loaded emulator too, where both slow down alike.
     let Some(mut d) = device() else { return };
-    let r = run(
-        &mut d,
-        &format!("{SETTINGS}- launchApp\n- tapOn: Search Settings\n- inputText: brightness level\n- eraseText: 16\n- inputText: dark\n- assertVisible: dark\n- assertNotVisible: brightness level\n- hideKeyboard\n- back\n"),
-    );
-    let steps: Vec<String> = r.steps.iter().map(|s| format!("{} {:?}", s.name, s.duration)).collect();
-    assert_eq!(r.status, FlowStatus::Passed, "{:?}\n{}", r.error, steps.join("\n"));
-    let took = |name: &str| r.steps.iter().find(|s| s.name.starts_with(name)).unwrap_or_else(|| panic!("{}", steps.join("
-"))).duration;
-    let (typing, erase) = (took("Input text brightness level"), took("EraseText"));
-    eprintln!("typing 16: {typing:?}, erasing 16: {erase:?}");
-    assert!(erase < typing * 2 + Duration::from_millis(500), "erasing 16 took {erase:?}, typing them {typing:?}\n{}", steps.join("\n"));
+    let sdk = sdk(d.adb());
+    check(sdk, || {
+        let r = run(
+            &mut d,
+            &format!("{SETTINGS}- launchApp\n- tapOn: Search Settings\n- inputText: brightness level\n- eraseText: 16\n- inputText: dark\n- assertVisible: dark\n- assertNotVisible: brightness level\n- hideKeyboard\n- back\n"),
+        );
+        let steps: Vec<String> = r.steps.iter().map(|s| format!("{} {:?}", s.name, s.duration)).collect();
+        assert_eq!(r.status, FlowStatus::Passed, "{:?}\n{}", r.error, steps.join("\n"));
+        let took = |name: &str| r.steps.iter().find(|s| s.name.starts_with(name)).unwrap_or_else(|| panic!("{}", steps.join("\n"))).duration;
+        let (typing, erase) = (took("Input text brightness level"), took("EraseText"));
+        eprintln!("typing 16: {typing:?}, erasing 16: {erase:?}");
+        held(erase < typing * 2 + Duration::from_millis(500), format!("erasing 16 took {erase:?}, typing them {typing:?}\n{}", steps.join("\n")))
+    });
 }
 
 #[test]
@@ -247,15 +265,18 @@ fn launch_app_grants_the_apps_runtime_permissions_and_passes_arguments() {
 #[test]
 fn waiting_for_an_element_asks_the_agent_when_something_changed_not_every_10_ms() {
     let Some(mut d) = device() else { return };
-    passes(&mut d, &format!("{SETTINGS}- launchApp\n"));
-    let flow = parse_flow(&format!("{SETTINGS}- assertVisible: Nothing called this\n"), None).unwrap();
-    let opts = RunOptions { lookup_timeout: Duration::from_secs(1), ..Default::default() };
-    let before = d.requests();
-    let r = Runner::new(&mut d, opts).run_flow(&flow);
-    assert_eq!(r.status, FlowStatus::Failed);
-    let sent = d.requests() - before;
-    // Polling every 10 ms sent 40-70 requests in a second, each a full read of the screen.
-    assert!(sent <= 20, "{sent} requests in a 1 s wait");
+    let sdk = sdk(d.adb());
+    check(sdk, || {
+        passes(&mut d, &format!("{SETTINGS}- launchApp\n"));
+        let flow = parse_flow(&format!("{SETTINGS}- assertVisible: Nothing called this\n"), None).unwrap();
+        let opts = RunOptions { lookup_timeout: Duration::from_secs(1), ..Default::default() };
+        let before = d.requests();
+        let r = Runner::new(&mut d, opts).run_flow(&flow);
+        assert_eq!(r.status, FlowStatus::Failed);
+        let sent = d.requests() - before;
+        // Polling every 10 ms sent 40-70 requests in a second, each a full read of the screen.
+        held(sent <= 20, format!("{sent} requests in a 1 s wait"))
+    });
 }
 
 #[test]
@@ -287,19 +308,17 @@ fn hide_keyboard_with_the_keyboard_up_asks_only_about_windows() {
     // It read the whole screen past the cache (the keyboard's keys and all) only to learn a
     // keyboard was up, which the windows it asks for next say.
     let Some(mut d) = device() else { return };
-    passes(&mut d, &format!("{SETTINGS}- launchApp
-- tapOn: Search settings
-- inputText: wifi
-"));
-    let before = d.requests();
-    let start = Instant::now();
-    passes(&mut d, &format!("{SETTINGS}- hideKeyboard
-"));
-    let (sent, took) = (d.requests() - before, start.elapsed());
-    passes(&mut d, &format!("{SETTINGS}- back
-"));
-    eprintln!("hideKeyboard: {sent} requests, {took:?}");
-    assert!(sent <= 3, "{sent} requests to hide the keyboard");
+    let sdk = sdk(d.adb());
+    check(sdk, || {
+        passes(&mut d, &format!("{SETTINGS}- launchApp\n- tapOn: Search settings\n- inputText: wifi\n"));
+        let before = d.requests();
+        let start = Instant::now();
+        passes(&mut d, &format!("{SETTINGS}- hideKeyboard\n"));
+        let (sent, took) = (d.requests() - before, start.elapsed());
+        passes(&mut d, &format!("{SETTINGS}- back\n"));
+        eprintln!("hideKeyboard: {sent} requests, {took:?}");
+        held(sent <= 3, format!("{sent} requests to hide the keyboard"))
+    });
 }
 
 #[test]
@@ -331,17 +350,16 @@ fn text_no_key_can_type_without_a_focused_field_still_fails_the_step() {
 fn a_long_press_and_a_drag_each_go_with_their_settle() {
     let Some(mut d) = device() else { return };
     passes(&mut d, &format!("{SETTINGS}- launchApp\n"));
-    // On the status bar, where they do nothing.
+    // In the middle of Settings: on the status bar they open Quick Settings on Android 18, which
+    // stayed open over the next tests.
     let steps = [
-        "longPressOn:\n    point: 50%,1%",
-        "dragAndDrop:\n    from:\n      point: 40%,1%\n    to:\n      point: 60%,1%\n    holdDuration: 100\n    duration: 100",
+        "longPressOn:\n    point: 50%,50%",
+        "dragAndDrop:\n    from:\n      point: 40%,50%\n    to:\n      point: 60%,50%\n    holdDuration: 100\n    duration: 100",
     ];
     for step in steps {
         let before = d.requests();
         passes(&mut d, &format!("{SETTINGS}- {step}\n"));
         let sent = d.requests() - before;
-        // A press or drag there can pull the notification shade down: closed for the next test.
-        d.exec(&["cmd", "statusbar", "collapse"]).unwrap();
         assert_eq!(sent, 1, "{step}");
     }
 }
@@ -377,11 +395,12 @@ fn a_tap_on_an_element_checks_taps_and_settles_in_one_request_after_the_lookup()
     // It was the lookup's read, a fresh read shipped whole to be compared on the host, then the
     // tap and its settle.
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- assertVisible: Network & internet\n"));
     let before = d.requests();
     passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet\n"));
     let sent = d.requests() - before;
-    passes(&mut d, &format!("{SETTINGS}- assertVisible: Internet\n- back\n- assertVisible: Network & internet\n"));
+    passes(&mut d, &format!("{SETTINGS}- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"));
     assert_eq!(sent, 2, "requests for a tapOn");
 }
 
@@ -390,42 +409,51 @@ fn a_lookup_right_after_a_settle_reads_the_screen_the_settle_brought() {
     // Each lookup after an action was a request of its own, for the screen the settle had just
     // waited on.
     let Some(mut d) = device() else { return };
-    passes(&mut d, &format!("{SETTINGS}- launchApp
+    let sdk = sdk(d.adb());
+    check(sdk, || {
+        let internet = internet_row(d.adb());
+        passes(&mut d, &format!("{SETTINGS}- launchApp
 - assertVisible: Network & internet
 "));
-    let before = d.requests();
-    passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet
-- assertVisible: Internet
+        let before = d.requests();
+        passes(&mut d, &format!("{SETTINGS}- tapOn: Network & internet
+- assertVisible: {internet}
 - back
 - assertVisible: Network & internet
 "));
-    let sent = d.requests() - before;
-    // The lookup, the check with the tap and its settle (bringing the screen), the Back with its
-    // settle (the same).
-    assert_eq!(sent, 3, "requests for tapOn, assertVisible, back, assertVisible");
+        let sent = d.requests() - before;
+        // The lookup, the check with the tap and its settle (bringing the screen), the Back with its
+        // settle (the same).
+        held(sent == 3, format!("{sent} requests for tapOn, assertVisible, back, assertVisible, not 3"))
+    });
 }
 
 #[test]
 fn a_screen_that_changed_since_the_lookup_is_not_tapped() {
     use presto::device::Device;
     let Some(mut d) = device() else { return };
-    passes(&mut d, &format!("{SETTINGS}- launchApp\n- assertVisible: Network & internet\n"));
-    let screen = d.screen().unwrap();
-    let i = screen.elements.iter().position(|e| e.text == "Network & internet").unwrap();
-    let (x, y) = screen.elements[i].bounds.center();
-    let mut changed = screen.clone();
-    let mut elements = changed.elements.to_vec();
-    elements[i].text.push_str(" (changed)");
-    changed.elements = elements.into();
-    let untapped = d.tap_if_unchanged_and_settle(&changed, x, y, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
-    let now = untapped.expect_err("tapped on a screen that changed");
-    assert!(now.elements.iter().any(|e| e.text == "Network & internet"), "the screen as it is now");
-    passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- assertNotVisible: Internet\n"));
-    // The same screen as the lookup's: tapped, and the settle went with it.
-    let tapped = d.tap_if_unchanged_and_settle(&screen, x, y, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
-    let Ok(settled) = tapped else { panic!("not tapped on the lookup's own screen") };
-    assert!(settled.changed);
-    passes(&mut d, &format!("{SETTINGS}- assertVisible: Internet\n- back\n- assertVisible: Network & internet\n"));
+    let sdk = sdk(d.adb());
+    check(sdk, || {
+        let internet = internet_row(d.adb());
+        passes(&mut d, &format!("{SETTINGS}- launchApp\n- assertVisible: Network & internet\n"));
+        let screen = d.screen().unwrap();
+        let i = screen.elements.iter().position(|e| e.text == "Network & internet").unwrap();
+        let (x, y) = screen.elements[i].bounds.center();
+        let mut changed = screen.clone();
+        let mut elements = changed.elements.to_vec();
+        elements[i].text.push_str(" (changed)");
+        changed.elements = elements.into();
+        let untapped = d.tap_if_unchanged_and_settle(&changed, x, y, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
+        let now = untapped.expect_err("tapped on a screen that changed");
+        assert!(now.elements.iter().any(|e| e.text == "Network & internet"), "the screen as it is now");
+        passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- assertNotVisible: {internet}\n"));
+        // The same screen as the lookup's: tapped, and the settle went with it.
+        let tapped = d.tap_if_unchanged_and_settle(&screen, x, y, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
+        let Ok(settled) = tapped else { panic!("not tapped on the lookup's own screen") };
+        passes(&mut d, &format!("{SETTINGS}- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"));
+        // The tap worked, as the title shows; on a slow device nothing had changed in 300 ms.
+        held(settled.changed, "the settle ended before the tap changed anything")
+    });
 }
 
 #[test]
@@ -625,6 +653,25 @@ fn set_location_keeps_the_location_current_for_an_app_that_watches_late() {
     assert!(age < 3.0, "the fix is {age:.1} s old");
 }
 
+/// A `dumpsys input` event's time, in ms since boot (Android 11: before the dump).
+fn event_ms(line: &str) -> f64 {
+    if let Some((_, age)) = line.split_once(", age=").filter(|_| !line.contains("eventTime=")) {
+        return -age.trim_end_matches("ms").parse::<f64>().unwrap();
+    }
+    let ns = line.split("eventTime=").nth(1).and_then(|t| t.split(',').next()).and_then(|t| t.trim_end_matches("ns").parse::<f64>().ok());
+    ns.unwrap_or_else(|| panic!("no event time in ns in `{line}`")) / 1e6
+}
+
+#[test]
+fn an_event_time_is_read_with_its_unit_and_without() {
+    assert_eq!(event_ms("MotionEvent(deviceId=-1, eventTime=258822000000, source=TOUCHSCREEN, action=DOWN)"), 258822.0);
+    // Android 18.
+    assert_eq!(event_ms("MotionEvent(deviceId=-1, eventTime=258822000000ns, source=TOUCHSCREEN, action=DOWN)"), 258822.0);
+    // Android 11 says only how long ago each was: the later of two is the greater.
+    let (first, second) = ("MotionEvent(deviceId=-1, action=DOWN), policyFlags=0x6b000000, age=1556ms", "MotionEvent(deviceId=-1, action=DOWN), policyFlags=0x6b000000, age=1456ms");
+    assert_eq!(event_ms(second) - event_ms(first), 100.0);
+}
+
 /// When the device got the last `n` touches down, in ms since boot (`dumpsys input`'s queue).
 fn last_downs(d: &AndroidDevice, n: usize) -> Vec<f64> {
     let dump = d.adb().shell("dumpsys input").unwrap();
@@ -632,7 +679,7 @@ fn last_downs(d: &AndroidDevice, n: usize) -> Vec<f64> {
     let downs: Vec<f64> = queue
         .lines()
         .filter(|l| l.contains("MotionEvent(") && l.contains("action=DOWN"))
-        .map(|l| l.split("eventTime=").nth(1).unwrap().split(',').next().unwrap().parse::<f64>().unwrap() / 1e6)
+        .map(event_ms)
         .collect();
     downs[downs.len().saturating_sub(n)..].to_vec()
 }
@@ -642,11 +689,11 @@ fn a_double_tap_reaches_the_device_its_interval_apart() {
     // Each tap was held back to go with what came next: the first then went out only with the
     // second, ~5 ms before it, under the 40 ms a double tap needs between its taps.
     let Some(mut d) = device() else { return };
-    passes(&mut d, &format!("{SETTINGS}- launchApp\n"));
+    passes(&mut d, &format!("{SETTINGS}- pressKey: Home\n"));
     let r = presto::device::Device::screen_rect(&mut d).unwrap();
-    // The status bar takes a tap without doing anything (a tenth down was Settings' search bar,
-    // which stayed open for the next test).
-    let (x, y) = (r.width() / 2, 10);
+    // The home screen's empty middle does nothing with taps. The status bar opens Quick Settings at
+    // a double tap on Android 18, and a tenth down Settings' search opened: over the next tests.
+    let (x, y) = (r.width() / 2, r.height() * 2 / 5);
     presto::device::Device::taps(&mut d, x, y, 2, Duration::from_millis(100)).unwrap();
     presto::device::Device::settle(&mut d, Duration::from_millis(300), Duration::from_secs(5)).unwrap();
     let downs = last_downs(&d, 2);
@@ -660,6 +707,7 @@ fn a_read_with_nothing_happened_since_the_last_one_gives_that_tree_back() {
     // the whole screen and the host parse it, though no event had come in between.
     use presto::device::Device;
     let Some(mut d) = device() else { return };
+    let internet = internet_row(d.adb());
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- assertVisible: Network & internet\n"));
     // A status bar clock ticking over between two reads is an event: a few tries.
     let same = (0..5).any(|_| {
@@ -667,9 +715,14 @@ fn a_read_with_nothing_happened_since_the_last_one_gives_that_tree_back() {
         let b = d.screen().unwrap();
         std::sync::Arc::ptr_eq(&a.elements, &b.elements)
     });
-    assert!(same, "every second read was a new dump");
+    // Compose sends no event when it changes, so a screen with any is read anew each time: Settings'
+    // own on Android 17.
+    let screen = d.screen().unwrap();
+    let compose = screen.elements.iter().any(|e| e.class.starts_with("androidx.compose") || e.class.contains("ComposeView"));
+    let classes: std::collections::BTreeSet<&str> = screen.elements.iter().map(|e| &*e.class).collect();
+    assert_eq!(same, !compose, "a second read gave the first's tree back: {same}; on screen: {classes:?}");
     // What happens after is seen.
-    passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- tapOn: Network & internet\n- assertVisible: Internet\n- back\n- assertVisible: Network & internet\n"));
+    passes(&mut d, &format!("{SETTINGS}- assertVisible: Network & internet\n- tapOn: Network & internet\n- assertVisible: {internet}\n- back\n- assertVisible: Network & internet\n"));
 }
 
 /// Busy loops on every core of the device, as a slow CI emulator is (software rendering):

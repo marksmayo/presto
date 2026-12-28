@@ -328,13 +328,14 @@ final class Input implements Runnable {
      */
     private void awaitInputFocus() {
         long start = SystemClock.uptimeMillis();
-        while (true) {
-            AccessibilityNodeInfo focus = ua.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-            boolean editable = focus != null && focus.isEditable();
-            boolean webView = focus != null && focus.getClassName() != null && "android.webkit.WebView".contentEquals(focus.getClassName());
-            if (Pace.canType(editable, webView, SystemClock.uptimeMillis() - start)) return;
-            Util.sleep(5);
-        }
+        while (!canType(ua, SystemClock.uptimeMillis() - start)) Util.sleep(5);
+    }
+
+    static boolean canType(UiAutomation ua, long waitedMs) {
+        AccessibilityNodeInfo focus = ua.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        boolean editable = focus != null && focus.isEditable();
+        boolean webView = focus != null && focus.getClassName() != null && "android.webkit.WebView".contentEquals(focus.getClassName());
+        return Pace.canType(editable, webView, waitedMs);
     }
 
     private boolean insert(String s) {

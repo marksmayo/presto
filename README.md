@@ -66,7 +66,7 @@ JUnit / HTML / JSON / Allure reports, videos, variable values masked in reports,
 devices, and a restart of the device agent if it dies mid-run. `bench/features.json` lists every feature, against maestro-runner and
 speedrun, with the reason behind each partial or missing one.
 
-Android devices and emulators, iOS simulators (`--platform ios`, on a Mac with Xcode; not real
+Android devices and emulators (Android 11 or later), iOS simulators (`--platform ios`, on a Mac with Xcode; not real
 iPhones yet), and web pages in Chrome (`--platform web`, headless unless `--headed`). Runs on Windows (natively), Linux and macOS. On iOS, what a simulator does not
 have is not supported, as in Maestro: airplane mode, the Back key, the volume keys; the camera and
 notification permissions are the app's to ask for (simctl cannot set them).
