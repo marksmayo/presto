@@ -30,8 +30,10 @@ fn the_agent_starts_and_answers_a_ping() {
 #[test]
 fn the_screen_lists_windows_and_visible_nodes() {
     let Some(adb) = device() else { return };
-    adb.shell("input keyevent KEYCODE_HOME").unwrap();
     let mut agent = AndroidAgent::start(&adb).unwrap();
+    // Read once the home screen has settled, as after any key presto presses: read at once, it
+    // was at times a window with nothing drawn in it yet (Android 18).
+    agent.client().call(json!({"op": "key", "code": 3, "then": {"op": "settle", "quiet": 80, "nochange": 1000, "timeout": 5000}})).unwrap();
     let reply = agent.client().call(json!({"op": "screen"})).unwrap();
     let nodes = reply["nodes"].as_array().unwrap();
     assert!(!reply["windows"].as_array().unwrap().is_empty());
