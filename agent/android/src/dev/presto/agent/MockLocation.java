@@ -2,14 +2,11 @@ package dev.presto.agent;
 
 import android.location.Location;
 import android.os.Build;
-import android.os.IBinder;
 import android.os.SystemClock;
 
 import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.util.Locale;
 
 /**
@@ -38,8 +35,7 @@ final class MockLocation implements Runnable {
         if (!ready) {
             run(false, "appops", "set", "com.android.shell", "android:mock_location", "allow");
             if (Build.VERSION.SDK_INT < 31) {
-                IBinder binder = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "location");
-                service = Class.forName("android.location.ILocationManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, binder);
+                service = Clipboard.service("location", "android.location.ILocationManager");
             }
             for (String p : PROVIDERS) {
                 if (service != null) {
@@ -110,36 +106,13 @@ final class MockLocation implements Runnable {
 
     /** A test provider call of Android 11's location service. */
     private void call(String name, String provider, Class<?> type, Object value) throws Exception {
-        for (Method m : service.getClass().getMethods()) {
-            if (!m.getName().equals(name)) continue;
-            Class<?>[] types = m.getParameterTypes();
-            Object[] args = new Object[types.length];
-            // By type, as the clipboard's: the provider, the calling package, then nulls.
-            int strings = 0;
-            for (int i = 0; i < types.length; i++) {
-                if (types[i] == type) {
-                    args[i] = value;
-                } else if (types[i] == String.class) {
-                    args[i] = strings == 0 ? provider : strings == 1 ? "com.android.shell" : null;
-                    strings++;
-                }
-            }
-            m.invoke(service, args);
-            return;
-        }
-        throw new NoSuchMethodException("ILocationManager." + name);
+        Clipboard.call(service, name, type, value, provider, "com.android.shell");
     }
 
     /** Runs a program as the shell user; `check`: failing with its output when it fails. */
     private static void run(boolean check, String... argv) throws Exception {
-        Process p = new ProcessBuilder(argv).redirectErrorStream(true).start();
-        p.getOutputStream().close();
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        InputStream in = p.getInputStream();
-        byte[] chunk = new byte[4096];
-        int n;
-        while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
-        int code = p.waitFor();
+        int code = Exec.capture(buf, argv);
         if (check && code != 0) {
             throw new IllegalStateException(String.join(" ", argv) + " failed (" + code + "): "
                     + buf.toString(StandardCharsets.UTF_8.name()).trim());

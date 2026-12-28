@@ -15,39 +15,44 @@ final class Clipboard {
     private final Object service;
 
     Clipboard() throws Exception {
-        IBinder binder = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "clipboard");
-        service = Class.forName("android.content.IClipboard$Stub").getMethod("asInterface", IBinder.class).invoke(null, binder);
+        service = service("clipboard", "android.content.IClipboard");
+    }
+
+    /** The system service `name`, by its interface. */
+    static Object service(String name, String type) throws Exception {
+        IBinder binder = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, name);
+        return Class.forName(type + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, binder);
     }
 
     void set(String text) throws Exception {
-        call("setPrimaryClip", ClipData.newPlainText("presto", text));
+        call(service, "setPrimaryClip", ClipData.class, ClipData.newPlainText("presto", text), PACKAGE);
     }
 
     String get() throws Exception {
-        ClipData clip = (ClipData) call("getPrimaryClip", null);
+        ClipData clip = (ClipData) call(service, "getPrimaryClip", null, null, PACKAGE);
         if (clip == null || clip.getItemCount() == 0) return "";
         CharSequence t = clip.getItemAt(0).getText();
         return t == null ? "" : t.toString();
     }
 
-    private Object call(String name, ClipData clip) throws Exception {
+    /** Calls a service's method: `value` where it takes a `type`, `strings` in order, else null or 0. */
+    static Object call(Object service, String name, Class<?> type, Object value, String... strings) throws Exception {
         for (Method m : service.getClass().getMethods()) {
             if (!m.getName().equals(name)) continue;
             Class<?>[] types = m.getParameterTypes();
             Object[] args = new Object[types.length];
-            boolean packageGiven = false;
+            int given = 0;
             for (int i = 0; i < types.length; i++) {
-                if (types[i] == ClipData.class) {
-                    args[i] = clip;
+                if (types[i] == type) {
+                    args[i] = value;
                 } else if (types[i] == String.class) {
-                    args[i] = packageGiven ? null : PACKAGE;
-                    packageGiven = true;
+                    if (given < strings.length) args[i] = strings[given++];
                 } else if (types[i] == int.class) {
                     args[i] = 0;
                 }
             }
             return m.invoke(service, args);
         }
-        throw new NoSuchMethodException("IClipboard." + name);
+        throw new NoSuchMethodException(name);
     }
 }
