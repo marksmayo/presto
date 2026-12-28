@@ -80,7 +80,8 @@ fn the_embedded_agent_fits_its_budget() {
     // Raised to 17_450 (the APK to 20_540), 2026-12-28, for what Android 11 to 18 need: the location
     // service called itself on 11 (~500 bytes), a field that opens focused without saying so, the
     // keyboard waited for until it is gone, and no read of a screen before it has a window. The
-    // service calls and the reading of a program's output were shared first (-180).
+    // service calls and the reading of a program's output were shared first (-180). The jar is
+    // 17_441 with build-tools 37 (CI's); an older R8 gives other sizes (36.0 made it look smaller).
     #[cfg(not(instrument))]
     const AGENT_BUDGET: usize = 17_450;
     // Raised to 19_690, 2026-12-18, for the token the instrumentation makes and says on its ready

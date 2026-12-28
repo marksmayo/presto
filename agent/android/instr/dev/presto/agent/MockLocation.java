@@ -21,8 +21,8 @@ final class MockLocation implements Runnable {
     private static final String[] PROVIDERS = {"gps", "network"};
 
     private Thread timer;
-    /** The location the timer re-sends ("lat,lon"). */
-    private volatile String at;
+    /** The location the timer re-sends: latitude, longitude. */
+    private volatile double[] at;
     /** The mock_location op granted and the test providers added, for this host. */
     private boolean ready;
     /** The location service, where `cmd location` has no `providers` (before API 31); else null. */
@@ -49,7 +49,7 @@ final class MockLocation implements Runnable {
             }
             ready = true;
         }
-        at = String.format(Locale.ROOT, "%.7f,%.7f", lat, lon);
+        at = new double[] {lat, lon};
         send(at, true);
         // MockLocation is the timer's body itself: a lambda would be a class of its own in the dex.
         Thread t = new Thread(this, "presto-location");
@@ -85,20 +85,20 @@ final class MockLocation implements Runnable {
         }
     }
 
-    private void send(String at, boolean check) throws Exception {
+    private void send(double[] at, boolean check) throws Exception {
         for (String p : PROVIDERS) {
             if (service != null) {
-                String[] ll = at.split(",");
                 Location l = new Location(p);
-                l.setLatitude(Double.parseDouble(ll[0]));
-                l.setLongitude(Double.parseDouble(ll[1]));
+                l.setLatitude(at[0]);
+                l.setLongitude(at[1]);
                 l.setAccuracy(100);
                 l.setTime(System.currentTimeMillis());
                 l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
                 call("setTestProviderLocation", p, Location.class, l);
                 continue;
             }
-            run(check, "cmd", "location", "providers", "set-test-provider-location", p, "--location", at);
+            run(check, "cmd", "location", "providers", "set-test-provider-location", p, "--location",
+                    String.format(Locale.ROOT, "%.7f,%.7f", at[0], at[1]));
         }
     }
 
