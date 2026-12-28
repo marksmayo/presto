@@ -204,26 +204,28 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
     // taken as made (`timeout` exits 124), and the app's window is waited for as after any. The
     // system holds the start's output (it is passed to it) past its end then, so that is read to
     // the line that ends it, not to its end; and its input is not this shell's.
-    let mut start: Vec<String> = ["timeout", START_LIMIT_S, "cmd", "activity", "start", "-W", "-n"].iter().map(|s| s.to_string()).collect();
+    script.push_str("{ timeout ");
+    script.push_str(START_LIMIT_S);
+    script.push_str(" cmd activity start -W -n ");
     // The looked-up one is a component name, a single word: unquoted, the shell expands it.
-    start.push(activity.map_or("$a".to_string(), sh_quote));
+    script.push_str(&activity.map_or("$a".to_string(), sh_quote));
     // As a launcher starts it: a new task (its own, when it has one, brought to the front). Stopped,
     // that task is cleared too: what another app shows in it (Settings' Default apps) outlives
     // the stop, and would be what comes to the front.
-    let flags = if o.stop_app || o.clear_state { "0x10208000" } else { "0x10200000" };
-    start.extend(["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", flags].iter().map(|s| sh_quote(s)));
+    script.push_str(" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x1020");
+    script.push_str(if o.stop_app || o.clear_state { "8000" } else { "0000" });
     for (k, v) in &o.arguments {
         let flag = match v.as_str() {
             "true" | "false" => "--ez",
             v if v.parse::<i32>().is_ok() && (v == "0" || !v.starts_with('0')) => "--ei",
             _ => "--es",
         };
-        start.extend([sh_quote(flag), sh_quote(k), sh_quote(v)]);
+        for word in [flag, k, v] {
+            script.push(' ');
+            script.push_str(&sh_quote(word));
+        }
     }
-    script.push_str(&format!(
-        "{{ {} </dev/null; echo \"start-exit $?\"; }} 2>&1 | while IFS= read -r l; do case $l in 'start-exit '*) c=${{l#start-exit }}; [ $c = 124 ] && c=0; exit $c;; *) echo \"$l\";; esac; done",
-        start.join(" ")
-    ));
+    script.push_str(" </dev/null; echo \"start-exit $?\"; } 2>&1 | while IFS= read -r l; do case $l in 'start-exit '*) c=${l#start-exit }; [ $c = 124 ] && c=0; exit $c;; *) echo \"$l\";; esac; done");
     script
 }
 
@@ -1308,7 +1310,7 @@ impl Device for AndroidDevice {
         // says so by that alone.
         let now = self.exec_ok(&["cmd", "uimode", "night", if on { "yes" } else { "no" }])?;
         if now.contains(if on { "Night mode: no" } else { "Night mode: yes" }) {
-            bail!("the device did not change dark mode (it answered {:?}); Android 11 is the oldest that lets presto", now.trim());
+            bail!("the device did not change dark mode: it can be set from Android 11 on");
         }
         Ok(())
     }
