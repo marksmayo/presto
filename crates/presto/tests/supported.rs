@@ -99,12 +99,16 @@ fn the_android_minimum_is_the_level_the_agent_branches_on() {
 #[test]
 fn the_minimums_are_the_oldest_versions_the_device_tests_passed_on() {
     // Bisected with supported-versions.yml (see docs/supported-versions.md). Firefox below 158 has
-    // no `emulation.setUserAgentOverride` or camera permission over BiDi. No Android level has
-    // passed every device test yet, so none is stated.
+    // no `emulation.setUserAgentOverride` or camera permission over BiDi. Android 10 does not let
+    // the shell change dark mode; 11 and every later one passed every device test three times.
     let m = manifest();
     assert_eq!(m["firefox"].minimum.as_deref(), Some("158.0"));
     assert_eq!(m["firefox"].oldest.as_deref(), Some("158.0"), "the minimum is what CI runs weekly");
-    assert_eq!(m["android"].minimum, None, "no Android level has passed every device test");
+    assert_eq!(m["android"].minimum.as_deref(), Some("30"));
+    assert_eq!(m["android"].oldest.as_deref(), Some("30"), "the minimum is what CI runs weekly");
+    let doc = read("docs/supported-versions.md");
+    let android = doc.lines().find(|l| l.starts_with("| Android ")).unwrap();
+    assert!(android.contains("Android 11 (API 30)"), "{android}");
 }
 
 #[test]
@@ -252,6 +256,8 @@ fn android_levels_asked_for_by_hand_run_every_device_test() {
     let job = job.split("\n  ios:\n").next().unwrap();
     assert!(job.contains("github.event_name == 'workflow_dispatch' && inputs.android_levels != ''"), "{job}");
     assert!(job.contains("--test device_agent --test device_flows"), "{job}");
+    let weekly = wf.split("\n  android:\n").nth(1).expect("no android job").split("\n  android-levels:\n").next().unwrap();
+    assert!(weekly.contains("--test device_agent --test device_flows"), "the minimum is held to the same tests weekly: {weekly}");
     assert!(job.contains("fail-fast: false"), "one level's failure must not stop the others");
 }
 

@@ -1304,7 +1304,13 @@ impl Device for AndroidDevice {
             Some(v) => v,
             None => !self.dark_mode()?,
         };
-        self.exec_ok(&["cmd", "uimode", "night", if on { "yes" } else { "no" }]).map(|_| ())
+        // It answers with the mode it has then. Android 10 does not let the shell change it, and
+        // says so by that alone.
+        let now = self.exec_ok(&["cmd", "uimode", "night", if on { "yes" } else { "no" }])?;
+        if now.contains(if on { "Night mode: no" } else { "Night mode: yes" }) {
+            bail!("the device did not change dark mode (it answered {:?}); Android 11 is the oldest that lets presto", now.trim());
+        }
+        Ok(())
     }
 
     fn dark_mode(&mut self) -> Result<bool> {

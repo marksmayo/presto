@@ -175,9 +175,10 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -memory 4096 -noaudio -no-boot-anim -no-snapshot -no-metrics
           disable-animations: false
-          script: PRESTO_DEVICE=emulator-5554 cargo test --locked -p presto --test device_agent -- --test-threads=1
+          script: PRESTO_DEVICE=emulator-5554 cargo test --locked --no-fail-fast -p presto --test device_agent --test device_flows -- --test-threads=1
 
   # Every device test (the agent's and the whole flows) on each Android level asked for, a preview
   # too: what a claim that presto passes on a level is made from. By hand only.
