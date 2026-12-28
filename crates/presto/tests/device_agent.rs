@@ -90,8 +90,9 @@ fn an_agent_starts_right_after_the_last_one_stopped() {
     let Some(adb) = device() else { return };
     for i in 0..10 {
         for cmd in [
-            // Bounded, as presto's launch is: on Android 14 it at times never returns.
-            "timeout 30 am start -W -n com.android.settings/.Settings >/dev/null || [ $? = 124 ]",
+            // Bounded, as presto's launch is: on Android 14 it at times never returns. Not `am`, a
+            // script: the `cmd` it starts would outlive it, holding this shell open.
+            "timeout 30 cmd activity start -W -n com.android.settings/.Settings >/dev/null || [ $? = 124 ]",
             "pm clear com.android.settings >/dev/null",
             "for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done",
             "input keyevent KEYCODE_HOME",
