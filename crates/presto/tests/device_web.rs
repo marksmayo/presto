@@ -1845,6 +1845,21 @@ fn an_interval_whose_tick_comes_late_still_holds_the_settle() {
 }
 
 #[test]
+fn a_timer_the_page_was_too_busy_to_run_still_holds_the_settle() {
+    // The page's thread held up past a timer's time (a loaded Mac, job 161573769943): a look that
+    // came before the timer had run took it for done 50 ms after it was due, and the settle ended
+    // with nothing changed. All in one task here, so the timer cannot run between the looks: it is
+    // pending at the first look after the hold-up, and given up 50 ms of looking later (a page
+    // whose timers are throttled does not hold a settle for long).
+    let Some(mut d) = device() else { return };
+    launch(&mut d, &serve(INPUT), false);
+    let js = "(() => { const v = __presto, hold = (ms) => { const t = performance.now(); while (performance.now() - t < ms); };
+        v.mark(); const before = v.state()[1]; setTimeout(() => {}, 20); hold(150);
+        const late = v.state()[1] - before; hold(60); return [late, v.state()[1] - before]; })()";
+    assert_eq!(d.evaluate(js).unwrap(), serde_json::json!([1, 0]), "timers pending at the first look after the hold-up, and 60 ms on");
+}
+
+#[test]
 fn a_settle_after_an_action_on_a_still_page_looks_once_when_its_quiet_is_due() {
     // Right after an action the quiet cannot be up yet: the first look waits for it.
     use presto::device::Key;
