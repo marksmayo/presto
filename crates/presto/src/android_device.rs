@@ -201,7 +201,9 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
         script.push_str(&format!("for p in {list}; do cmd package grant {app} $p 2>/dev/null & done; wait; "));
     }
     // Bounded: Android 14 at times never reports the end of a start it made. Past the limit it is
-    // taken as made (`timeout` exits 124), and the app's window is waited for as after any.
+    // taken as made (`timeout` exits 124), and the app's window is waited for as after any. The
+    // system holds the start's output (it is passed to it) past its end then, so that is read to
+    // the line that ends it, not to its end; and its input is not this shell's.
     let mut start: Vec<String> = ["timeout", START_LIMIT_S, "cmd", "activity", "start", "-W", "-n"].iter().map(|s| s.to_string()).collect();
     // The looked-up one is a component name, a single word: unquoted, the shell expands it.
     start.push(activity.map_or("$a".to_string(), sh_quote));
@@ -218,8 +220,10 @@ pub fn launch_script(app: &str, activity: Option<&str>, o: &LaunchOptions) -> St
         };
         start.extend([sh_quote(flag), sh_quote(k), sh_quote(v)]);
     }
-    script.push_str(&start.join(" "));
-    script.push_str("; c=$?; [ $c = 124 ] && c=0; exit $c");
+    script.push_str(&format!(
+        "{{ {} </dev/null; echo \"start-exit $?\"; }} 2>&1 | while IFS= read -r l; do case $l in 'start-exit '*) c=${{l#start-exit }}; [ $c = 124 ] && c=0; exit $c;; *) echo \"$l\";; esac; done",
+        start.join(" ")
+    ));
     script
 }
 
@@ -1285,7 +1289,8 @@ impl Device for AndroidDevice {
             self.exec_ok(&["cmd", "statusbar", "expand-notifications"])?;
             std::thread::sleep(Duration::from_millis(250));
             let focus = self.exec_ok(&["sh", "-c", "dumpsys window | grep mCurrentFocus"])?;
-            if focus.contains("NotificationShade") {
+            // Up to Android 10 the shade is the status bar's own window, focused only when open.
+            if focus.contains("NotificationShade") || focus.contains(" StatusBar}") {
                 return Ok(());
             }
             if std::time::Instant::now() >= deadline {

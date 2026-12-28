@@ -199,8 +199,17 @@ fn a_start_android_never_reports_the_end_of_is_taken_as_started() {
     assert!(began.elapsed() < Duration::from_secs(4), "waited {:?}", began.elapsed());
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("Starting: Intent"), "{out}");
+    // Nor when the system holds on to the start's output and input past its end, as it does then
+    // (they are passed to it): read to their end, they would be waited for as long.
+    let began = Instant::now();
+    let (code, out) = run_launch("sleep 5 & exec sleep 5");
+    assert!(began.elapsed() < Duration::from_secs(4), "waited {:?} for the output", began.elapsed());
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("Starting: Intent"), "{out}");
     // A start that fails still says so, and one that ends is as before.
-    assert_eq!(run_launch("exit 1").0, Some(1));
+    let (code, out) = run_launch("echo 'Error: no such activity' >&2; exit 1");
+    assert_eq!(code, Some(1));
+    assert!(out.contains("Error: no such activity"), "{out}");
     assert_eq!(run_launch("exit 0").0, Some(0));
 }
 

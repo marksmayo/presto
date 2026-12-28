@@ -105,7 +105,7 @@ fn dark_mode_and_orientation_change_and_restore() {
     );
     if r.status != FlowStatus::Passed {
         // Whether the screen did not turn, or it did and the agent was told otherwise.
-        let system = "settings get system user_rotation; settings get system accelerometer_rotation; dumpsys window displays | grep -iE 'mCurrentFocus|rotation' | head -40; dumpsys display | grep -E 'mBaseDisplayInfo|mOverrideDisplayInfo' | cut -c1-400";
+        let system = "cmd uimode night yes; cmd uimode night; settings get secure ui_night_mode; cmd uimode night no; settings get system user_rotation; settings get system accelerometer_rotation; dumpsys window displays | grep -iE 'mCurrentFocus|rotation' | head -40; dumpsys display | grep -E 'mBaseDisplayInfo|mOverrideDisplayInfo' | cut -c1-400";
         let system = d.adb().shell(system).unwrap();
         let agent = presto::device::Device::screen_rect(&mut d);
         d.adb().shell("settings put system user_rotation 0").unwrap();
@@ -153,7 +153,7 @@ fn open_notifications_pulls_down_the_shade_and_drag_and_drop_runs() {
     let Some(mut d) = device() else { return };
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- openNotifications\n"));
     let windows = d.exec(&["sh", "-c", "dumpsys window | grep mCurrentFocus"]).unwrap().1;
-    let shade = windows.lines().any(|l| l.contains("mCurrentFocus") && l.contains("NotificationShade"));
+    let shade = windows.lines().any(|l| l.contains("mCurrentFocus") && (l.contains("NotificationShade") || l.contains(" StatusBar}")));
     d.exec(&["cmd", "statusbar", "collapse"]).unwrap();
     assert!(shade, "the notification shade has focus: {windows}");
     passes(&mut d, &format!("{SETTINGS}- launchApp\n- dragAndDrop:\n    from: Network & internet\n    to:\n      point: 50%,80%\n    holdDuration: 300\n    duration: 300\n"));
@@ -308,19 +308,17 @@ fn hide_keyboard_with_the_keyboard_up_asks_only_about_windows() {
     // It read the whole screen past the cache (the keyboard's keys and all) only to learn a
     // keyboard was up, which the windows it asks for next say.
     let Some(mut d) = device() else { return };
-    passes(&mut d, &format!("{SETTINGS}- launchApp
-- tapOn: Search settings
-- inputText: wifi
-"));
-    let before = d.requests();
-    let start = Instant::now();
-    passes(&mut d, &format!("{SETTINGS}- hideKeyboard
-"));
-    let (sent, took) = (d.requests() - before, start.elapsed());
-    passes(&mut d, &format!("{SETTINGS}- back
-"));
-    eprintln!("hideKeyboard: {sent} requests, {took:?}");
-    assert!(sent <= 3, "{sent} requests to hide the keyboard");
+    let sdk = sdk(d.adb());
+    check(sdk, || {
+        passes(&mut d, &format!("{SETTINGS}- launchApp\n- tapOn: Search settings\n- inputText: wifi\n"));
+        let before = d.requests();
+        let start = Instant::now();
+        passes(&mut d, &format!("{SETTINGS}- hideKeyboard\n"));
+        let (sent, took) = (d.requests() - before, start.elapsed());
+        passes(&mut d, &format!("{SETTINGS}- back\n"));
+        eprintln!("hideKeyboard: {sent} requests, {took:?}");
+        held(sent <= 3, format!("{sent} requests to hide the keyboard"))
+    });
 }
 
 #[test]

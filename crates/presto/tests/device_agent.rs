@@ -109,10 +109,10 @@ fn an_agent_starts_right_after_the_last_one_stopped() {
     let Some(adb) = device() else { return };
     for i in 0..10 {
         for cmd in [
-            // Android 14: the command after an agent quit has at times never returned, whatever
-            // bound the start had. Is it the start, or the first thing asked of adb?
-            "true",
-            "timeout 30 cmd activity start -W -n com.android.settings/.Settings >/dev/null || [ $? = 124 ]",
+            // Bounded, as presto's launch is: Android 14 at times never reports its end. Nothing
+            // of this shell's is passed to it: the system holds that on past the bound, and the
+            // shell stayed open with it.
+            "timeout 30 cmd activity start -W -n com.android.settings/.Settings </dev/null >/dev/null 2>&1 || [ $? = 124 ]",
             "pm clear com.android.settings >/dev/null",
             "for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done",
             "input keyevent KEYCODE_HOME",
@@ -234,7 +234,7 @@ fn another_builds_agent_stays_on_the_device_unless_it_is_stale() {
     let Some(adb) = device() else { return };
     let other = "/data/local/tmp/presto-agent-00000000000000aa.jar";
     let stale = "/data/local/tmp/presto-agent-00000000000000bb.jar";
-    adb.shell(&format!("echo x > {other}; echo x > {stale}; touch -d 2020-01-01 {stale}")).unwrap();
+    adb.shell(&format!("echo x > {other}; echo x > {stale}; touch -t 202001010000 {stale}")).unwrap();
     let agent = AndroidAgent::start(&adb).unwrap();
     drop(agent);
     let left = adb.shell(&format!("ls {other} {stale} 2>/dev/null; true")).unwrap();

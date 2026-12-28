@@ -288,6 +288,12 @@ fn dark_mode_is_set_read_and_toggled() {
 }
 
 #[test]
+fn the_shade_of_android_10_and_older_is_the_status_bars_own_window() {
+    let (mut d, _) = device(says(|line| if line.contains("mCurrentFocus") { "  mCurrentFocus=Window{a60a8fc u0 StatusBar}\n" } else { "" }));
+    d.open_notifications().unwrap();
+}
+
+#[test]
 fn the_notification_shade_is_asked_for_until_it_has_the_focus() {
     let (mut d, seen) = device(says(|line| if line.contains("mCurrentFocus") { "  mCurrentFocus=Window{1 u0 NotificationShade}\n" } else { "" }));
     d.open_notifications().unwrap();
