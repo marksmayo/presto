@@ -261,6 +261,14 @@ fn every_release_archive_is_attested() {
 }
 
 #[test]
+fn the_weekly_audit_may_open_the_issue_it_reports_an_advisory_in() {
+    // On a schedule the action tells of an advisory in an issue. Not allowed to, it failed on a
+    // notice that a crate is unmaintained, with no vulnerability found (run 52286743137).
+    let wf = repo_file(".github/workflows/supply-chain.yml");
+    assert_eq!(jobs_granting(&wf, "issues"), vec!["audit".to_string()], "the audit job, and no other");
+}
+
+#[test]
 fn attestation_permissions_belong_to_the_attest_job_alone() {
     let wf = repo_file(".github/workflows/release.yml");
     assert_eq!(jobs_granting(&wf, "id-token"), vec!["attest".to_string()]);
