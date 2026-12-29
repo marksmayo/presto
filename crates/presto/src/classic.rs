@@ -119,8 +119,8 @@ const LOADED_EXPRESSION: &str = "location.href !== 'about:blank' && !document.__
 /// Marks the document a navigation to `arguments[0]` leaves: Safari goes on running scripts on
 /// it until the new one comes, and a look there would find it loaded. One that only goes to
 /// another place on the page already open (its URL but for the fragment) keeps its document,
-/// which is not marked. (On the document: a window can outlive a blank one.)
-const LEAVE_JS: &str = "const to = new URL(arguments[0], location.href).href; if (!to.includes('#') || to.split('#')[0] !== location.href.split('#')[0]) document.__prestoLeft = true;";
+/// which is not marked; the very same URL is loaded again, fragment or not. (On the document: a window can outlive a blank one.)
+const LEAVE_JS: &str = "const to = new URL(arguments[0], location.href).href; if (to === location.href || !to.includes('#') || to.split('#')[0] !== location.href.split('#')[0]) document.__prestoLeft = true;";
 
 /// What a look runs under PRESTO_TIMINGS: whether the document has loaded, then what it saw.
 const DIAGNOSTIC_EXPRESSION: &str = "(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return [location.href !== 'about:blank' && !document.__prestoLeft && document.readyState === 'complete', document.readyState, n.responseEnd, n.domContentLoadedEventEnd, n.loadEventEnd]; })()";
@@ -1112,6 +1112,7 @@ mod tests {
             assert!(!looked("http://x/a", "http://x/a"), "the same address is loaded again");
             assert!(!looked("http://x/a", "http://x/b#c"));
             assert!(!looked("http://x/a#b", "http://x/a"));
+            assert!(!looked("http://x/a#b", "http://x/a#b"), "the very same address is loaded again, fragment or not");
             // A place on the page already open: the document stays, and no other comes.
             assert!(looked("http://x/a", "http://x/a#b"));
             assert!(looked("http://x/a#b", "http://x/a#c"));
