@@ -930,6 +930,22 @@ fn clear_state_forgets_what_the_site_stored_and_a_plain_launch_keeps_it() {
     assert_eq!(d.evaluate("document.cookie").unwrap(), json!(""));
 }
 
+#[test]
+fn a_launch_over_an_open_page_comes_back_on_the_new_page_however_slow_its_server() {
+    // The page being left has loaded: it is not to be taken for the one the launch asked for.
+    let Some(mut d) = device() else { return };
+    let url = serve_by(|path| {
+        if path == "/second" {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+        }
+        response("text/html; charset=utf-8", &format!("<!doctype html><title>{path}</title><p>hello</p>"))
+    });
+    launch(&mut d, &format!("{url}/first"), false);
+    assert_eq!(d.evaluate("document.title").unwrap(), json!("/first"));
+    d.launch_app(&format!("{url}/second"), &LaunchOptions { stop_app: false, ..Default::default() }).unwrap();
+    assert_eq!(d.evaluate("document.title").unwrap(), json!("/second"));
+}
+
 /// A whole response: 200, of `kind`, with `body`.
 fn response(kind: &str, body: &str) -> String {
     format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
