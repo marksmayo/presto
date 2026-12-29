@@ -68,6 +68,8 @@ pub struct Classic<D: Driver> {
     preload: Vec<String>,
     /// The windows whose page has had them: a call there need only ask that it still has.
     preloaded: std::collections::HashSet<String>,
+    /// The tabs no page has been opened in yet: there is no document to mark as left there.
+    blank: std::collections::HashSet<String>,
     /// The events the calls being run have made: handed on before their answers.
     events: Vec<Value>,
     /// Navigations made: each one's loader id.
@@ -110,11 +112,18 @@ const PAGE_LOAD_MS: u64 = 300_000;
 /// How long a navigation let go is looked at for its new document to load.
 const EARLY_LOAD_WAIT: Duration = Duration::from_secs(30);
 
-/// Whether the new document has loaded (see `LOADED_JS`), as an expression a look runs.
-const LOADED_EXPRESSION: &str = "location.href !== 'about:blank' && document.readyState === 'complete'";
+/// Whether the new document has loaded (see `LOADED_JS`), as an expression a look runs: not the
+/// one being left (see `LEAVE_JS`), which has loaded too.
+const LOADED_EXPRESSION: &str = "location.href !== 'about:blank' && !document.__prestoLeft && document.readyState === 'complete'";
+
+/// Marks the document a navigation to `arguments[0]` leaves: Safari goes on running scripts on
+/// it until the new one comes, and a look there would find it loaded. One that only goes to
+/// another place on the page already open (its URL but for the fragment) keeps its document,
+/// which is not marked. (On the document: a window can outlive a blank one.)
+const LEAVE_JS: &str = "const to = new URL(arguments[0], location.href).href; if (!to.includes('#') || to.split('#')[0] !== location.href.split('#')[0]) document.__prestoLeft = true;";
 
 /// What a look runs under PRESTO_TIMINGS: whether the document has loaded, then what it saw.
-const DIAGNOSTIC_EXPRESSION: &str = "(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return [location.href !== 'about:blank' && document.readyState === 'complete', document.readyState, n.responseEnd, n.domContentLoadedEventEnd, n.loadEventEnd]; })()";
+const DIAGNOSTIC_EXPRESSION: &str = "(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return [location.href !== 'about:blank' && !document.__prestoLeft && document.readyState === 'complete', document.readyState, n.responseEnd, n.domContentLoadedEventEnd, n.loadEventEnd]; })()";
 
 /// Whether PRESTO_SAFARI_NAV asks for a plain navigation: the page load time left as it is and
 /// the navigation waited for, as Selenium makes it (an experiment, off unless set to `plain`).
@@ -151,7 +160,7 @@ type Answered = std::result::Result<Value, String>;
 
 impl<D: Driver> Classic<D> {
     pub fn new(driver: D, product: &str) -> Classic<D> {
-        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new(), plain: nav_plain(std::env::var("PRESTO_SAFARI_NAV").ok().as_deref()) }
+        Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), blank: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new(), plain: nav_plain(std::env::var("PRESTO_SAFARI_NAV").ok().as_deref()) }
     }
 
     /// A command on the tab `ctx`: its window made the current one first, if it is not.
@@ -175,8 +184,8 @@ impl<D: Driver> Classic<D> {
     /// Looks at the document a navigation let go has, running the scripts every document is to
     /// run first on it, until it has loaded: classic WebDriver has no such scripts of its own,
     /// and a page that builds a closed shadow root as it starts has built it by the time the
-    /// navigation answers. A look at the document being left, or at one being replaced, is
-    /// no more than a look again. False when a dialog held a look up, or the page did not
+    /// navigation answers. A look at the document being left (marked: see `LEAVE_JS`), or at one
+    /// being replaced, is no more than a look again. False when a dialog held a look up, or the page did not
     /// load in time.
     fn install_until_loaded(&mut self, ctx: Option<&str>) -> bool {
         self.install_looked(ctx, crate::safari::timing_start().is_some())
@@ -271,6 +280,7 @@ impl<D: Driver> Classic<D> {
                 // for nothing). With more windows, or once a page has been opened, the current
                 // one's is.
                 let url = if self.navigations == 0 && handles.as_array().is_some_and(|h| h.len() == 1) {
+                    self.blank.extend(self.current.clone());
                     "about:blank".to_string()
                 } else {
                     match self.driver.command("GET", "/url", None).map_err(wd)? {
@@ -286,6 +296,7 @@ impl<D: Driver> Classic<D> {
                 let made = self.driver.command("POST", "/window/new", Some(&json!({"type": "tab"}))).map_err(wd)?;
                 let handle = made["handle"].as_str().unwrap_or_default().to_string();
                 self.handles.push(handle.clone());
+                self.blank.insert(handle.clone());
                 Ok(json!({"targetId": handle}))
             }
             "Target.closeTarget" => {
@@ -309,7 +320,12 @@ impl<D: Driver> Classic<D> {
                 let early = !self.preload.is_empty();
                 // (Plain, the page load time is left as it is: the navigation answers once loaded.)
                 let moment = early && !self.plain;
+                let blank = self.blank.remove(ctx.unwrap_or_default());
                 if moment {
+                    // (A document that cannot be marked is left as it is: the navigation is still made.)
+                    if !blank {
+                        let _ = self.on(ctx, "POST", "/execute/sync", Some(&json!({"script": LEAVE_JS, "args": [params["url"]]})));
+                    }
                     let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": EARLY_PAGE_LOAD_MS})));
                 }
                 let began = Instant::now();
@@ -1016,6 +1032,7 @@ mod tests {
             }
             _ => Ok(Value::Null),
         });
+        c.transport_mut().blank.insert("tab-1".to_string());
         c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "window.hook = 1"})).unwrap();
         let r = c.call(Some("tab-1"), "Page.navigate", json!({"url": "http://x/"})).unwrap();
         assert_eq!(r, json!({"frameId": "", "loaderId": "1"}));
@@ -1029,6 +1046,78 @@ mod tests {
             assert_eq!(look.2["args"][1], json!(["window.hook = 1"]), "each look carries the scripts: {look:?}");
         }
         assert_eq!(s[5].2, json!({"pageLoad": PAGE_LOAD_MS}), "and the page load time is put back");
+    }
+
+    #[test]
+    fn a_navigation_marks_the_document_it_leaves_before_it_goes() {
+        // Safari runs a script on the page being left until the new one comes: that page has
+        // loaded, and is not to be taken for the one asked for.
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("POST", "/url") => Err(WdError::new("timeout", "")),
+            ("POST", "/execute/async") => Ok(json!({"value": true})),
+            _ => Ok(Value::Null),
+        });
+        c.call(Some("tab-1"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "hook()"})).unwrap();
+        c.call(Some("tab-1"), "Page.navigate", json!({"url": "http://x/b"})).unwrap();
+        let s = sent(&c);
+        let kinds: Vec<&str> = s.iter().map(|s| s.1.as_str()).collect();
+        assert_eq!(kinds, ["/execute/sync", "/timeouts", "/url", "/execute/async", "/timeouts"]);
+        assert_eq!(s[0].2, json!({"script": LEAVE_JS, "args": ["http://x/b"]}));
+    }
+
+    #[test]
+    fn a_new_tabs_first_navigation_has_no_document_to_mark() {
+        // A blank tab is never taken for a page: marking it is a round trip for nothing. Its
+        // second navigation leaves a page.
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("POST", "/window/new") => Ok(json!({"handle": "tab-2"})),
+            ("POST", "/execute/async") => Ok(json!({"value": true})),
+            _ => Ok(Value::Null),
+        });
+        c.call(None, "Target.createTarget", json!({"url": "about:blank"})).unwrap();
+        c.call(Some("tab-2"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "hook()"})).unwrap();
+        let marks = |c: &Cdp<Classic<Fake>>| sent(c).iter().filter(|s| s.2["script"] == LEAVE_JS).count();
+        c.call(Some("tab-2"), "Page.navigate", json!({"url": "http://x/a"})).unwrap();
+        assert_eq!(marks(&c), 0);
+        c.call(Some("tab-2"), "Page.navigate", json!({"url": "http://x/b"})).unwrap();
+        assert_eq!(marks(&c), 1);
+        // A new session's only window is blank too.
+        let mut c = cdp(|m, p, _| match (m, p) {
+            ("GET", "/window/handles") => Ok(json!(["tab-9"])),
+            ("POST", "/execute/async") => Ok(json!({"value": true})),
+            _ => Ok(Value::Null),
+        });
+        c.call(None, "Target.getTargets", json!({})).unwrap();
+        c.call(Some("tab-9"), "Page.addScriptToEvaluateOnNewDocument", json!({"source": "hook()"})).unwrap();
+        c.call(Some("tab-9"), "Page.navigate", json!({"url": "http://x/a"})).unwrap();
+        assert_eq!(marks(&c), 0);
+    }
+
+    #[test]
+    fn a_look_at_a_document_marked_as_left_is_not_loaded() {
+        let rt = rquickjs::Runtime::new().unwrap();
+        let ctx = rquickjs::Context::full(&rt).unwrap();
+        ctx.with(|ctx| {
+            // (This engine has no URL of its own; the addresses here are whole.)
+            ctx.eval::<(), _>("globalThis.URL = function (to) { this.href = to; };").unwrap();
+            // On a loaded page at `at`, going to `to`: whether a look then takes it as loaded.
+            let looked = |at: &str, to: &str| -> bool {
+                let js = format!(
+                    "globalThis.location = {{href: '{at}'}}; globalThis.document = {{readyState: 'complete'}}; \
+                     (function () {{ {LEAVE_JS} }})('{to}'); {LOADED_EXPRESSION}"
+                );
+                ctx.eval(js.as_str()).unwrap()
+            };
+            assert!(!looked("http://x/a", "http://x/b"));
+            assert!(!looked("http://x/a", "http://x/a"), "the same address is loaded again");
+            assert!(!looked("http://x/a", "http://x/b#c"));
+            assert!(!looked("http://x/a#b", "http://x/a"));
+            // A place on the page already open: the document stays, and no other comes.
+            assert!(looked("http://x/a", "http://x/a#b"));
+            assert!(looked("http://x/a#b", "http://x/a#c"));
+            // The new document carries no mark.
+            assert!(ctx.eval::<bool, _>(format!("document = {{readyState: 'complete'}}; {LOADED_EXPRESSION}").as_str()).unwrap());
+        });
     }
 
     #[test]
