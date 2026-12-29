@@ -930,6 +930,38 @@ fn clear_state_forgets_what_the_site_stored_and_a_plain_launch_keeps_it() {
     assert_eq!(d.evaluate("document.cookie").unwrap(), json!(""));
 }
 
+#[test]
+fn a_launch_over_an_open_page_comes_back_on_the_new_page_however_slow_its_server() {
+    // The page being left has loaded: it is not to be taken for the one the launch asked for.
+    let Some(mut d) = device() else { return };
+    let url = serve_by(|path| {
+        if path == "/second" {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+        }
+        response("text/html; charset=utf-8", &format!("<!doctype html><title>{path}</title><p>hello</p>"))
+    });
+    launch(&mut d, &format!("{url}/first"), false);
+    assert_eq!(d.evaluate("document.title").unwrap(), json!("/first"));
+    d.launch_app(&format!("{url}/second"), &LaunchOptions { stop_app: false, ..Default::default() }).unwrap();
+    assert_eq!(d.evaluate("document.title").unwrap(), json!("/second"));
+}
+
+#[test]
+fn a_launch_at_the_address_already_open_is_back_once_any_reload_is_done() {
+    // Safari loads the very same address again, fragment and all; Chrome stays on its document.
+    // Either way the page is the same one from the launch's return on.
+    let Some(mut d) = device() else { return };
+    let url = serve_by(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        response("text/html; charset=utf-8", PROBE)
+    }) + "/#place";
+    launch(&mut d, &url, false);
+    d.launch_app(&url, &LaunchOptions { stop_app: false, ..Default::default() }).unwrap();
+    d.evaluate("window.mine = 1").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert_eq!(d.evaluate("window.mine").unwrap(), json!(1), "the page was loaded again after the launch had returned");
+}
+
 /// A whole response: 200, of `kind`, with `body`.
 fn response(kind: &str, body: &str) -> String {
     format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
