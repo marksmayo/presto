@@ -2,7 +2,7 @@
 
 use presto::flow::parse_flow;
 use presto::runner::{FlowStatus, RunOptions, Runner};
-use presto::testing::{node, FakeDevice, FakeNode, FakeScreen};
+use presto::testing::{node, FakeDevice, FakeScreen};
 use std::time::Duration;
 
 fn opts() -> RunOptions {

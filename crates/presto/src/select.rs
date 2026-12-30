@@ -340,17 +340,12 @@ pub fn loading_cover(screen: &ScreenTree, el: usize) -> Option<usize> {
     let busy = |e: &crate::screen::Element| e.class.ends_with("ProgressBar") || &*e.class == "ActivityIndicator";
     let (x, y) = screen.elements[el].bounds.center();
     let els = &screen.elements;
-    // Asked before every tap: most screens have no spinner at all.
-    let spinners: Vec<usize> = (0..els.len()).filter(|&j| busy(&els[j])).collect();
-    if spinners.is_empty() {
-        return None;
-    }
     (0..els.len()).find(|&k| {
         let c = &els[k];
         if k == el || screen.is_ancestor(el, k) || !c.bounds.contains(x, y) {
             return false;
         }
-        busy(c) || (!screen.is_ancestor(k, el) && spinners.iter().any(|&j| screen.is_ancestor(k, j)))
+        busy(c) || (!screen.is_ancestor(k, el) && (k + 1..els.len()).any(|j| screen.is_ancestor(k, j) && busy(&els[j])))
     })
 }
 
@@ -362,31 +357,45 @@ pub fn loading_cover(screen: &ScreenTree, el: usize) -> Option<usize> {
 /// overlay over everything is not one). Nothing in the element's own row of the list is one
 /// (iOS 26's Settings lists a cell's backgrounds after its label, at the cell's bounds).
 ///
-/// Android lists a section's sticky header before its rows, and only its text, not the bar around
-/// it: a text near the top of the list that a row at least as wide reaches the middle of (rows do
-/// not overlap but for a rounded pixel; a switch beside its label is narrower). The bar is taken
-/// to go as far below the text as above it.
+/// Android lists a section's sticky header before its rows, beside them in the list or in the
+/// one view that fills it. Rows do not overlap, so a view listed before the element's row, at
+/// the top of the list, with a text (a background has none) and no wider than the row (a label
+/// beside a switch is), is such a header.
 pub fn bar_cover(screen: &ScreenTree, el: usize) -> Option<(usize, usize)> {
     let els = &screen.elements;
     let e = els[el].bounds;
     let (x, y) = e.center();
     let list = screen.vertical_list_around(el)?;
-    // The list's child that holds the element.
-    let mut row = el;
-    while let Some(p) = els[row].parent.filter(|&p| p != list) {
-        row = p;
-    }
-    let r = els[row].bounds;
+    // The child of `p` that holds the element.
+    let child_of = |p: usize| {
+        let mut i = el;
+        loop {
+            let up = els[i].parent?;
+            if up == p {
+                return Some(i);
+            }
+            i = up;
+        }
+    };
+    let row = child_of(list)?;
+    let pinned = |k: usize| {
+        // In the list, or in its first child: the view that fills it.
+        let p = els[k].parent.filter(|&p| p <= list + 1)?;
+        let (c, r) = (els[k].bounds, els[child_of(p)?].bounds);
+        (k..el).find(|&t| {
+            c.top <= els[list].bounds.top + 1 && r.left <= c.left && r.right >= c.right && !els[t].text.is_empty() && (t == k || screen.is_ancestor(k, t))
+        })
+    };
     (list + 1..els.len())
         .find(|&k| {
             let c = els[k].bounds;
-            let pad = c.top - els[list].bounds.top;
-            let over = if k > el {
-                c.contains(x, y) && c.width() * 2 >= e.width() && c.area() < screen.screen_rect().area() / 2
-            } else {
-                !els[k].text.is_empty() && pad >= 0 && pad <= c.height() && r.left <= c.left && r.right >= c.right && r.top < c.center().1 && y < c.bottom + pad
-            };
-            over && els[k].has(crate::screen::VISIBLE) && k != row && !screen.is_ancestor(k, el) && !screen.is_ancestor(row, k)
+            c.contains(x, y)
+                && c.width() * 2 >= e.width()
+                && c.area() < screen.screen_rect().area() / 2
+                && els[k].has(crate::screen::VISIBLE)
+                && k != el
+                && !screen.is_ancestor(k, el)
+                && if k > el { !screen.is_ancestor(row, k) } else { pinned(k).is_some() }
         })
         .map(|k| (k, list))
 }
