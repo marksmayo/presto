@@ -1358,18 +1358,25 @@ fn a_tap_drags_a_row_out_from_under_a_sticky_header_first() {
     assert!(d.log.first().is_some_and(|l| l.starts_with("swipe")), "dragged clear first: {:?}", d.log);
 }
 
-/// The long list of speedrun's benchmark app on Android, scrolled so `row` (its frame, then its
-/// label's) is near the top: the sticky header is listed before the rows, as its text alone (the
-/// bar around it, 387 to 490, is no element).
+/// The long list of speedrun's benchmark app on Android, as the agent reads it, scrolled so
+/// `row` (its frame, then its label's) is near the top: the rows and, before them, the sticky
+/// header are in an unnamed view that fills the list, and the header's bar is unnamed too.
 fn under_a_header_listed_first(row: [i32; 4], label: [i32; 4]) -> FakeDevice {
     use presto::screen::{ENABLED, SCROLLABLE, VISIBLE};
     let mut d = FakeDevice::new();
-    let list = || node("", [0, 387, 1080, 2400]).flags(VISIBLE | ENABLED | SCROLLABLE);
-    let header = || node("Section A", [42, 413, 1038, 464]).depth(3);
-    let views = |frame, label| [node("", frame).id("row-3").depth(2).goes_to("picked"), node("Row 3", label).depth(3).goes_to("picked")];
-    let screen = |[frame, label]: [FakeNode; 2]| FakeScreen::new(vec![list(), header(), frame, label]);
-    d.add_screen("near", screen(views(row, label)).scrolls_back("clear"));
-    d.add_screen("clear", screen(views([0, 700, 1080, 826], [42, 736, 144, 787])));
+    let screen = |row, label| {
+        FakeScreen::new(vec![
+            node("", [0, 387, 1080, 2400]).id("long-list").flags(VISIBLE | ENABLED | SCROLLABLE),
+            node("", [0, 387, 1080, 2400]).depth(2),
+            node("", [0, 387, 1080, 490]).depth(3),
+            node("", [0, 387, 1080, 490]).depth(4),
+            node("Section A", [42, 413, 1038, 464]).depth(4),
+            node("", row).id("row-3").depth(3).goes_to("picked"),
+            node("Row 3", label).depth(4).goes_to("picked"),
+        ])
+    };
+    d.add_screen("near", screen(row, label).scrolls_back("clear"));
+    d.add_screen("clear", screen([0, 700, 1080, 826], [42, 736, 144, 787]));
     d.add_screen("picked", FakeScreen::new(vec![node("Picked row 3", [0, 272, 1080, 386])]));
     d.show("near");
     d
@@ -1399,30 +1406,30 @@ fn a_row_clear_of_the_header_listed_before_it_is_tapped_where_it_is() {
 }
 
 #[test]
-fn a_row_a_pixel_into_the_next_does_not_count_as_a_bar_over_it() {
-    // Android rounds a row's edges outwards (Row 3 to 470, Row 4 from 469), here in a list with
-    // room above its first row.
-    use presto::screen::{ENABLED, SCROLLABLE, VISIBLE};
-    let mut d = FakeDevice::new();
-    let list = node("", [0, 387, 1080, 2400]).flags(VISIBLE | ENABLED | SCROLLABLE);
-    d.add_screen("list", FakeScreen::new(vec![list, node("Row 1", [0, 487, 1080, 613]).depth(2), node("Row 2", [0, 612, 1080, 738]).depth(2).goes_to("picked")]));
-    d.add_screen("picked", FakeScreen::new(vec![node("Picked row 2", [0, 272, 1080, 386])]));
-    d.show("list");
-    passes(&mut d, "- tapOn: Row 2\n- assertVisible: Picked row 2\n");
-    assert!(!d.log.iter().any(|l| l.starts_with("swipe")), "no drag: {:?}", d.log);
-}
-
-#[test]
 fn a_label_beside_a_switch_at_the_top_of_a_list_does_not_count_as_a_bar_over_it() {
     // A form's first row, its views straight in the list: the label is as wide as the row and
     // listed first, and the switch over its end is drawn on top of it.
     use presto::screen::{ENABLED, SCROLLABLE, VISIBLE};
     let mut d = FakeDevice::new();
     let list = node("", [0, 387, 1080, 2400]).flags(VISIBLE | ENABLED | SCROLLABLE);
-    d.add_screen("form", FakeScreen::new(vec![list, node("Wi-Fi", [42, 413, 1038, 464]).depth(2), node("", [900, 400, 1040, 480]).id("wifi").depth(2).goes_to("on")]));
+    d.add_screen("form", FakeScreen::new(vec![list, node("Wi-Fi", [0, 387, 1080, 490]).depth(2), node("", [900, 400, 1040, 480]).id("wifi").depth(2).goes_to("on")]));
     d.add_screen("on", FakeScreen::new(vec![node("Connected", [0, 272, 1080, 386])]));
     d.show("form");
     passes(&mut d, "- tapOn:\n    id: wifi\n- assertVisible: Connected\n");
+    assert!(!d.log.iter().any(|l| l.starts_with("swipe")), "no drag: {:?}", d.log);
+}
+
+#[test]
+fn a_background_at_the_top_of_a_list_does_not_count_as_a_bar_over_its_rows() {
+    // A section's background, listed first and with no text of its own, is behind the rows.
+    use presto::screen::{ENABLED, SCROLLABLE, VISIBLE};
+    let mut d = FakeDevice::new();
+    let list = node("", [0, 387, 1080, 2400]).flags(VISIBLE | ENABLED | SCROLLABLE);
+    let background = node("", [0, 387, 1080, 900]).depth(2);
+    d.add_screen("list", FakeScreen::new(vec![list, background, node("Row 1", [0, 387, 1080, 513]).depth(2), node("Row 2", [0, 512, 1080, 638]).depth(2).goes_to("picked")]));
+    d.add_screen("picked", FakeScreen::new(vec![node("Picked row 2", [0, 272, 1080, 386])]));
+    d.show("list");
+    passes(&mut d, "- tapOn: Row 2\n- assertVisible: Picked row 2\n");
     assert!(!d.log.iter().any(|l| l.starts_with("swipe")), "no drag: {:?}", d.log);
 }
 
