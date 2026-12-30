@@ -904,12 +904,6 @@ fn run_on_device(
             attempt += 1;
             println!("{}", ui.paint("33", &format!("Retrying {name} ({attempt} of {retries})")));
         };
-        // TEMPORARY: the whole tree, unnamed nodes too.
-        if let Ok(t) = dev.screen() {
-            for (i, e) in t.elements.iter().enumerate().take(70) {
-                println!("TREE {i} d={} p={:?} {} f={:#x} {} {:?} #{}", e.depth, e.parent, e.class, e.flags, e.bounds, e.label(), e.id);
-            }
-        }
         if result.status == FlowStatus::Failed {
             save_failure(dev.as_mut(), &dir);
         }
