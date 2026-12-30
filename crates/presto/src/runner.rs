@@ -1183,9 +1183,7 @@ impl<'a> Runner<'a> {
             if crate::select::loading_cover(&screen, i).is_some() {
                 (screen, i) = self.wait_uncovered(&sel, screen, optional)?;
             }
-            if crate::select::bar_cover(&screen, i).is_some() {
-                (screen, i) = self.drag_clear(&sel, screen, i, optional)?;
-            }
+            (screen, i) = self.drag_clear(&sel, screen, i, optional)?;
             // Text recognised in the pixels, not an element of the tree: tapped where it was
             // drawn, with no check against the tree (which never had it).
             let drawn = &*screen.elements[i].class == crate::recognize::CLASS;
@@ -1314,7 +1312,7 @@ impl<'a> Runner<'a> {
 
     fn drag_clear(&mut self, sel: &Selector, mut screen: ScreenTree, mut i: usize, optional: bool) -> Result<(ScreenTree, usize)> {
         for _ in 0..MAX_COVER_CLEARS {
-            let (Some(c), Some(list)) = (crate::select::bar_cover(&screen, i), screen.vertical_list_around(i)) else { break };
+            let Some((c, list)) = crate::select::bar_cover(&screen, i) else { break };
             let rect = screen.screen_rect();
             let (e, c, l) = (screen.elements[i].bounds, screen.elements[c].bounds, screen.elements[list].bounds.intersect(&rect));
             let (x, mid) = l.center();

@@ -340,55 +340,62 @@ pub fn loading_cover(screen: &ScreenTree, el: usize) -> Option<usize> {
     let busy = |e: &crate::screen::Element| e.class.ends_with("ProgressBar") || &*e.class == "ActivityIndicator";
     let (x, y) = screen.elements[el].bounds.center();
     let els = &screen.elements;
-    // Asked before every tap: most screens have no spinner at all.
-    let spinners: Vec<usize> = (0..els.len()).filter(|&j| busy(&els[j])).collect();
-    if spinners.is_empty() {
-        return None;
-    }
     (0..els.len()).find(|&k| {
         let c = &els[k];
         if k == el || screen.is_ancestor(el, k) || !c.bounds.contains(x, y) {
             return false;
         }
-        busy(c) || (!screen.is_ancestor(k, el) && spinners.iter().any(|&j| screen.is_ancestor(k, j)))
+        busy(c) || (!screen.is_ancestor(k, el) && (k + 1..els.len()).any(|j| screen.is_ancestor(k, j) && busy(&els[j])))
     })
 }
 
-/// A bar over element `el` that would take a tap at its centre: a sticky header or footer over
-/// a list (a section's header is in the list itself). A node over the centre, drawn over the
-/// element (after it in pre-order: a section's background listed before its cells, as iOS lists
-/// them, is behind them), outside the element and not one of its containers, at least half as
-/// wide as the element (a bar, not a badge) and smaller than half the screen (a see-through
+/// A bar over element `el` that would take a tap at its centre, and the list `el` is in: a
+/// sticky header or footer over the list (a section's header is in the list itself). A node over
+/// the centre, drawn over the element (after it in pre-order: a section's background listed
+/// before its cells, as iOS lists them, is behind them), not one of its containers, at least half
+/// as wide as the element (a bar, not a badge) and smaller than half the screen (a see-through
 /// overlay over everything is not one). Nothing in the element's own row of the list is one
 /// (iOS 26's Settings lists a cell's backgrounds after its label, at the cell's bounds).
-pub fn bar_cover(screen: &ScreenTree, el: usize) -> Option<usize> {
-    let e = screen.elements[el].bounds;
+///
+/// Android lists a section's sticky header before its rows, beside them in the list or in the
+/// one view that fills it. Rows do not overlap, so a view listed before the element's row, at
+/// the top of the list, with a text (a background has none) and no wider than the row (a label
+/// beside a switch is), is such a header.
+pub fn bar_cover(screen: &ScreenTree, el: usize) -> Option<(usize, usize)> {
+    let els = &screen.elements;
+    let e = els[el].bounds;
     let (x, y) = e.center();
-    let half_screen = screen.screen_rect().area() / 2;
-    // Worked out only for a node that passes the rest.
-    let mut row: Option<Option<usize>> = None;
-    (el + 1..screen.elements.len()).find(|&k| {
-        let c = &screen.elements[k];
-        k != el
-            && c.has(crate::screen::VISIBLE)
-            && c.bounds.contains(x, y)
-            && c.bounds.width() * 2 >= e.width()
-            && c.bounds.area() < half_screen
-            && !screen.is_ancestor(k, el)
-            && !screen.is_ancestor(el, k)
-            && !row.get_or_insert_with(|| row_of(screen, el)).is_some_and(|r| screen.is_ancestor(r, k))
-    })
-}
-
-/// The list's child that holds element `el` (its row), when `el` is in a list below it.
-fn row_of(screen: &ScreenTree, el: usize) -> Option<usize> {
     let list = screen.vertical_list_around(el)?;
-    let mut i = el;
-    while let Some(p) = screen.elements[i].parent {
-        if p == list {
-            return (i != el).then_some(i);
+    // The child of `p` that holds the element.
+    let child_of = |p: usize| {
+        let mut i = el;
+        loop {
+            let up = els[i].parent?;
+            if up == p {
+                return Some(i);
+            }
+            i = up;
         }
-        i = p;
-    }
-    None
+    };
+    let row = child_of(list)?;
+    let pinned = |k: usize| {
+        // In the list, or in its first child: the view that fills it.
+        let p = els[k].parent.filter(|&p| p <= list + 1)?;
+        let (c, r) = (els[k].bounds, els[child_of(p)?].bounds);
+        (k..el).find(|&t| {
+            c.top <= els[list].bounds.top + 1 && r.left <= c.left && r.right >= c.right && !els[t].text.is_empty() && (t == k || screen.is_ancestor(k, t))
+        })
+    };
+    (list + 1..els.len())
+        .find(|&k| {
+            let c = els[k].bounds;
+            c.contains(x, y)
+                && c.width() * 2 >= e.width()
+                && c.area() < screen.screen_rect().area() / 2
+                && els[k].has(crate::screen::VISIBLE)
+                && k != el
+                && !screen.is_ancestor(k, el)
+                && if k > el { !screen.is_ancestor(row, k) } else { pinned(k).is_some() }
+        })
+        .map(|k| (k, list))
 }
