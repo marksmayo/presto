@@ -189,6 +189,8 @@ shows it.
 
 Medals are awarded within 2% of the leader. Every tool, Presto included, is scored on its best batch: see [the methodology](docs/benchmark-methodology.md#which-batch-is-scored). Events Presto does not win, and how to recount them, are in [what the tables do not show](docs/benchmark-methodology.md#what-the-tables-do-not-show).
 
+On the Windows runner, two Android flows, `drag` and `remember_me`, were measured again for every tool on 30 December 2026, and only the new runs count. In the first runs, Presto failed `drag` through a bug since fixed (#456), and the emulator was broken for `remember_me`. Their Presto is a newer build than the one the rest of that table measures.
+
 <!-- benchmark:start -->
 Each of the 182 performance events and 53 features is a medal event. A performance metric is an event of its own on each platform and host (Android (Linux runner), Android (Windows runner), iOS (macOS runner)), so a tool that wins on one and not another shows it. Written by `presto-bench readme`, from GitHub Actions runs.
 
@@ -196,12 +198,12 @@ Each of the 182 performance events and 53 features is a medal event. A performan
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 214 | 11 | 0 | 225 |
+| [presto](https://github.com/marksmayo/presto) | 217 | 11 | 0 | 228 |
 | [speedrun](https://github.com/hubastard/speedrun) | 35 | 76 | 14 | 125 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 35 | 25 | 47 | 107 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 23 | 4 | 8 | 35 |
-| [e2e](https://github.com/tester-army/e2e) | 5 | 6 | 29 | 40 |
-| [argent](https://github.com/software-mansion/argent) | 3 | 28 | 28 | 59 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 23 | 5 | 8 | 36 |
+| [e2e](https://github.com/tester-army/e2e) | 4 | 7 | 28 | 39 |
+| [argent](https://github.com/software-mansion/argent) | 3 | 28 | 27 | 58 |
 | uiautomator | 3 | 8 | 32 | 43 |
 | [appium](https://github.com/appium/appium) | 2 | 4 | 12 | 18 |
 
@@ -209,14 +211,14 @@ Each of the 182 performance events and 53 features is a medal event. A performan
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 168 | 11 | 0 | 179 |
+| [presto](https://github.com/marksmayo/presto) | 171 | 11 | 0 | 182 |
 | [speedrun](https://github.com/hubastard/speedrun) | 15 | 75 | 12 | 102 |
-| [e2e](https://github.com/tester-army/e2e) | 5 | 6 | 29 | 40 |
-| [argent](https://github.com/software-mansion/argent) | 3 | 28 | 28 | 59 |
+| [e2e](https://github.com/tester-army/e2e) | 4 | 7 | 28 | 39 |
+| [argent](https://github.com/software-mansion/argent) | 3 | 28 | 27 | 58 |
 | uiautomator | 3 | 8 | 32 | 43 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 2 | 24 | 44 | 70 |
 | [appium](https://github.com/appium/appium) | 2 | 4 | 12 | 18 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 2 | 1 | 4 | 7 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 2 | 2 | 4 | 8 |
 
 ### Android (Linux runner)
 
@@ -317,11 +319,11 @@ presto here is its native Windows build, as every other tool here runs natively;
 
 | Tool | 🥇 | 🥈 | 🥉 | Total |
 |---|---:|---:|---:|---:|
-| [presto](https://github.com/marksmayo/presto) | 58 | 0 | 0 | 58 |
-| [argent](https://github.com/software-mansion/argent) | 2 | 25 | 14 | 41 |
-| [e2e](https://github.com/tester-army/e2e) | 2 | 4 | 9 | 15 |
+| [presto](https://github.com/marksmayo/presto) | 61 | 0 | 0 | 61 |
+| [argent](https://github.com/software-mansion/argent) | 2 | 25 | 13 | 40 |
 | [maestro-runner](https://github.com/devicelab-dev/maestro-runner) | 1 | 18 | 23 | 42 |
-| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 1 | 2 | 4 |
+| [e2e](https://github.com/tester-army/e2e) | 1 | 5 | 8 | 14 |
+| [maestro](https://github.com/mobile-dev-inc/maestro) | 1 | 2 | 2 | 5 |
 | [appium](https://github.com/appium/appium) | 0 | 4 | 6 | 10 |
 
 ![Android (Windows runner): every scenario](docs/bench/android-windows-runner-scenarios.svg)
@@ -351,7 +353,7 @@ presto here is its native Windows build, as every other tool here runs natively;
 | app/chat | 63.31 s | **31.86 s** | 301.25 s | — | 78.85 s | 74.02 s |
 | app/deep_links | 56.19 s | **11.46 s** | 175.39 s | 48.15 s | — | 26.89 s |
 | app/device | — | **82.92 s** | 721.13 s | 230.99 s | — | — |
-| app/drag | — | — | — | 262.91 s | **219.59 s** | 253.99 s |
+| app/drag | — | **76.46 s** | — | 296.58 s | — | 291.30 s |
 | app/feed | — | **47.88 s** | — | — | 263.88 s | — |
 | app/gestures | 66.31 s | **20.99 s** | 378.84 s | 109.35 s | 80.53 s | 75.56 s |
 | app/inputs | — | **81.86 s** | — | — | — | — |
@@ -359,14 +361,14 @@ presto here is its native Windows build, as every other tool here runs natively;
 | app/onboarding | — | **15.64 s** | — | 72.71 s | — | 89.74 s |
 | app/popups | — | **43.80 s** | 343.79 s | 124.63 s | 113.00 s | 87.71 s |
 | app/profile | 145.48 s | **51.30 s** | 552.60 s | 205.56 s | 132.89 s | 158.17 s |
-| app/remember_me | — | — | — | — | — | — |
+| app/remember_me | — | **47.90 s** | 512.57 s | — | 120.40 s | — |
 | app/scripting | — | **18.49 s** | 353.03 s | 100.56 s | 73.51 s | 59.96 s |
 | app/selectors | — | **25.19 s** | 301.37 s | — | 85.21 s | 65.21 s |
 | app/shop_checkout | — | **171.04 s** | — | — | — | — |
 | app/sign_in | 121.32 s | **32.06 s** | 418.01 s | 142.41 s | 112.15 s | 152.10 s |
 | app/timing | 67.70 s | **23.00 s** | 281.56 s | 91.53 s | 79.47 s | 71.52 s |
-| app/Whole app suite (sum) | — | — | — | — | — | — |
-| app/App flows passed | 40% | **89%** | 56% | 60% | 57% | 56% |
+| app/Whole app suite (sum) | — | **931.70 s** | — | — | — | — |
+| app/App flows passed | 40% | **97%** | 61% | 59% | 57% | 56% |
 | tam/async_states | 36.63 s | **15.79 s** | 62.11 s | 38.66 s | 47.56 s | 27.15 s |
 | tam/bottom_tabs | 25.53 s | **9.88 s** | 49.11 s | 32.92 s | 38.80 s | 20.27 s |
 | tam/broken_accessibility | 28.51 s | **11.84 s** | 54.95 s | 35.98 s | — | 25.37 s |
