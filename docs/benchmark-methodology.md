@@ -146,8 +146,8 @@ medals there are the native build's.
 - Absolute times. CI emulators draw in software and runners are shared machines; the README's
   field notes say so. The rankings are the claim, not the numbers.
 
-Counts of Presto's performance events in the README at commit 2b94a73 (17 Dec 2026): 797 events:
-758 gold, 20 silver, 2 bronze, 17 no medal. The 53 feature events are separate (46 gold). These
+Counts of Presto's performance events in the README at commit 6e23b8f (30 Dec 2026): 797 events:
+775 gold, 20 silver, 0 bronze, 2 no medal. The 53 feature events are separate (46 gold). These
 numbers go stale when the README does; recount from the README's own tables:
 
 ```sh
