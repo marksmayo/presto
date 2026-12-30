@@ -930,6 +930,38 @@ fn clear_state_forgets_what_the_site_stored_and_a_plain_launch_keeps_it() {
     assert_eq!(d.evaluate("document.cookie").unwrap(), json!(""));
 }
 
+#[test]
+fn a_launch_over_an_open_page_comes_back_on_the_new_page_however_slow_its_server() {
+    // The page being left has loaded: it is not to be taken for the one the launch asked for.
+    let Some(mut d) = device() else { return };
+    let url = serve_by(|path| {
+        if path == "/second" {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+        }
+        response("text/html; charset=utf-8", &format!("<!doctype html><title>{path}</title><p>hello</p>"))
+    });
+    launch(&mut d, &format!("{url}/first"), false);
+    assert_eq!(d.evaluate("document.title").unwrap(), json!("/first"));
+    d.launch_app(&format!("{url}/second"), &LaunchOptions { stop_app: false, ..Default::default() }).unwrap();
+    assert_eq!(d.evaluate("document.title").unwrap(), json!("/second"));
+}
+
+#[test]
+fn a_launch_at_the_address_already_open_is_back_once_any_reload_is_done() {
+    // Safari loads the very same address again, fragment and all; Chrome stays on its document.
+    // Either way the page is the same one from the launch's return on.
+    let Some(mut d) = device() else { return };
+    let url = serve_by(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        response("text/html; charset=utf-8", PROBE)
+    }) + "/#place";
+    launch(&mut d, &url, false);
+    d.launch_app(&url, &LaunchOptions { stop_app: false, ..Default::default() }).unwrap();
+    d.evaluate("window.mine = 1").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert_eq!(d.evaluate("window.mine").unwrap(), json!(1), "the page was loaded again after the launch had returned");
+}
+
 /// A whole response: 200, of `kind`, with `body`.
 fn response(kind: &str, body: &str) -> String {
     format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
@@ -1842,6 +1874,21 @@ fn an_interval_whose_tick_comes_late_still_holds_the_settle() {
     let Some((mut d, took, s)) = settle_after("lateticker", 200, 1200) else { return };
     let held = still_after_ticker(&mut d);
     assert!(s.timed_out || held >= 1500.0, "{s:?} after {took:?}: still {held:.0} ms after the ticker began, inside its 1.5 s");
+}
+
+#[test]
+fn a_timer_the_page_was_too_busy_to_run_still_holds_the_settle() {
+    // The page's thread held up past a timer's time (a loaded Mac, job 161573769943): a look that
+    // came before the timer had run took it for done 50 ms after it was due, and the settle ended
+    // with nothing changed. All in one task here, so the timer cannot run between the looks: it is
+    // pending at the first look after the hold-up, and given up 50 ms of looking later (a page
+    // whose timers are throttled does not hold a settle for long).
+    let Some(mut d) = device() else { return };
+    launch(&mut d, &serve(INPUT), false);
+    let js = "(() => { const v = __presto, hold = (ms) => { const t = performance.now(); while (performance.now() - t < ms); };
+        v.mark(); const before = v.state()[1]; setTimeout(() => {}, 20); hold(150);
+        const late = v.state()[1] - before; hold(60); return [late, v.state()[1] - before]; })()";
+    assert_eq!(d.evaluate(js).unwrap(), serde_json::json!([1, 0]), "timers pending at the first look after the hold-up, and 60 ms on");
 }
 
 #[test]

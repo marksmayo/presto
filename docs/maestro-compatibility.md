@@ -80,7 +80,7 @@ supported yet. On the web, what a page has no use for (the volume keys, notifica
 not supported. The commands that apply to a platform are refused with an error naming the
 command: `<command> is not supported yet`, or the device's own "unsupported" message.
 
-What presto runs on: Android devices and emulators; iOS simulators (`--platform ios`, on a Mac
+What presto runs on: Android devices and emulators (Android 11 or later); iOS simulators (`--platform ios`, on a Mac
 with Xcode); web pages in Chrome (`--platform web`, headless unless `--headed`), and Firefox and
 Safari through `--device firefox` and `--device safari`. Hosts: Windows, Linux and macOS (the
 iOS and Safari paths need macOS).

@@ -5,7 +5,9 @@ use presto::android::Adb;
 /// The gps fix the system holds, and how many seconds old it is.
 pub fn gps_fix(adb: &Adb) -> (String, f64) {
     let dump = adb.shell("dumpsys location").unwrap();
-    let line = dump.lines().find(|l| l.contains("last mock location=Location[gps")).expect("a mocked gps fix");
+    // Android 11 lists the last known locations without saying which are mocked.
+    let has = |what: &str| dump.lines().find(|l| l.contains(what));
+    let line = has("last mock location=Location[gps").or_else(|| has("Location[gps ")).unwrap_or_else(|| panic!("no gps fix in {dump}"));
     let fix = line.split("Location[gps ").nth(1).unwrap().split(' ').next().unwrap().to_string();
     // et=+1h2m3s456ms: the fix's time since boot.
     let et = line.split("et=+").nth(1).unwrap().split(' ').next().unwrap();

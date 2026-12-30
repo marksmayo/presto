@@ -137,7 +137,7 @@
     if (typeof fn !== 'function' || !(ms <= 1000) || now - v.marked > 1500) return st.call(this, fn, ms, ...a);
     let id;
     id = st.call(this, function (...b) { v.timers.delete(id); return fn.apply(this, b); }, ms, ...a);
-    v.timers.set(id, now + ms);
+    v.timers.set(id, [now + ms]);
     return id;
   };
   window.clearTimeout = function (id) { v.timers.delete(id); return ct.call(this, id); };
@@ -153,12 +153,12 @@
       const t = performance.now();
       if (v.timers.has(id)) {
         if (t - now > 1500) { v.timers.delete(id); v.intervals.delete(id); }
-        else v.timers.set(id, t + ms);
+        else v.timers.set(id, [t + ms]);
       }
       return fn.apply(this, b);
     };
     id = si.call(this, tick, ms, ...a);
-    v.timers.set(id, now + ms);
+    v.timers.set(id, [now + ms]);
     v.intervals.set(id, now);
     return id;
   };
@@ -197,9 +197,10 @@
     let requests = 0;
     if (v.opened && now - v.opened < 5000) requests++;
     for (const t of v.inflight.values()) if (now - t < 1500) requests++;
-    // A timer is pending until just after it is due; an interval the action started, for its
+    // A timer is pending until 50 ms after the first look that found it due (not after it was
+    // due: a page held up for longer has not run it yet); an interval the action started, for its
     // whole 1.5 s, however late a busy runner brings its next tick.
-    for (const [id, due] of v.timers) if (due + 50 > now || (v.intervals.has(id) && now - v.intervals.get(id) < 1500)) requests++;
+    for (const [id, t] of v.timers) if (now < t[0] || now < (t[1] = t[1] || now) + 50 || (v.intervals.has(id) && now - v.intervals.get(id) < 1500)) requests++;
     if (ours(now)) requests += v.frames + v.posted;
     let animations = 0;
     try {

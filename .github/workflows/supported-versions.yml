@@ -26,6 +26,12 @@ on:
         description: "Oldest Android (emulator, about 1 h)"
         type: boolean
         default: false
+      android_levels:
+        description: "Android API levels to run every device test on (comma-separated, such as 38,37,36; a preview by its image's name); empty for none"
+        default: ""
+      android_runs:
+        description: "How many times each of android_levels runs the tests"
+        default: "1"
       ios:
         description: "Oldest iOS simulator runtime (one macOS job, 1 to 2 h)"
         type: boolean
@@ -47,6 +53,7 @@ jobs:
       ios: ${{ steps.read.outputs.ios }}
       chrome: ${{ steps.read.outputs.chrome }}
       firefox: ${{ steps.read.outputs.firefox }}
+      android_levels: ${{ steps.levels.outputs.levels }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: read
@@ -59,6 +66,11 @@ jobs:
             [ -n "$v" ] || { echo "::error::docs/supported.toml has no oldest for [$p]"; exit 1; }
             echo "$p=$v" | tee -a "$GITHUB_OUTPUT"
           done
+      - id: levels
+        shell: bash
+        env:
+          LEVELS: ${{ inputs.android_levels }}
+        run: echo "levels=$(jq -cn --arg l "$LEVELS" '$l | split(",") | map(gsub("\\s"; "")) | map(select(. != ""))')" | tee -a "$GITHUB_OUTPUT"
 
   # Chrome for Testing at the oldest version, as web.yml installs it. The one leg a pull request runs.
   chrome:
@@ -163,9 +175,82 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -memory 4096 -noaudio -no-boot-anim -no-snapshot -no-metrics
           disable-animations: false
-          script: PRESTO_DEVICE=emulator-5554 cargo test --locked -p presto --test device_agent -- --test-threads=1
+          script: PRESTO_DEVICE=emulator-5554 cargo test --locked --no-fail-fast -p presto --test device_agent --test device_flows -- --test-threads=1
+
+  # Every device test (the agent's and the whole flows) on each Android level asked for, a preview
+  # too: what a claim that presto passes on a level is made from. By hand only.
+  android-levels:
+    needs: versions
+    if: github.event_name == 'workflow_dispatch' && inputs.android_levels != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        level: ${{ fromJSON(needs.versions.outputs.android_levels) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: supported-versions-android
+      # A level's image is not always named by the bare number (a minor release, a preview), and
+      # the newest have 16 KB pages alone.
+      - name: The level's system image
+        id: image
+        shell: bash
+        env:
+          LEVEL: ${{ matrix.level }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list --channel=3 2>/dev/null > "$RUNNER_TEMP/sdk.txt" || true
+          images=$(grep -oE 'system-images;android-[^; |]+;google_apis(_ps16k)?;x86_64' "$RUNNER_TEMP/sdk.txt" | sort -u -V)
+          echo "$images"
+          image=""
+          for tag in google_apis google_apis_ps16k; do
+            for name in "$LEVEL" "$LEVEL\\.[0-9]+" "$LEVEL\\.[0-9]+-beta[0-9]+"; do
+              image=$(grep -E "^system-images;android-$name;$tag;" <<< "$images" | tail -1) || true
+              [ -n "$image" ] && break 2
+            done
+          done
+          [ -n "$image" ] || { echo "::error::no x86_64 Google APIs image for Android $LEVEL"; exit 1; }
+          echo "Android $LEVEL: $image"
+          IFS=';' read -r _ api tag _ <<< "$image"
+          { echo "api=${api#android-}"; echo "tag=$tag"; } >> "$GITHUB_OUTPUT"
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Every device test
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          RUNS: ${{ inputs.android_runs }}
+          # Each request, said when a test fails.
+          PRESTO_DEBUG: 1
+        with:
+          api-level: ${{ steps.image.outputs.api }}
+          target: ${{ steps.image.outputs.tag }}
+          channel: canary
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -memory 4096 -noaudio -no-boot-anim -no-snapshot -no-metrics
+          disable-animations: false
+          script: failed=0; for i in $(seq "$RUNS"); do echo "== run $i of $RUNS"; PRESTO_DEVICE=emulator-5554 cargo test --locked --no-fail-fast -p presto --test device_agent --test device_flows -- --test-threads=1 || failed=1; done; echo "== what an idle Settings sends in 5 s, and a tap in the input log"; adb -s emulator-5554 shell "am start -W -n com.android.settings/.Settings; sleep 5; timeout 5 uiautomator events; input tap 500 10; dumpsys input | grep MotionEvent | tail -2" | cut -c1-400 | head -60 || true; adb -s emulator-5554 logcat -d > "$RUNNER_TEMP/logcat.txt"; exit $failed
+      - name: The device's log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: logcat-android-${{ matrix.level }}
+          path: ${{ runner.temp }}/logcat.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The iOS agent's device tests on the oldest simulator runtime, as ios.yml starts one. One
   # macOS job; weekly or dispatched only.
