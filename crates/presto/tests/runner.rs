@@ -1399,6 +1399,20 @@ fn a_row_clear_of_the_header_listed_before_it_is_tapped_where_it_is() {
 }
 
 #[test]
+fn a_row_a_pixel_into_the_next_does_not_count_as_a_bar_over_it() {
+    // Android rounds a row's edges outwards (Row 3 to 470, Row 4 from 469), here in a list with
+    // room above its first row.
+    use presto::screen::{ENABLED, SCROLLABLE, VISIBLE};
+    let mut d = FakeDevice::new();
+    let list = node("", [0, 387, 1080, 2400]).flags(VISIBLE | ENABLED | SCROLLABLE);
+    d.add_screen("list", FakeScreen::new(vec![list, node("Row 1", [0, 487, 1080, 613]).depth(2), node("Row 2", [0, 612, 1080, 738]).depth(2).goes_to("picked")]));
+    d.add_screen("picked", FakeScreen::new(vec![node("Picked row 2", [0, 272, 1080, 386])]));
+    d.show("list");
+    passes(&mut d, "- tapOn: Row 2\n- assertVisible: Picked row 2\n");
+    assert!(!d.log.iter().any(|l| l.starts_with("swipe")), "no drag: {:?}", d.log);
+}
+
+#[test]
 fn a_label_beside_a_switch_at_the_top_of_a_list_does_not_count_as_a_bar_over_it() {
     // A form's first row, its views straight in the list: the label is as wide as the row and
     // listed first, and the switch over its end is drawn on top of it.

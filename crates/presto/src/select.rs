@@ -354,41 +354,39 @@ pub fn loading_cover(screen: &ScreenTree, el: usize) -> Option<usize> {
     })
 }
 
-/// A bar over element `el` that would take a tap at its centre: a sticky header or footer over
-/// a list (a section's header is in the list itself). A node over the centre, drawn over the
-/// element (after it in pre-order: a section's background listed before its cells, as iOS lists
-/// them, is behind them), outside the element and not one of its containers, at least half as
-/// wide as the element (a bar, not a badge) and smaller than half the screen (a see-through
+/// A bar over element `el` that would take a tap at its centre, and the list `el` is in: a
+/// sticky header or footer over the list (a section's header is in the list itself). A node over
+/// the centre, drawn over the element (after it in pre-order: a section's background listed
+/// before its cells, as iOS lists them, is behind them), not one of its containers, at least half
+/// as wide as the element (a bar, not a badge) and smaller than half the screen (a see-through
 /// overlay over everything is not one). Nothing in the element's own row of the list is one
 /// (iOS 26's Settings lists a cell's backgrounds after its label, at the cell's bounds).
-pub fn bar_cover(screen: &ScreenTree, el: usize) -> Option<usize> {
-    let e = screen.elements[el].bounds;
+///
+/// Android lists a section's sticky header before its rows, and only its text, not the bar around
+/// it: a text near the top of the list that a row at least as wide reaches the middle of (rows do
+/// not overlap but for a rounded pixel; a switch beside its label is narrower). The bar is taken
+/// to go as far below the text as above it.
+pub fn bar_cover(screen: &ScreenTree, el: usize) -> Option<(usize, usize)> {
+    let els = &screen.elements;
+    let e = els[el].bounds;
     let (x, y) = e.center();
-    let half_screen = screen.screen_rect().area() / 2;
-    // Worked out only for a node that passes the rest.
-    let mut row: Option<Option<usize>> = None;
-    (el + 1..screen.elements.len()).find(|&k| {
-        let c = &screen.elements[k];
-        k != el
-            && c.has(crate::screen::VISIBLE)
-            && c.bounds.contains(x, y)
-            && c.bounds.width() * 2 >= e.width()
-            && c.bounds.area() < half_screen
-            && !screen.is_ancestor(k, el)
-            && !screen.is_ancestor(el, k)
-            && !row.get_or_insert_with(|| row_of(screen, el)).is_some_and(|r| screen.is_ancestor(r, k))
-    })
-}
-
-/// The list's child that holds element `el` (its row), when `el` is in a list below it.
-fn row_of(screen: &ScreenTree, el: usize) -> Option<usize> {
     let list = screen.vertical_list_around(el)?;
-    let mut i = el;
-    while let Some(p) = screen.elements[i].parent {
-        if p == list {
-            return (i != el).then_some(i);
-        }
-        i = p;
+    // The list's child that holds the element.
+    let mut row = el;
+    while let Some(p) = els[row].parent.filter(|&p| p != list) {
+        row = p;
     }
-    None
+    let r = els[row].bounds;
+    (list + 1..els.len())
+        .find(|&k| {
+            let c = els[k].bounds;
+            let pad = c.top - els[list].bounds.top;
+            let over = if k > el {
+                c.contains(x, y) && c.width() * 2 >= e.width() && c.area() < screen.screen_rect().area() / 2
+            } else {
+                !els[k].text.is_empty() && pad >= 0 && pad <= c.height() && r.left <= c.left && r.right >= c.right && r.top < c.center().1 && y < c.bottom + pad
+            };
+            over && els[k].has(crate::screen::VISIBLE) && k != row && !screen.is_ancestor(k, el) && !screen.is_ancestor(row, k)
+        })
+        .map(|k| (k, list))
 }
