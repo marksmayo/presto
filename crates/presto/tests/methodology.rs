@@ -151,8 +151,8 @@ fn the_counts_it_dates_come_with_the_command_that_recounts_them() {
     let text = read(DOC);
     assert!(text.contains("```sh") && text.contains("awk"), "the recount command is gone");
     assert!(text.contains("/^Each of the [0-9]+ performance events/"), "the recount no longer reads the README's event lines");
-    says("2b94a73");
-    says("797 events");
+    says("commit 6e23b8f (30 Dec 2026)");
+    says("797 events: 775 gold, 20 silver, 0 bronze, 2 no medal");
     // The README line the recount reads, in the form the report writes it.
     assert!(read("crates/presto-bench/src/report.rs").contains("Each of the {events} is a medal event."));
     assert!(read("crates/presto-bench/src/report.rs").contains("{} performance events"));
