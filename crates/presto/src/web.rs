@@ -2306,7 +2306,13 @@ impl Device for WebDevice {
             // the tab under it, as in mobile Chrome. Otherwise the page goes back.
             // One evaluate: back, unless this is such a tab (then it answers that it is).
             const BACK: &str = "history.length <= 1 ? 'close' : (history.back(), 'back')";
-            if !self.under.is_empty() && went_back(self.evaluate(BACK))? == json!("close") {
+            let tab = !self.under.is_empty();
+            let answer = if self.browser.is_safari() {
+                self.page_call("browsingContext.traverseHistory", json!({"tab": tab})).and_then(evaluated)
+            } else {
+                self.evaluate(if tab { BACK } else { "history.back()" })
+            };
+            if went_back(answer)? == json!("close") {
                 if let Some(p) = self.page.take() {
                     self.browser.cdp.call(None, "Target.closeTarget", json!({"targetId": p.target}))?;
                 }
@@ -2315,10 +2321,6 @@ impl Device for WebDevice {
                 // would wait for the browser to tell of it. It was told of, and is now closed: the
                 // mark has done its job, and a settle back here does not wait out the rest of it.
                 self.evaluate(CLEAR_OPENED)?;
-                return Ok(());
-            }
-            if self.under.is_empty() {
-                went_back(self.evaluate("history.back()"))?;
             }
             return Ok(());
         }
@@ -3212,6 +3214,38 @@ mod tests {
         assert_eq!(went_back(Ok(json!("back"))).unwrap(), json!("back"));
         let other = went_back(Err(anyhow!("Runtime.evaluate: Cannot find context with specified id")));
         assert!(other.unwrap_err().to_string().contains("Cannot find context"), "any other error is still one");
+    }
+
+    /// The Backs a scripted Safari is asked for: with a tab the page opened on top if `tab`, and
+    /// what it answers. What the device was left on, and each call's method and parameters.
+    fn safari_back(tab: bool, answer: &'static str) -> (Option<String>, Vec<(Value, Value)>) {
+        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = sent.clone();
+        let mut d = crate::scripted::safari_device(Box::new(move |m| {
+            seen.lock().unwrap().push((m["method"].clone(), m["params"].clone()));
+            let value = json!({"id": m["id"], "result": {"result": {"value": answer}}});
+            vec![if m["method"] == "browsingContext.traverseHistory" { value } else { crate::scripted::usual(m) }]
+        }));
+        if tab {
+            d.under.push(Page { target: "first".into(), session: "first".into() });
+        }
+        d.page = Some(Page { target: "top".into(), session: "top".into() });
+        sent.lock().unwrap().clear();
+        d.press_key(Key::Back).unwrap();
+        let sent = sent.lock().unwrap().clone();
+        (d.page.map(|p| p.target), sent)
+    }
+
+    #[test]
+    fn a_back_on_safari_is_the_drivers_own_not_a_scripts() {
+        for tab in [false, true] {
+            let (on, sent) = safari_back(tab, "back");
+            assert_eq!(on.as_deref(), Some("top"));
+            assert_eq!(sent, [(json!("browsingContext.traverseHistory"), json!({"tab": tab}))]);
+        }
+        let (on, sent) = safari_back(true, "close");
+        assert_eq!(on.as_deref(), Some("first"));
+        assert_eq!(sent[1].0, "Target.closeTarget");
     }
 
     #[test]
