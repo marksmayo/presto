@@ -2021,3 +2021,16 @@ fn add_media_files(udid: &str, files: &[&Path], tmp: &Path) -> Result<()> {
 }
 
 const MEDIA_IMPORT_LIMIT: Duration = Duration::from_secs(360);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ea175881, 2c9463ca: on a Mac just booted on CI the agent took over 300 s to start, and a first
+    // import 339 s; one given up on at 20 s broke the simulator for the tests after it.
+    #[test]
+    fn a_just_booted_simulator_has_the_time_it_has_been_seen_to_take() {
+        assert!(AGENT_START >= Duration::from_secs(600), "{AGENT_START:?}");
+        assert!(MEDIA_IMPORT_LIMIT >= Duration::from_secs(360), "{MEDIA_IMPORT_LIMIT:?}");
+    }
+}

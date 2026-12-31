@@ -1170,6 +1170,46 @@ pub(crate) fn kill_tree(root: u32) {
 mod tests {
     use super::*;
 
+    // c5039df3: a WebDriver session dismisses a page's dialogs unless told not to: a flow's
+    // acceptAlert found none.
+    #[test]
+    fn a_bidi_session_leaves_dialogs_for_the_flow_to_answer() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}/session", listener.local_addr().unwrap());
+        // The upgrade answered, then the first message read (short, and masked as a client's are).
+        let browser = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                let mut b = [0u8; 1];
+                s.read_exact(&mut b).unwrap();
+                head.push(b[0]);
+            }
+            s.write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n").unwrap();
+            let mut two = [0u8; 2];
+            s.read_exact(&mut two).unwrap();
+            let len = match two[1] & 0x7f {
+                126 => {
+                    let mut n = [0u8; 2];
+                    s.read_exact(&mut n).unwrap();
+                    u16::from_be_bytes(n) as usize
+                }
+                n => n as usize,
+            };
+            let mut mask = [0u8; 4];
+            s.read_exact(&mut mask).unwrap();
+            let mut body = vec![0u8; len];
+            s.read_exact(&mut body).unwrap();
+            body.iter_mut().enumerate().for_each(|(i, b)| *b ^= mask[i % 4]);
+            serde_json::from_slice::<Value>(&body).unwrap()
+        });
+        assert!(bidi_session(&url, false).is_err(), "the browser went away without an answer");
+        let asked = browser.join().unwrap();
+        assert_eq!(asked["method"], "session.new");
+        assert_eq!(asked["params"]["capabilities"]["alwaysMatch"]["unhandledPromptBehavior"], json!({"default": "ignore"}));
+    }
+
     /// A stand-in /proc: each (pid, ppid, name) as `<pid>/stat`.
     fn fake_proc(procs: &[(u32, u32, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();

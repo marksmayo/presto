@@ -641,3 +641,20 @@ fn doctor_does_not_wait_for_an_adb_daemon_that_keeps_the_pipes_open() {
     assert!(t.elapsed() < std::time::Duration::from_secs(15), "doctor took {:?}", t.elapsed());
     assert!(text(&o).contains("✓ devices: emu-1"), "{}", text(&o));
 }
+
+/// 19bf192c, a tool of the ones doctor runs itself: what it leaves running keeps the pipe open too.
+#[cfg(unix)]
+#[test]
+fn doctor_does_not_wait_for_what_a_tool_it_asks_leaves_running() {
+    use std::os::unix::fs::PermissionsExt;
+    let sdk = tempfile::tempdir().unwrap();
+    let tools = sdk.path().join("platform-tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let adb = tools.join("adb");
+    std::fs::write(&adb, "#!/bin/sh\nsleep 30 &\ncase \"$1\" in\n  version) echo 'Android Debug Bridge version 1.0.41';;\n  devices) printf 'List of devices attached\\nemu-1\\tdevice\\n';;\nesac\n").unwrap();
+    std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let t = std::time::Instant::now();
+    let o = with_sdk(&sdk, &["doctor"]);
+    assert!(t.elapsed() < std::time::Duration::from_secs(15), "doctor took {:?}", t.elapsed());
+    assert!(text(&o).contains("adb 1.0.41"), "{}", text(&o));
+}

@@ -42,6 +42,7 @@ jobs:
   # commit. A dry run may start from any branch: it runs the same checks in report-only mode.
   gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       checks: read # the check runs of the commit
@@ -80,6 +81,7 @@ jobs:
   agent:
     needs: gate
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -119,6 +121,7 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc, kind: zip }
           - { os: windows-11-arm, target: aarch64-pc-windows-msvc, kind: zip }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -146,7 +149,10 @@ jobs:
       - name: Build (Linux x86_64)
         if: matrix.target == 'x86_64-unknown-linux-musl'
         run: |
-          sudo apt-get install -y -q musl-tools lld
+          # A mirror that stops answering is given 30 s, three times, not apt's 120 s.
+          apt="sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
+          $apt update -q || echo "the package lists could not all be refreshed: installing from those there are"
+          $apt install -y -q musl-tools lld
           mkdir -p dist
           sh bench/ci/build-linux.sh dist/presto
       # The other Linux build is a plain static release build: only the x86_64 one is size-tuned.
@@ -155,7 +161,10 @@ jobs:
         env:
           CC_aarch64_unknown_linux_musl: musl-gcc
         run: |
-          sudo apt-get install -y -q musl-tools
+          # A mirror that stops answering is given 30 s, three times, not apt's 120 s.
+          apt="sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
+          $apt update -q || echo "the package lists could not all be refreshed: installing from those there are"
+          $apt install -y -q musl-tools
           cargo build --locked --release -p presto --target aarch64-unknown-linux-musl
           mkdir -p dist
           cp target/aarch64-unknown-linux-musl/release/presto dist/
@@ -246,6 +255,7 @@ jobs:
   notices:
     needs: gate
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -264,6 +274,7 @@ jobs:
   sbom:
     needs: gate
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -294,6 +305,7 @@ jobs:
   attest:
     needs: [build, sbom]
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     permissions:
       contents: read
       id-token: write # the signing identity for the attestations
@@ -322,6 +334,7 @@ jobs:
   verify:
     needs: attest
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -340,6 +353,7 @@ jobs:
     needs: [gate, build, sbom, attest, verify]
     if: ${{ !inputs.dry_run }} # a dry run never makes a release
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     environment: release # required reviewers approve before anything is published
     permissions:
       contents: write # gh release create

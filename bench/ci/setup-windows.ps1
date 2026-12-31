@@ -21,7 +21,7 @@ function Npm-Ci([string]$dir) {
 
 # Maestro 2.12.1.
 if (Wanted "maestro") {
-    Invoke-WebRequest https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip -OutFile "$temp\maestro.zip"
+    Invoke-WebRequest https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip -OutFile "$temp\maestro.zip" -MaximumRetryCount 10 -RetryIntervalSec 15
     Expand-Archive "$temp\maestro.zip" -DestinationPath "$tools\maestro-2.12.1" -Force
 }
 

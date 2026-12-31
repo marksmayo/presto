@@ -38,6 +38,7 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       groups: ${{ steps.groups.outputs.groups }}
     steps:
@@ -71,6 +72,7 @@ jobs:
   # The same apps as the Linux benchmark's (the same cache).
   apps:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -132,6 +134,7 @@ jobs:
   # builds as an app_process (the Linux binary is the one measured for install size).
   linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -140,7 +143,10 @@ jobs:
           targets: x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: |
-          sudo apt-get install -y -q musl-tools lld
+          # A mirror that stops answering is given 30 s, three times, not apt's 120 s.
+          apt="sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
+          $apt update -q || echo "the package lists could not all be refreshed: installing from those there are"
+          $apt install -y -q musl-tools lld
           # The build script runs again, so it writes the agent jar: a build the cache restored
           # whole leaves it out.
           touch crates/presto/build.rs
@@ -173,6 +179,7 @@ jobs:
   # starts after the last of them, and only merges and renders.
   harness:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -194,6 +201,7 @@ jobs:
   windows-build:
     needs: linux
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -427,6 +435,7 @@ jobs:
     needs: [bench, harness]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Merging JSON and writing a page: the harness built while the bench jobs ran.
@@ -441,6 +450,7 @@ jobs:
           merge-multiple: true
       - name: Merge and report
         run: |
+          set -o pipefail
           chmod +x target/harness/presto-bench
           target/harness/presto-bench merge android-windows.json results/*.json
           target/harness/presto-bench report android-windows.json --no-readme --out report/android-windows.html

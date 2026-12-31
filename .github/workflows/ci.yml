@@ -46,7 +46,11 @@ jobs:
           targets: x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Tools for the musl build
-        run: sudo apt-get update && sudo apt-get install -y musl-tools lld binutils
+        # A mirror that stops answering is given 30 s, three times, not apt's 120 s.
+        run: |
+          apt="sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
+          $apt update -q || echo "the package lists could not all be refreshed: installing from those there are"
+          $apt install -y -q musl-tools lld binutils
       - name: Build the Linux release
         run: sh bench/ci/build-linux.sh "$PWD/out-presto"
       - name: Its size

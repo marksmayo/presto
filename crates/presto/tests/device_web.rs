@@ -1838,6 +1838,42 @@ fn a_settle_waits_for_an_animation_to_end() {
     assert_eq!(out(&mut d), "Grown", "after {took:?}");
 }
 
+// a8572d31: an animation's end event, and the page's answer to it, come a frame later, and a slow
+// runner settled before them: a page still for long is quiet from that end only.
+#[test]
+fn an_animation_that_has_just_ended_starts_the_quiet_over() {
+    let Some(mut d) = opened("settle.html") else { return };
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let quiet = "(() => {
+        const own = document.getAnimations, running = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: 200 }) } };
+        document.getAnimations = () => [running];
+        const during = __presto.state();
+        document.getAnimations = () => [];
+        const after = __presto.state();
+        document.getAnimations = own;
+        return [during[0], during[2], after[0], after[2]];
+    })()";
+    let q: Vec<f64> = serde_json::from_value(d.evaluate(quiet).unwrap()).unwrap();
+    assert!(q[0] >= 200.0 && q[1] == 1.0, "still, but for the animation: {q:?}");
+    assert!(q[2] < 100.0 && q[3] == 0.0, "quiet from the animation's end: {q:?}");
+}
+
+// de0ac122: a page was taken as loaded at its load event, and the first tap on one still hydrating
+// did nothing.
+#[test]
+fn a_launch_waits_for_the_tasks_a_page_runs_after_its_load() {
+    let Some(mut d) = device() else { return };
+    let url = serve_fixtures();
+    launch(&mut d, &format!("{url}/hydrate.html"), false);
+    d.settle(std::time::Duration::from_millis(100), std::time::Duration::from_secs(10)).unwrap();
+    assert_eq!(d.evaluate("window.hydrated === true").unwrap(), json!(true));
+    assert_eq!(d.evaluate("[window.loadedMeanwhile, __presto.state()[4]]").unwrap(), json!([false, true]), "loaded once they are done, not before");
+    // Half a second of them at most: a page that is never done is used as it is.
+    launch(&mut d, &format!("{url}/hydrate.html?forever"), false);
+    let s = d.settle(std::time::Duration::from_millis(100), std::time::Duration::from_secs(10)).unwrap();
+    assert!(!s.timed_out, "{s:?}");
+}
+
 #[test]
 fn neither_an_endless_animation_nor_a_long_poll_holds_a_settle() {
     // The page has a spinner that never stops; the long poll answers after 15 s.
@@ -3025,6 +3061,18 @@ fn a_link_or_script_that_names_a_target_but_opens_no_new_tab_holds_no_settle() {
         let s = d.settle(std::time::Duration::from_millis(100), std::time::Duration::from_secs(10)).unwrap();
         assert!(!s.timed_out && t.elapsed() < std::time::Duration::from_millis(2500), "blocked: {s:?} after {:?}", t.elapsed());
     }
+}
+
+// 9632a867: a browser tells of a tab a moment after the answer to the tap that opened it, and the
+// settle ended on the old page.
+#[test]
+fn a_tab_the_page_has_just_opened_is_work_a_settle_waits_for() {
+    let Some(mut d) = opened("dialogs.html") else { return };
+    let pending = |d: &mut WebDevice, how: &str| d.evaluate(&format!("(() => {{ const before = __presto.state()[1]; {how}; return __presto.state()[1] - before; }})()")).unwrap();
+    assert_eq!(pending(&mut d, "0"), json!(0));
+    assert_eq!(pending(&mut d, "const a = document.createElement('a'); a.href = 'second.html'; a.target = '_blank'; document.body.append(a); a.click(); a.remove()"), json!(1), "a link's");
+    let Some(mut d) = opened("dialogs.html") else { return };
+    assert_eq!(pending(&mut d, "window.open('second.html', '_blank', 'noopener')"), json!(1), "a script's");
 }
 
 #[test]

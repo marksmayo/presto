@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hydrate</title>
+<p>Drawn by the server; its button works once its scripts have been through it.</p>
+<script>
+// As a server-rendered page: after its load, task after task of 5 ms that change nothing on it
+// (?forever: they never end).
+addEventListener('load', () => {
+  const ch = new MessageChannel();
+  let n = 0;
+  ch.port1.onmessage = () => {
+    const began = performance.now();
+    while (performance.now() - began < 5);
+    if (n === 10 && window.__presto) window.loadedMeanwhile = __presto.state()[4];
+    if (++n < 60 || location.search === '?forever') ch.port2.postMessage(0); else window.hydrated = true;
+  };
+  ch.port2.postMessage(0);
+});
+</script>
