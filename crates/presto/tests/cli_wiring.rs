@@ -187,6 +187,29 @@ fn a_session_that_cannot_find_its_device_fails_to_start_and_says_why() {
     assert!(!state.exists());
 }
 
+// a5350936: the process that serves a session was started without --headed, and showed no window.
+#[cfg(unix)]
+#[test]
+fn a_session_shows_its_browser_when_asked_to_and_hides_it_when_not() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    // A stand-in browser that notes how it was started, and ends.
+    let (chrome, asked) = (d.path().join("chrome"), d.path().join("asked"));
+    std::fs::write(&chrome, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 1\n", asked.display())).unwrap();
+    std::fs::set_permissions(&chrome, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let state = d.path().join("session.json");
+    let start = |more: &[&str]| {
+        let _ = std::fs::remove_file(&asked);
+        let mut args = vec!["--platform", "web", "--device", chrome.to_str().unwrap()];
+        args.extend(more);
+        args.extend(["session", "start", "--app", "http://127.0.0.1:9/"]);
+        let o = run(&args, &[("PRESTO_SESSION_FILE", &state)]);
+        std::fs::read_to_string(&asked).unwrap_or_else(|e| panic!("the browser was not started ({e}): {}", text(&o)))
+    };
+    assert!(start(&[]).contains("--headless"));
+    assert!(!start(&["--headed"]).contains("--headless"));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_session_log_is_private_and_never_written_through_a_planted_link() {

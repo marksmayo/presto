@@ -2862,6 +2862,59 @@ mod tests {
         }
     }
 
+    // addd4117: Firefox holds back the frames of a tab in the background, and settles there timed out.
+    #[test]
+    fn a_tab_made_in_firefox_is_brought_to_the_front_before_it_is_attached_to() {
+        let sent = Sent::default();
+        let log = sent.clone();
+        let mut refusals = 1;
+        let mut d = crate::scripted::device(true, Box::new(move |m| {
+            log.lock().unwrap().push((0, m.clone()));
+            if m["method"] == "browsingContext.activate" && refusals > 0 {
+                refusals -= 1;
+                return vec![json!({"id": m["id"], "error": {"code": -32000, "message": "no such frame: not ready"}})];
+            }
+            vec![crate::scripted::usual(m)]
+        }));
+        d.open_page().unwrap();
+        let sent = sent.lock().unwrap();
+        let of: Vec<&str> = sent.iter().filter_map(|(_, m)| m["method"].as_str()).filter(|m| ["Target.createTarget", "browsingContext.activate", "Target.attachToTarget"].contains(m)).collect();
+        assert_eq!(of, ["Target.createTarget", "browsingContext.activate", "browsingContext.activate", "Target.attachToTarget"], "asked again when refused");
+        assert!(sent.iter().any(|(_, m)| m["method"] == "browsingContext.activate" && m["params"]["context"] == "tab"), "{sent:?}");
+    }
+
+    // a22d1376: Firefox scrolls by script, at once, and a swipe of half a second ended in a frame.
+    #[test]
+    fn a_swipe_in_firefox_over_what_takes_no_drags_lasts_its_time() {
+        let mut d = firefox_on(|m, _| {
+            let js = m["params"]["expression"].as_str().unwrap_or_default();
+            let value = if js.contains("scrolls: ") { json!({"state": null, "scrolls": null, "screen": null}) } else { Value::Null };
+            vec![crate::scripted::reply(m, json!({"result": {"value": value}}))]
+        });
+        let start = Instant::now();
+        d.swipe((100, 400), (100, 100), 250, Lift::Still).unwrap();
+        assert!(start.elapsed() >= Duration::from_millis(250), "over in {:?}", start.elapsed());
+    }
+
+    // cdf81eba: closing a launched Chrome's last tab ends its session, and the site's session
+    // cookies went with it.
+    #[test]
+    fn stop_app_opens_the_next_pages_tab_before_it_closes_the_last_one() {
+        let sent = Sent::default();
+        let log = sent.clone();
+        let mut d = crate::scripted::device(false, Box::new(move |m| {
+            log.lock().unwrap().push((0, m.clone()));
+            vec![crate::scripted::usual(m)]
+        }));
+        d.spare = None;
+        d.page = Some(Page { target: "last".into(), session: "last".into() });
+        d.stop_app("http://127.0.0.1:1/").unwrap();
+        let sent = sent.lock().unwrap();
+        let of: Vec<&str> = sent.iter().filter_map(|(_, m)| m["method"].as_str()).filter(|m| m.ends_with("eTarget")).collect();
+        assert_eq!(of, ["Target.createTarget", "Target.closeTarget"], "{sent:?}");
+        assert_eq!(d.spare.as_deref(), Some("tab"), "kept for the next launch");
+    }
+
     #[test]
     fn any_other_failure_is_the_calls_answer_at_once() {
         let mut tries = 0;

@@ -3073,6 +3073,33 @@ fn a_tab_the_page_has_just_opened_is_work_a_settle_waits_for() {
     assert_eq!(pending(&mut d, "const a = document.createElement('a'); a.href = 'second.html'; a.target = '_blank'; document.body.append(a); a.click(); a.remove()"), json!(1), "a link's");
     let Some(mut d) = opened("dialogs.html") else { return };
     assert_eq!(pending(&mut d, "window.open('second.html', '_blank', 'noopener')"), json!(1), "a script's");
+    // dd334c84: a busy machine took longer than 2 s to bring the tab up, and the flow went on in the old one.
+    let opened_ago = |d: &mut WebDevice, ms: u32| pending(d, &format!("__presto.opened = performance.now() - {ms}"));
+    let Some(mut d) = opened("dialogs.html") else { return };
+    assert_eq!(opened_ago(&mut d, 4000), json!(1), "a slow one is waited for");
+    let Some(mut d) = opened("dialogs.html") else { return };
+    assert_eq!(opened_ago(&mut d, 6000), json!(0), "one that never comes is not, for ever");
+}
+
+// e1a52266: a scroll counted as an action, and scrollUntilVisible waited for what each one loaded.
+// 1922e439: a scroll did not start the quiet over, and a settle ended before its effects showed.
+#[test]
+fn a_scroll_starts_the_quiet_over_but_is_no_action_as_a_press_or_a_key_is() {
+    let Some(mut d) = opened("list.html") else { return };
+    let mut after = |event: &str| {
+        let v = d
+            .evaluate(&format!(
+                "(() => {{ __presto.marked = __presto.last = performance.now() - 1000; const m = __presto.marked; document.body.dispatchEvent(new Event('{event}', {{bubbles: true}})); return [__presto.marked !== m, performance.now() - __presto.last < 500]; }})()"
+            ))
+            .unwrap();
+        (v[0].as_bool().unwrap(), v[1].as_bool().unwrap())
+    };
+    for scroll in ["wheel", "scroll", "touchstart", "pointerdown"] {
+        assert_eq!(after(scroll), (false, true), "{scroll}");
+    }
+    for action in ["mousedown", "touchend", "keydown"] {
+        assert_eq!(after(action), (true, true), "{action}");
+    }
 }
 
 #[test]
