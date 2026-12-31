@@ -1,6 +1,6 @@
 //! The text the binary carries, packed at build time (zlib, by zopfli, behind its length as four
 //! little-endian bytes; build.rs) and inflated once, on first use, by the decoder the screenshots
-//! already need: the JS prelude, the faker word lists, the skill text and the scripts the web
+//! already need: the JS prelude, the faker word lists, the skill text, the MCP tools and the scripts the web
 //! device runs in a page, ~26 KB of source in ~12 KB.
 
 use std::sync::LazyLock;
@@ -21,5 +21,7 @@ macro_rules! packed {
 packed!(PRELUDE, "prelude.js.z");
 packed!(FAKER_DATA, "faker_data.txt.z");
 packed!(SKILL, "skill.md.z");
+packed!(MCP_TOOLS, "mcp_tools.json.z");
 packed!(WEB_SCREEN, "web_screen.js.z");
+packed!(WEB_CONSOLE, "web_console.js.z");
 packed!(WEB_TRACKER, "web_tracker.js.z");

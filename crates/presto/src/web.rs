@@ -1162,8 +1162,18 @@ use crate::embedded::WEB_TRACKER as TRACKER_JS;
 static FIREFOX_TRACKER_JS: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| format!("{}\nif (window.__presto && !__presto.screenJson) __presto.screenJson = () => {};", *TRACKER_JS, *SCREEN_AS_JSON));
 
+/// Set (by `presto mcp`, before it connects) for pages to keep what they log (web_console.js). A
+/// flow's run never does: the page's console is then its own.
+pub static KEEP_CONSOLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The trackers (Chrome's, Firefox's) with web_console.js.
+static TRACKERS_WITH_CONSOLE: std::sync::LazyLock<[String; 2]> = std::sync::LazyLock::new(|| [TRACKER_JS.as_str(), FIREFOX_TRACKER_JS.as_str()].map(|t| [t, "\n", &crate::embedded::WEB_CONSOLE].concat()));
+
 /// The tracker a page is given: Firefox's carries the screen read.
 fn tracker_js(firefox: bool) -> &'static str {
+    if KEEP_CONSOLE.load(std::sync::atomic::Ordering::Relaxed) {
+        return &TRACKERS_WITH_CONSOLE[firefox as usize];
+    }
     if firefox {
         FIREFOX_TRACKER_JS.as_str()
     } else {
@@ -2532,6 +2542,10 @@ impl Device for WebDevice {
     fn screenshot(&mut self) -> Result<Vec<u8>> {
         let r = self.page_call("Page.captureScreenshot", json!({"format": "png"}))?;
         Ok(crate::websocket::base64_decode(r["data"].as_str().unwrap_or_default()))
+    }
+
+    fn page_text(&mut self, js: &str) -> Result<String> {
+        Ok(self.evaluate(js)?.as_str().unwrap_or_default().to_string())
     }
 
     /// Chrome's screencast, its frames kept until stop_recording makes them a video (ffmpeg).

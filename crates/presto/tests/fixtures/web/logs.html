@@ -1,0 +1,12 @@
+<!doctype html>
+<title>Logs</title>
+<p id="out">Loading</p>
+<img src="missing.png" alt="">
+<script>
+  console.log('plain', 7, { a: [1] }, null);
+  console.warn('careful');
+  console.error(new Error('broken'));
+  Promise.reject(new Error('refused'));
+  setTimeout(() => { throw new Error('thrown'); }, 0);
+  fetch('nothing-here').finally(() => setTimeout(() => { document.getElementById('out').textContent = 'Logged'; }, 100));
+</script>

@@ -97,15 +97,32 @@ Installs the presto skill for AI coding agents as `SKILL.md` in `DIR` (default
 Serves the Model Context Protocol (JSON-RPC, one message per line) on stdin and stdout, for AI
 agents. The device is connected when a tool first needs it: `--device`, or the first one found.
 
-By default the server only looks: it offers the `look` and `screenshot` tools. The `run` tool,
-which taps, types, launches apps and changes the device, is not listed, and a call to it is
-refused with an error that names `--allow-control`. Start `presto mcp --allow-control` to offer
-`run` as well.
+By default the server only looks. The tools that change something are not listed, and a call to
+one is refused with an error that names `--allow-control`. Start `presto mcp --allow-control` to
+offer them as well.
+
+| Tool | Arguments | Needs `--allow-control` | What it does |
+|---|---|---|---|
+| `look` | | no | What is on screen, a line per element. |
+| `screenshot` | | no | A PNG of the screen. |
+| `console` | | no | Web only: what the page logged since it loaded (its last 200 messages), its uncaught errors, and what it could not load. In Safari, only from the end of the page's load. |
+| `network` | | no | Web only: the page's requests since it loaded (the last 200), each with its status, what asked for it, its time and its URL. The status is `?` when the browser does not tell it: the request failed, or was to another site that does not share it. |
+| `open` | `app` | yes | Starts the app; on the web, opens the page at this URL. |
+| `tap` | `text` or `id` (or both), `index`, `timeoutMs` | yes | Taps an element, waiting for it to show. `text` and `id` match as in a flow. |
+| `type` | `text`, `enter` | yes | Types into the field that has the focus, and presses Enter after if asked. |
+| `run` | `commands`, `appId`, `timeoutMs` | yes | Runs a YAML list of flow commands. |
+| `save` | `path`, `overwrite` | yes | The commands that passed since the last save, as a flow. With `path`, written there, and the next flow starts empty. A file already there is replaced only with `overwrite`. |
+
+`open`, `tap`, `type` and `run` answer with each step's result and the screen after. What `open`,
+`tap` and `type` are given is used as it is: a `${...}` in it is text, not JavaScript. A saved flow
+holds the text that was typed, passwords included: put a variable in its place (`${PASSWORD}`)
+before you commit it.
 
 **Breaking change:** earlier releases offered `run` always. An MCP client that drives the device
 through `run` must now add `--allow-control` to the arguments it starts `presto mcp` with.
 
-**Security:** the MCP `run` tool takes flow YAML, and a flow can run host code (`runShell`,
+**Security:** the text on a page, in its console and in its URLs is whatever the page puts there,
+and the agent reads it. The MCP `run` tool takes flow YAML, and a flow can run host code (`runShell`,
 `runScript`, `http`). Connect only MCP clients you trust, and run an agent in a sandbox. See
 [SECURITY.md](../SECURITY.md) for the threat model (a prompt-injected agent) and how to reduce
 the risk. The same applies to `presto do`.

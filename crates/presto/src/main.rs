@@ -460,6 +460,7 @@ fn mcp(cli: &Cli, allow_control: bool) -> Result<u8> {
     use std::io::BufRead;
     let device = cli.device.clone();
     let platform = cli.platform.clone();
+    presto::web::KEEP_CONSOLE.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut server = presto::mcp::McpServer::new(Box::new(move || {
         // The devices listed only when none is named.
         let serial = match &device {
