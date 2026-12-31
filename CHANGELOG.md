@@ -16,7 +16,7 @@ change behaviour).
 ### Changed
 
 - Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.
-- The Linux release binary is about 60 KB larger (2.05 MB), most of it the newer QuickJS.
+- The Linux release binary is about 70 KB larger (2.06 MB), most of it the newer QuickJS.
 
 ### Security
 
