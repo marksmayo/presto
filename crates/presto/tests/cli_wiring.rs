@@ -591,8 +591,8 @@ fn mcp_lists_no_run_tool_unless_allow_control_is_given() {
         let r = mcp_replies_with(&[], args, &[], &[list]);
         r[0]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
     };
-    assert_eq!(names(&[]), ["look", "screenshot"]);
-    assert_eq!(names(&["--allow-control"]), ["look", "run", "screenshot"]);
+    assert_eq!(names(&[]), ["look", "screenshot", "console", "network"]);
+    assert_eq!(names(&["--allow-control"]), ["look", "screenshot", "console", "network", "open", "tap", "type", "run", "save"]);
 }
 
 #[test]
