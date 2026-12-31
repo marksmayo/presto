@@ -501,9 +501,10 @@ impl Safari {
 
     /// A session for these capabilities on a server `spawn` starts on the port it is given,
     /// waiting up to `ready` for it to answer. A server that does not answer ready in that
-    /// time, ends first, or cannot make the session (`session not created`) is stopped and
-    /// another started on a fresh port, `STARTS` in all (on a busy machine a safaridriver can
-    /// start and never listen, or time out reaching Safari). Any other refusal is the error.
+    /// time, ends (before then or after), or cannot make the session (`session not created`) is
+    /// stopped and another started on a fresh port, `STARTS` in all (on a busy machine a
+    /// safaridriver can start and never listen, or time out reaching Safari). Any other refusal
+    /// is the error.
     pub fn start_with(mut spawn: impl FnMut(u16) -> Result<Started>, always_match: Value, ready: Duration) -> Result<Safari> {
         let mut failed = Vec::new();
         for start in 1..=STARTS {
@@ -520,8 +521,9 @@ impl Safari {
                         return Ok(s);
                     }
                     // safaridriver could not reach a Safari ("timed out while connecting to a
-                    // Safari instance"): as a start that failed.
-                    Err(e) if not_created(&e) => failed.push(format!("start {start} of {STARTS}: {e:#}")),
+                    // Safari instance"), or has gone since it said it was ready: as a start
+                    // that failed.
+                    Err(e) if start_failed(&e) => failed.push(format!("start {start} of {STARTS}: {e:#}")),
                     Err(e) => return Err(e),
                 },
                 Err(e) => failed.push(format!("start {start} of {STARTS}: {e:#}")),
@@ -546,9 +548,12 @@ impl Safari {
     }
 }
 
-/// Whether `e` is safaridriver's refusal to make a session (`session not created`).
-fn not_created(e: &anyhow::Error) -> bool {
-    e.to_string().starts_with(&format!("safaridriver: {NOT_CREATED}"))
+/// Whether `e`, from making a session, is a start that failed: safaridriver could not make the
+/// session (`session not created`), or was gone (its connection refused or dropped, which is
+/// not worded as an answer of safaridriver's, or a wait for one, is).
+fn start_failed(e: &anyhow::Error) -> bool {
+    let e = e.to_string();
+    e.starts_with(&format!("safaridriver: {NOT_CREATED}")) || !e.starts_with("safaridriver")
 }
 
 /// The code of a session safaridriver could not make.
@@ -588,7 +593,10 @@ mod tests {
     fn stand_in_on(port: u16, replies: Vec<String>) -> (SocketAddr, mpsc::Receiver<String>) {
         let l = match port {
             0 => crate::ports::listener().unwrap(),
-            p => TcpListener::bind(("127.0.0.1", p)).unwrap(),
+            // Free when it was picked: a connection another test makes out can hold it a moment.
+            p => (0..200)
+                .find_map(|_| TcpListener::bind(("127.0.0.1", p)).map_err(|_| std::thread::sleep(Duration::from_millis(5))).ok())
+                .unwrap(),
         };
         let addr = l.local_addr().unwrap();
         let (tx, rx) = mpsc::channel();
@@ -1125,6 +1133,41 @@ mod tests {
         assert_eq!(*log.lock().unwrap(), ["start 1", "stop 1", "start 2", "stop 2"]);
         assert!(e.contains("start 1 of 2: safaridriver: session not created: timed out"), "{e}");
         assert!(e.contains("start 2 of 2: safaridriver: session not created: timed out"), "{e}");
+    }
+
+    #[test]
+    fn a_driver_gone_once_it_said_ready_is_started_once_more() {
+        // safaridriver answered ready, then nothing took the session's connection ("Connection
+        // refused" on a busy Mac), or it was dropped with no answer: as a start that failed.
+        for dropped in [false, true] {
+            let log = Arc::new(Mutex::new(Vec::new()));
+            let mut starts = 0;
+            let s = Safari::start_with(
+                |port| {
+                    starts += 1;
+                    let mut replies = vec![ok(json!({"ready": true}))];
+                    match starts {
+                        1 if dropped => replies.push(String::new()),
+                        1 => {}
+                        _ => replies.extend([ok(json!({"sessionId": "S2", "capabilities": {"browserName": "Safari"}})), ok(Value::Null)]),
+                    }
+                    stand_in_on(port, replies);
+                    Ok(fake(&starts.to_string(), &log, None))
+                },
+                desktop_capabilities(),
+                Duration::from_secs(5),
+            )
+            .unwrap_or_else(|e| panic!("dropped {dropped}: {e:#}"));
+            assert_eq!(s.capabilities["browserName"], "Safari");
+            assert_eq!(*log.lock().unwrap(), ["start 1", "stop 1", "start 2"]);
+        }
+    }
+
+    #[test]
+    fn a_driver_that_does_not_answer_a_session_in_time_is_not_waited_for_again() {
+        // Its wait is minutes long: a second one is not worth making.
+        let e = anyhow!("safaridriver on 127.0.0.1:1 did not answer POST /session within 130s");
+        assert!(!start_failed(&e));
     }
 
     #[test]
