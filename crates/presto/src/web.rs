@@ -2306,11 +2306,11 @@ impl Device for WebDevice {
             // the tab under it, as in mobile Chrome. Otherwise the page goes back.
             // One evaluate: back, unless this is such a tab (then it answers that it is).
             const BACK: &str = "history.length <= 1 ? 'close' : (history.back(), 'back')";
-            let tab = !self.under.is_empty();
+            let back = if self.under.is_empty() { "history.back()" } else { BACK };
             let answer = if self.browser.is_safari() {
-                self.page_call("browsingContext.traverseHistory", json!({"tab": tab})).and_then(evaluated)
+                self.page_call("browsingContext.traverseHistory", json!({"expression": back})).and_then(evaluated)
             } else {
-                self.evaluate(if tab { BACK } else { "history.back()" })
+                self.evaluate(back)
             };
             if went_back(answer)? == json!("close") {
                 if let Some(p) = self.page.take() {
@@ -3237,11 +3237,12 @@ mod tests {
     }
 
     #[test]
-    fn a_back_on_safari_is_the_drivers_own_not_a_scripts() {
+    fn a_back_on_safari_is_one_waited_for_with_no_script() {
         for tab in [false, true] {
             let (on, sent) = safari_back(tab, "back");
             assert_eq!(on.as_deref(), Some("top"));
-            assert_eq!(sent, [(json!("browsingContext.traverseHistory"), json!({"tab": tab}))]);
+            let expression = if tab { "history.length <= 1 ? 'close' : (history.back(), 'back')" } else { "history.back()" };
+            assert_eq!(sent, [(json!("browsingContext.traverseHistory"), json!({"expression": expression}))]);
         }
         let (on, sent) = safari_back(true, "close");
         assert_eq!(on.as_deref(), Some("first"));

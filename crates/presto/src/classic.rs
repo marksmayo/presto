@@ -107,8 +107,11 @@ const EARLY_PAGE_LOAD_MS: u64 = 1;
 /// The page load time a session has, put back after such a navigation (WebDriver's default).
 const PAGE_LOAD_MS: u64 = 300_000;
 
-/// The page load time a Back is given: a page slower than this goes on loading after it.
-const BACK_LOAD_MS: u64 = 10_000;
+/// How long the address is waited to change after a Back (it does not, with nowhere to go).
+const BACK_WAIT: Duration = Duration::from_secs(1);
+
+/// How long passes between looks at the address after a Back.
+const BACK_POLL: Duration = Duration::from_millis(5);
 
 /// How long a navigation let go is looked at for its new document to load.
 const EARLY_LOAD_WAIT: Duration = Duration::from_secs(30);
@@ -352,21 +355,18 @@ impl<D: Driver> Classic<D> {
                 let ctx = params["context"].as_str();
                 self.on(ctx, "POST", "/actions", Some(&json!({"actions": params["actions"]}))).map_err(wd).map(done)
             }
-            // Back in the tab's history: `back`, or `close` for a `tab` a page opened that has
-            // nowhere to go back to. WebDriver's own, which answers once the page is there: a
-            // script's answers at once, and safaridriver, asked for a script as the page then
-            // changes, can answer nothing ever again.
+            // A Back made by a script, `expression` (it says `close` when it went nowhere), and no
+            // script run after it until the tab's address has changed: safaridriver, asked for one
+            // as the page changes, can answer nothing ever again. (WebDriver's own Back passes over
+            // pages a script added with no tap.)
             "browsingContext.traverseHistory" => {
-                if params["tab"] == true && self.script(ctx, "return history.length <= 1", &Value::Null).map_err(wd)? == true {
-                    return value(json!("close"));
+                let at = self.on(ctx, "GET", "/url", None);
+                let mut r = self.page_script(ctx, &json!([params["expression"], null, false, true])).map_err(wd)?;
+                let end = Instant::now() + BACK_WAIT;
+                while r["value"] != "close" && Instant::now() < end && self.on(ctx, "GET", "/url", None) == at {
+                    std::thread::sleep(BACK_POLL);
                 }
-                self.page_load(ctx, BACK_LOAD_MS);
-                let r = self.on(ctx, "POST", "/back", None);
-                self.page_load(None, PAGE_LOAD_MS);
-                match r {
-                    Err(e) if e.error != "timeout" && e.error != "no such window" && e.error != HELD => Err(wd(e)),
-                    _ => value(json!("back")),
-                }
+                value(r["value"].take())
             }
             // The top frame alone: frames from other origins are not read on Safari.
             "Page.getFrameTree" => Ok(json!({"frameTree": {"frame": {"id": ctx, "url": ""}, "childFrames": []}})),
@@ -1519,43 +1519,47 @@ mod tests {
         assert_eq!(c.next_event(Duration::ZERO).unwrap(), None);
     }
 
-    /// A Back on `tab-1` (`tab`: one a page opened): its answer, and the commands it sent.
-    fn back(tab: bool, answer: impl FnMut(&str, &str, &Value) -> Result<Value, WdError> + 'static) -> (Result<Value, String>, Vec<(String, Value)>) {
-        let mut c = cdp(answer);
-        let r = c.call(Some("tab-1"), "browsingContext.traverseHistory", json!({"tab": tab})).map_err(|e| e.to_string());
-        (r, sent(&c).into_iter().map(|(_, p, b)| (p, b)).collect())
+    /// A Back on `tab-1` whose address goes from `/b` to what `then` says after two looks: its
+    /// answer, and the paths of the commands it sent.
+    fn back(said: &'static str, then: Result<&'static str, &'static str>) -> (Value, Vec<String>) {
+        let mut looks = 0;
+        let mut c = cdp(move |_, p, b| {
+            if p == "/execute/async" {
+                assert_eq!(b["args"][0], "history.back()");
+                return Ok(json!({"value": said}));
+            }
+            looks += 1;
+            if looks < 4 { Ok(json!("/b")) } else { then.map(|u| json!(u)).map_err(|e| WdError::new(e, "")) }
+        });
+        // One still on its page is given longer than a call is here.
+        c.call_timeout = Duration::from_secs(5);
+        let r = c.call(Some("tab-1"), "browsingContext.traverseHistory", json!({"expression": "history.back()"})).unwrap();
+        (r, sent(&c).into_iter().map(|(_, p, _)| p).take(8).collect())
     }
 
     #[test]
-    fn a_back_is_webdrivers_own_and_a_page_slow_to_load_is_let_go_on_loading() {
-        // A script's history.back() answers at once, and safaridriver, asked for a script as the
-        // page then changes, can answer nothing ever again (28 of 278 Backs; none of 480 of its own).
-        let went = json!({"result": {"value": "back"}});
-        for slow in [false, true] {
-            let (r, s) = back(false, move |_, p, _| if slow && p == "/back" { Err(WdError::new("timeout", "")) } else { Ok(Value::Null) });
-            assert_eq!(r.unwrap(), went, "slow {slow}");
-            assert_eq!(s, [("/timeouts".to_string(), json!({"pageLoad": 10_000})), ("/back".to_string(), Value::Null), ("/timeouts".to_string(), json!({"pageLoad": 300_000}))]);
+    fn after_a_back_the_page_is_asked_nothing_until_its_address_has_changed() {
+        // safaridriver, asked for a script as the page changes after a script's history.back(),
+        // can answer nothing ever again (28 of 278 Backs; none of 480 with the address asked for
+        // until it changed). Its own Back passes over pages a script added with no tap.
+        for then in [Ok("/a"), Err("unexpected alert open")] {
+            let (r, s) = back("back", then);
+            assert_eq!(r, json!({"result": {"value": "back"}}));
+            assert_eq!(s[..5], ["/url", "/execute/async", "/url", "/url", "/url"], "{then:?}: {s:?}");
         }
-        let (r, _) = back(false, |_, p, _| if p == "/back" { Err(WdError::new("unknown error", "gone")) } else { Ok(Value::Null) });
-        assert!(r.unwrap_err().contains("unknown error: gone"));
     }
 
     #[test]
-    fn a_back_on_a_tab_a_page_opened_asks_first_whether_it_has_anywhere_to_go() {
-        let (r, s) = back(true, |_, p, _| Ok(json!(p == "/execute/sync")));
-        assert_eq!(r.unwrap(), json!({"result": {"value": "close"}}));
-        assert_eq!(s.len(), 1, "{s:?}");
-        let (r, s) = back(true, |_, _, _| Ok(json!(false)));
-        assert_eq!(r.unwrap(), json!({"result": {"value": "back"}}));
-        assert_eq!(s[2].0, "/back", "{s:?}");
+    fn a_back_that_leaves_the_address_as_it_is_is_waited_for_no_longer_than_a_moment() {
+        let began = Instant::now();
+        back("back", Ok("/b"));
+        assert!(began.elapsed() >= BACK_WAIT && began.elapsed() < BACK_WAIT * 4, "{:?}", began.elapsed());
     }
 
     #[test]
-    fn a_back_that_closed_its_tab_or_met_a_dialog_has_gone_back() {
-        for e in ["no such window", HELD] {
-            let (r, _) = back(false, move |_, p, _| if p == "/back" { Err(WdError::new(e, "")) } else { Ok(Value::Null) });
-            assert!(r.is_ok(), "{e}: {r:?}");
-        }
+    fn a_tab_a_back_is_to_close_is_not_waited_for() {
+        let (r, s) = back("close", Ok("/b"));
+        assert_eq!((r, s.len()), (json!({"result": {"value": "close"}}), 2));
     }
 
     fn sent(c: &Cdp<Classic<Fake>>) -> Vec<(String, String, Value)> {
