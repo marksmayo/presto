@@ -1524,6 +1524,25 @@ fn back_goes_back_in_the_pages_history() {
     wait_for(&mut d, "location.pathname === '/a'");
 }
 
+#[test]
+fn back_after_back_is_answered_by_safari() {
+    // Safari's driver, asked for a script as a script's history.back() changed the page, answered
+    // nothing ever again, about one time in ten.
+    use presto::device::Key;
+    if !on_safari() {
+        return;
+    }
+    let Some(mut d) = device() else { return };
+    let url = serve(INPUT);
+    launch(&mut d, &format!("{url}/a"), false);
+    for _ in 0..40 {
+        d.evaluate("location.href = '/b'").unwrap();
+        wait_for(&mut d, "location.pathname === '/b'");
+        d.press_key(Key::Back).unwrap();
+        wait_for(&mut d, "location.pathname === '/a'");
+    }
+}
+
 fn wait_for(d: &mut WebDevice, condition: &str) {
     let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let mut last = String::new();

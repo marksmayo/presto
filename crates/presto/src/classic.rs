@@ -107,6 +107,12 @@ const EARLY_PAGE_LOAD_MS: u64 = 1;
 /// The page load time a session has, put back after such a navigation (WebDriver's default).
 const PAGE_LOAD_MS: u64 = 300_000;
 
+/// How long the address is waited to change after a Back (it does not, with nowhere to go).
+const BACK_WAIT: Duration = Duration::from_secs(1);
+
+/// How long passes between looks at the address after a Back.
+const BACK_POLL: Duration = Duration::from_millis(5);
+
 /// How long a navigation let go is looked at for its new document to load.
 const EARLY_LOAD_WAIT: Duration = Duration::from_secs(30);
 
@@ -157,6 +163,26 @@ const TAB_WATCH: Duration = Duration::from_secs(5);
 /// What a CDP call is answered with: its result, or an error's message.
 type Answered = std::result::Result<Value, String>;
 
+/// The news that the tab `h` has gone.
+fn gone(h: &str) -> Value {
+    json!({"method": "Target.detachedFromTarget", "params": {"sessionId": h, "targetId": h}})
+}
+
+/// The news that the page of the tab `ctx` has loaded.
+fn loaded(ctx: Option<&str>) -> Value {
+    json!({"method": "Page.loadEventFired", "sessionId": ctx, "params": {}})
+}
+
+/// The answer of a call that has nothing to answer but that it is done.
+fn done(_: Value) -> Value {
+    json!({})
+}
+
+/// A script's value, as `Runtime.evaluate` answers it.
+fn value(v: Value) -> Answered {
+    Ok(json!({"result": {"value": v}}))
+}
+
 impl<D: Driver> Classic<D> {
     pub fn new(driver: D, product: &str) -> Classic<D> {
         Classic { driver, ready: VecDeque::new(), current: None, preload: Vec::new(), preloaded: Default::default(), events: Vec::new(), navigations: 0, product: product.to_string(), handles: Vec::new(), pointers: Pointers::default(), dialog: false, watch_until: None, opening: Vec::new(), plain: nav_plain(std::env::var("PRESTO_SAFARI_NAV").ok().as_deref()) }
@@ -180,6 +206,26 @@ impl<D: Driver> Classic<D> {
         r
     }
 
+    /// A script run on the tab `ctx`, given `arg`: what it returned.
+    fn script(&mut self, ctx: Option<&str>, js: &str, arg: &Value) -> Result<Value, WdError> {
+        self.on(ctx, "POST", "/execute/sync", Some(&json!({"script": js, "args": [arg]})))
+    }
+
+    /// `EVALUATE_JS` run on the tab `ctx` with these arguments.
+    fn page_script(&mut self, ctx: Option<&str>, args: &Value) -> Result<Value, WdError> {
+        self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args})))
+    }
+
+    /// The events made, handed on for the client to read.
+    fn hand_on(&mut self) {
+        self.ready.extend(self.events.drain(..).map(|e| e.to_string()));
+    }
+
+    /// The page load time set to `ms`. (One that cannot be is left as it is.)
+    fn page_load(&mut self, ctx: Option<&str>, ms: u64) {
+        let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": ms})));
+    }
+
     /// Looks at the document a navigation let go has, running the scripts every document is to
     /// run first on it, until it has loaded: classic WebDriver has no such scripts of its own,
     /// and a page that builds a closed shadow root as it starts has built it by the time the
@@ -200,7 +246,7 @@ impl<D: Driver> Classic<D> {
         let proved = loop {
             looks += 1;
             let began = Instant::now();
-            let answer = self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args})));
+            let answer = self.page_script(ctx, &args);
             if timed {
                 last = look_line(looks, began.elapsed().as_millis(), answer.as_ref().ok().and_then(|v| v.get("value")));
                 if looks <= 3 {
@@ -301,13 +347,26 @@ impl<D: Driver> Classic<D> {
                 self.on(Some(&target), "DELETE", "/window", None).map_err(wd)?;
                 self.current = None;
                 self.handles.retain(|h| *h != target);
-                self.events.push(json!({"method": "Target.detachedFromTarget", "params": {"sessionId": target, "targetId": target}}));
+                self.events.push(gone(&target));
                 Ok(json!({"success": true}))
             }
             // WebDriver's own actions (a drag's whole sequence), sent as they are to their tab.
             "input.performActions" => {
                 let ctx = params["context"].as_str();
-                self.on(ctx, "POST", "/actions", Some(&json!({"actions": params["actions"]}))).map(|_| json!({})).map_err(wd)
+                self.on(ctx, "POST", "/actions", Some(&json!({"actions": params["actions"]}))).map_err(wd).map(done)
+            }
+            // A Back made by a script, `expression` (it says `close` when it went nowhere), and no
+            // script run after it until the tab's address has changed: safaridriver, asked for one
+            // as the page changes, can answer nothing ever again. (WebDriver's own Back passes over
+            // pages a script added with no tap.)
+            "browsingContext.traverseHistory" => {
+                let at = self.on(ctx, "GET", "/url", None);
+                let mut r = self.page_script(ctx, &json!([params["expression"], null, false, true])).map_err(wd)?;
+                let end = Instant::now() + BACK_WAIT;
+                while r["value"] != "close" && Instant::now() < end && self.on(ctx, "GET", "/url", None) == at {
+                    std::thread::sleep(BACK_POLL);
+                }
+                value(r["value"].take())
             }
             // The top frame alone: frames from other origins are not read on Safari.
             "Page.getFrameTree" => Ok(json!({"frameTree": {"frame": {"id": ctx, "url": ""}, "childFrames": []}})),
@@ -321,9 +380,9 @@ impl<D: Driver> Classic<D> {
                     // A tab whose page has had the scripts has a document to leave: a blank one has
                     // not. (One that cannot be marked is left as it is: the navigation is still made.)
                     if self.preloaded.contains(ctx.unwrap_or_default()) {
-                        let _ = self.on(ctx, "POST", "/execute/sync", Some(&json!({"script": LEAVE_JS, "args": [params["url"]]})));
+                        let _ = self.script(ctx, LEAVE_JS, &params["url"]);
                     }
-                    let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": EARLY_PAGE_LOAD_MS})));
+                    self.page_load(ctx, EARLY_PAGE_LOAD_MS);
                 }
                 let began = Instant::now();
                 let mut r = self.on(ctx, "POST", "/url", Some(&json!({"url": params["url"]})));
@@ -343,7 +402,7 @@ impl<D: Driver> Classic<D> {
                     }
                 }
                 if moment {
-                    let _ = self.on(ctx, "POST", "/timeouts", Some(&json!({"pageLoad": PAGE_LOAD_MS})));
+                    self.page_load(ctx, PAGE_LOAD_MS);
                 }
                 // Held up by a dialog the page opened as it loaded (which Safari can answer as
                 // done): back with it open.
@@ -353,7 +412,7 @@ impl<D: Driver> Classic<D> {
                 match r {
                     Ok(_) => {
                         // Classic WebDriver answers a navigation once its page has loaded.
-                        self.events.push(json!({"method": "Page.loadEventFired", "sessionId": ctx, "params": {}}));
+                        self.events.push(loaded(ctx));
                         self.navigations += 1;
                         Ok(json!({"frameId": "", "loaderId": self.navigations.to_string()}))
                     }
@@ -394,7 +453,7 @@ impl<D: Driver> Classic<D> {
                 let mut preload = if !self.preload.is_empty() && self.preloaded.contains(&tab) { json!(true) } else { sources.clone() };
                 loop {
                     let args = json!([params["expression"], preload, params["awaitPromise"].as_bool().unwrap_or(false), params["returnByValue"].as_bool().unwrap_or(false)]);
-                    return match self.on(ctx, "POST", "/execute/async", Some(&json!({"script": EVALUATE_JS, "args": args}))) {
+                    return match self.page_script(ctx, &args) {
                         Ok(v) if v.get("needPreload") == Some(&json!(true)) && preload == json!(true) => {
                             self.preloaded.remove(&tab);
                             preload = sources.clone();
@@ -406,7 +465,7 @@ impl<D: Driver> Classic<D> {
                             }
                             match v.get("thrown") {
                                 Some(t) => Ok(json!({"exceptionDetails": {"text": t}})),
-                                None => Ok(json!({"result": {"value": v.get("value").cloned().unwrap_or(Value::Null)}})),
+                                None => value(v["value"].clone()),
                             }
                         }
                         Err(e) if e.error == "javascript error" => Ok(json!({"exceptionDetails": {"text": e.to_string()}})),
@@ -417,13 +476,13 @@ impl<D: Driver> Classic<D> {
             "Page.createIsolatedWorld" => Err("isolated worlds are not on Safari".to_string()),
             "Page.captureScreenshot" => self.on(ctx, "GET", "/screenshot", None).map(|data| json!({"data": data})).map_err(wd),
             // From a page of the site's own (see the web device's clear_state): the cookies it sees.
-            "Storage.clearDataForOrigin" => self.on(ctx, "DELETE", "/cookie", None).map(|_| json!({})).map_err(wd),
+            "Storage.clearDataForOrigin" => self.on(ctx, "DELETE", "/cookie", None).map_err(wd).map(done),
             "Emulation.setDeviceMetricsOverride" if params["mobile"] != true => {
                 // The window is sized: as much bigger than the viewport asked for as it is now.
-                let chrome = self.on(ctx, "POST", "/execute/sync", Some(&json!({"script": "return [outerWidth - innerWidth, outerHeight - innerHeight]", "args": []}))).map_err(wd)?;
+                let chrome = self.script(ctx, "return [outerWidth - innerWidth, outerHeight - innerHeight]", &Value::Null).map_err(wd)?;
                 let (dw, dh) = (chrome[0].as_i64().unwrap_or(0), chrome[1].as_i64().unwrap_or(0));
                 let (w, h) = (params["width"].as_i64().unwrap_or(0), params["height"].as_i64().unwrap_or(0));
-                self.on(ctx, "POST", "/window/rect", Some(&json!({"width": w + dw, "height": h + dh}))).map(|_| json!({})).map_err(wd)
+                self.on(ctx, "POST", "/window/rect", Some(&json!({"width": w + dw, "height": h + dh}))).map_err(wd).map(done)
             }
             "Emulation.setDeviceMetricsOverride" | "Emulation.setTouchEmulationEnabled" => Err("a phone is not on Safari: WebDriver sets no device scale, touch or mobile viewport".to_string()),
             "Emulation.setUserAgentOverride" => Err("a user agent of its own is not on Safari".to_string()),
@@ -441,7 +500,7 @@ impl<D: Driver> Classic<D> {
     fn flush(&mut self, g: Group, answers: &mut Vec<String>) {
         let mut source = g.source;
         source["actions"] = json!(g.actions);
-        let answered = self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": [source]}))).map(|_| json!({})).map_err(|e| e.to_string());
+        let answered = self.on(g.ctx.as_deref(), "POST", "/actions", Some(&json!({"actions": [source]}))).map_err(|e| e.to_string()).map(done);
         for id in g.ids {
             answers.push(answer(id, answered.clone()));
         }
@@ -461,7 +520,7 @@ impl<D: Driver> Classic<D> {
                 if self.current.as_ref() == Some(h) {
                     self.current = None;
                 }
-                self.events.push(json!({"method": "Target.detachedFromTarget", "params": {"sessionId": h, "targetId": h}}));
+                self.events.push(gone(h));
             }
         }
         self.opening.retain(|(h, _)| now.contains(h));
@@ -477,7 +536,7 @@ impl<D: Driver> Classic<D> {
     fn look_at_opening(&mut self, timeout: Duration) {
         self.opening.retain(|(_, at)| at.elapsed() < OPENING_LOOK);
         for (h, _) in self.opening.clone() {
-            let r = self.on(Some(&h), "POST", "/execute/sync", Some(&json!({"script": LOADED_JS, "args": []})));
+            let r = self.script(Some(&h), LOADED_JS, &Value::Null);
             // (A window gone is no longer listed: the look for tabs its "no such window" made
             // has let it go.)
             if r == Ok(Value::Bool(false)) || matches!(&r, Err(e) if e.error == "no such window") {
@@ -485,15 +544,13 @@ impl<D: Driver> Classic<D> {
             }
             self.opening.retain(|(o, _)| *o != h);
             if r == Ok(Value::Bool(true)) {
-                self.events.push(json!({"method": "Page.loadEventFired", "sessionId": h, "params": {}}));
+                self.events.push(loaded(Some(&h)));
             }
         }
         if self.events.is_empty() {
             std::thread::sleep(timeout.min(OPENING_POLL));
         }
-        for e in self.events.drain(..) {
-            self.ready.push_back(e.to_string());
-        }
+        self.hand_on();
     }
 }
 
@@ -513,9 +570,8 @@ fn input_actions(method: &str, params: &Value, ctx: Option<&str>, pointers: &mut
     let round = |v: &Value| v.as_f64().map(|f| f.round() as i64);
     let mouse = json!({"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}});
     match method {
-        "Input.dispatchMouseEvent" => Some((mouse, pointer_actions(params["type"].as_str().unwrap_or_default(), round(&params["x"]), round(&params["y"]), pointers.mouse.entry(ctx.unwrap_or_default().to_string()).or_default()))),
-        "Input.dispatchTouchEvent" => {
-            let at = &params["touchPoints"][0];
+        "Input.dispatchMouseEvent" | "Input.dispatchTouchEvent" => {
+            let at = if method == "Input.dispatchMouseEvent" { params } else { &params["touchPoints"][0] };
             Some((mouse, pointer_actions(params["type"].as_str().unwrap_or_default(), round(&at["x"]), round(&at["y"]), pointers.mouse.entry(ctx.unwrap_or_default().to_string()).or_default())))
         }
         "Input.dispatchKeyEvent" => {
@@ -606,9 +662,7 @@ impl<D: Driver> Transport for Classic<D> {
         }
         // The events first: a browser tells of what a call did (a tab it opened, a dialog that
         // held it up) before it answers.
-        for e in self.events.drain(..) {
-            self.ready.push_back(e.to_string());
-        }
+        self.hand_on();
         self.ready.extend(answers);
         Ok(())
     }
@@ -1463,6 +1517,49 @@ mod tests {
         let r = c.call(Some("tab-1"), "Page.navigate", json!({"url": "http://127.0.0.1:1/"})).unwrap();
         assert_eq!(r, json!({"frameId": "", "errorText": "unknown error: Could not connect to the server."}));
         assert_eq!(c.next_event(Duration::ZERO).unwrap(), None);
+    }
+
+    /// A Back on `tab-1` whose address goes from `/b` to what `then` says after two looks: its
+    /// answer, and the paths of the commands it sent.
+    fn back(said: &'static str, then: Result<&'static str, &'static str>) -> (Value, Vec<String>) {
+        let mut looks = 0;
+        let mut c = cdp(move |_, p, b| {
+            if p == "/execute/async" {
+                assert_eq!(b["args"][0], "history.back()");
+                return Ok(json!({"value": said}));
+            }
+            looks += 1;
+            if looks < 4 { Ok(json!("/b")) } else { then.map(|u| json!(u)).map_err(|e| WdError::new(e, "")) }
+        });
+        // One still on its page is given longer than a call is here.
+        c.call_timeout = Duration::from_secs(5);
+        let r = c.call(Some("tab-1"), "browsingContext.traverseHistory", json!({"expression": "history.back()"})).unwrap();
+        (r, sent(&c).into_iter().map(|(_, p, _)| p).take(8).collect())
+    }
+
+    #[test]
+    fn after_a_back_the_page_is_asked_nothing_until_its_address_has_changed() {
+        // safaridriver, asked for a script as the page changes after a script's history.back(),
+        // can answer nothing ever again (28 of 278 Backs; none of 480 with the address asked for
+        // until it changed). Its own Back passes over pages a script added with no tap.
+        for then in [Ok("/a"), Err("unexpected alert open")] {
+            let (r, s) = back("back", then);
+            assert_eq!(r, json!({"result": {"value": "back"}}));
+            assert_eq!(s[..5], ["/url", "/execute/async", "/url", "/url", "/url"], "{then:?}: {s:?}");
+        }
+    }
+
+    #[test]
+    fn a_back_that_leaves_the_address_as_it_is_is_waited_for_no_longer_than_a_moment() {
+        let began = Instant::now();
+        back("back", Ok("/b"));
+        assert!(began.elapsed() >= BACK_WAIT && began.elapsed() < BACK_WAIT * 4, "{:?}", began.elapsed());
+    }
+
+    #[test]
+    fn a_tab_a_back_is_to_close_is_not_waited_for() {
+        let (r, s) = back("close", Ok("/b"));
+        assert_eq!((r, s.len()), (json!({"result": {"value": "close"}}), 2));
     }
 
     fn sent(c: &Cdp<Classic<Fake>>) -> Vec<(String, String, Value)> {
