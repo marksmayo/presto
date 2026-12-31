@@ -23,7 +23,7 @@ fn serial() -> MutexGuard<'static, ()> {
             std::fs::write(bin.join("simctl"), b"").unwrap();
             std::fs::copy(r"C:\Windows\System32\cmd.exe", bin.join("simctl.exe")).unwrap();
         } else {
-            std::fs::write(bin.join("simctl"), b"#!/bin/sh\nexit 0\n").unwrap();
+            std::fs::write(bin.join("simctl"), b"#!/bin/sh\necho \"$@\" >> \"$0.calls\"\n[ ! -f \"$0.answer\" ] || . \"$0.answer\"\nexit 0\n").unwrap();
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -33,6 +33,18 @@ fn serial() -> MutexGuard<'static, ()> {
         std::env::set_var("DEVELOPER_DIR", &dev);
     });
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What simctl was run with while `run` ran, a line each; meanwhile it does as `answer` (shell) says.
+#[cfg(unix)]
+fn simctl_calls<T>(answer: &str, run: impl FnOnce() -> T) -> (T, Vec<String>) {
+    let simctl = std::path::Path::new(&std::env::var_os("DEVELOPER_DIR").unwrap()).join("usr/bin/simctl");
+    let (calls, answers) = (simctl.with_extension("calls"), simctl.with_extension("answer"));
+    let _ = std::fs::remove_file(&calls);
+    std::fs::write(&answers, answer).unwrap();
+    let r = run();
+    std::fs::remove_file(&answers).unwrap();
+    (r, std::fs::read_to_string(&calls).unwrap_or_default().lines().map(String::from).collect())
 }
 
 /// A request the stand-in agent got, and whether the one after it had already come in when it
@@ -118,6 +130,30 @@ fn media_goes_to_simctl_through_a_temp_copy_that_is_removed() {
     assert!(!left, "the temp copy is removed");
     assert!(d.add_media(&[std::path::Path::new("no-such-file.png")]).is_err());
     std::fs::remove_file(&file).unwrap();
+}
+
+// 2c9463ca: several files in one import, stopped part-way, left the simulator's accessibility broken
+// for every test after it. One import a file, and an import that failed is the step's failure.
+#[cfg(unix)]
+#[test]
+fn media_is_imported_a_file_at_a_time_and_a_failed_import_fails_the_step() {
+    let _one = serial();
+    let (mut d, _) = device("media-each", Duration::ZERO, ok);
+    let dir = tempfile::tempdir().unwrap();
+    let (photo, video) = (dir.path().join("photo.png"), dir.path().join("video.mp4"));
+    std::fs::write(&photo, b"png").unwrap();
+    std::fs::write(&video, b"mp4").unwrap();
+    let files = [photo.as_path(), video.as_path()];
+    let (r, calls) = simctl_calls("", || d.add_media(&files));
+    r.unwrap();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    for (call, name) in calls.iter().zip(["photo.png", "video.mp4"]) {
+        let args: Vec<&str> = call.split(' ').collect();
+        assert!(args.len() == 3 && args[0] == "addmedia" && args[2].ends_with(name), "{call}");
+    }
+    let (r, calls) = simctl_calls("exit 1", || d.add_media(&files));
+    assert!(r.unwrap_err().to_string().contains("addmedia` failed"));
+    assert_eq!(calls.len(), 1, "none after the one that failed: {calls:?}");
 }
 
 #[test]
@@ -331,6 +367,36 @@ fn launched(d: &mut IosDevice) {
     use presto::device::LaunchOptions;
     let o = LaunchOptions { stop_app: true, permissions: vec![("location".into(), "allow".into())], ..Default::default() };
     d.launch_app("com.app", &o).unwrap();
+}
+
+// a46108d1: the app was stopped by a simctl call of its own first, each launch paying for two. And the
+// agent is told the new process: XCTest can still hold the one just stopped under the same id, and
+// reading that is "Lost connection to the application".
+#[cfg(unix)]
+#[test]
+fn a_launch_is_one_simctl_call_that_stops_the_app_and_its_wait_names_the_process_started() {
+    let _one = serial();
+    let (mut d, log) = device("launch-call", Duration::ZERO, |req| match req["op"].as_str() {
+        Some("screen") => front("com.app", 1),
+        _ => ok(req),
+    });
+    let (_, calls) = simctl_calls("[ \"$1\" != launch ] || echo \"$4: 4711\"", || launched(&mut d));
+    let about: Vec<&String> = calls.iter().filter(|c| c.starts_with("launch ") || c.starts_with("terminate ")).collect();
+    assert_eq!(about.len(), 1, "{calls:?}");
+    assert!(about[0].starts_with("launch --terminate-running-process ") && about[0].contains(" com.app"), "{}", about[0]);
+    d.screen().unwrap();
+    let seen = log.lock().unwrap().clone();
+    assert_eq!(seen.iter().find(|s| s.req["op"] == "launched").expect("the launch's wait").req["pid"], 4711);
+}
+
+#[cfg(unix)]
+#[test]
+fn stopping_an_app_that_is_not_running_is_no_error() {
+    let _one = serial();
+    let (mut d, _) = device("stop-stopped", Duration::ZERO, ok);
+    let (r, calls) = simctl_calls("echo 'found nothing to terminate' >&2; exit 3", || d.stop_app("com.app"));
+    r.unwrap();
+    assert!(calls.iter().any(|c| c.starts_with("terminate ") && c.ends_with(" com.app")), "{calls:?}");
 }
 
 #[test]

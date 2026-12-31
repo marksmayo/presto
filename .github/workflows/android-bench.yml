@@ -34,6 +34,7 @@ jobs:
   # Which jobs: the Settings scenarios together, then each benchmark app flow on its own.
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       groups: ${{ steps.groups.outputs.groups }}
     steps:
@@ -66,6 +67,7 @@ jobs:
 
   apps:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -125,6 +127,7 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -136,7 +139,10 @@ jobs:
       # sooner for every bench job. presto, which is measured, is the static Linux release
       # (bench/ci/build-linux.sh: no loader or shared libraries to start).
       - run: |
-          sudo apt-get install -y -q musl-tools lld
+          # A mirror that stops answering is given 30 s, three times, not apt's 120 s.
+          apt="sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
+          $apt update -q || echo "the package lists could not all be refreshed: installing from those there are"
+          $apt install -y -q musl-tools lld
           mkdir -p bin
           sh bench/ci/build-linux.sh bin/presto
           cargo build --locked --profile harness -p presto-bench
@@ -291,6 +297,7 @@ jobs:
     needs: bench
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -304,6 +311,7 @@ jobs:
           merge-multiple: true
       - name: Merge and report
         run: |
+          set -o pipefail
           chmod +x target/release/presto-bench
           target/release/presto-bench merge android.json results/*.json
           target/release/presto-bench report android.json --no-readme --out report/android.html

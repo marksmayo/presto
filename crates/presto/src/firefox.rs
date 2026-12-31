@@ -981,6 +981,23 @@ mod tests {
         }
     }
 
+    // 3689c908: on a Windows runner a tab Firefox opened or restored as it started took the place of
+    // the flow's.
+    #[test]
+    fn firefox_starts_with_no_page_welcome_or_restored_tab_of_its_own() {
+        for off in [
+            r#"("browser.startup.page", 0)"#,
+            r#"("browser.startup.homepage", "about:blank")"#,
+            r#"("browser.aboutwelcome.enabled", false)"#,
+            r#"("browser.startup.homepage_override.mstone", "ignore")"#,
+            r#"("browser.sessionstore.resume_from_crash", false)"#,
+            r#"("browser.sessionstore.max_resumed_crashes", 0)"#,
+            r#"("browser.shell.checkDefaultBrowser", false)"#,
+        ] {
+            assert!(PREFS.contains(&format!("user_pref{off};")), "{off}");
+        }
+    }
+
     #[test]
     fn each_preference_is_set_once() {
         let mut names: Vec<&str> = PREFS.lines().filter_map(|l| l.strip_prefix("user_pref(\"")?.split('"').next()).collect();

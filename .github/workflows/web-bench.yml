@@ -58,6 +58,7 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
     steps:
@@ -244,6 +245,7 @@ jobs:
         field: [desktop, pixel-7]
         system: [linux, windows, macos]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       # A Firefox run's results and reports are firefox-<field>-<system>.
       PREFIX: ${{ inputs.browser == 'firefox' && 'firefox-' || inputs.browser == 'safari' && 'safari-' || '' }}
@@ -262,6 +264,7 @@ jobs:
           merge-multiple: true
       - name: Merge and report
         run: |
+          set -o pipefail
           ls results/*.json > /dev/null 2>&1 || { echo "no results for ${{ matrix.field }} on ${{ matrix.system }}"; exit 0; }
           cargo build --locked --profile harness -p presto-bench
           out=web-${PREFIX}${{ matrix.field }}-${{ matrix.system }}

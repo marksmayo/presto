@@ -2822,6 +2822,99 @@ mod tests {
         assert_eq!(r.unwrap(), 4);
     }
 
+    // 98412e23: on a busy machine Firefox had no document in the flow's tab yet, and the launch failed.
+    #[test]
+    fn a_navigation_in_a_tab_firefox_has_no_document_in_yet_is_made_again_there() {
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let n = asked.clone();
+        let mut d = crate::scripted::device(true, Box::new(move |m| match m["method"].as_str().unwrap_or_default() {
+            "Page.navigate" => {
+                let refused = json!({"id": m["id"], "error": {"code": -32000, "message": "no such frame: DiscardedBrowsingContextError: BrowsingContext does no longer exist"}});
+                vec![if n.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 { refused } else { crate::scripted::usual(m) }]
+            }
+            _ => vec![crate::scripted::usual(m)],
+        }));
+        d.page = Some(Page { target: "tab".into(), session: "tab".into() });
+        d.navigate("http://127.0.0.1:1/x").unwrap();
+        assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 2);
+        assert_eq!(d.page.as_ref().map(|p| p.target.as_str()), Some("tab"), "the same tab");
+    }
+
+    // e30084d1: WebDriver clears cookies alone, and a flow that asked for a clean site had the local
+    // storage of the one before it.
+    #[test]
+    fn clear_state_in_a_firefox_clears_what_the_site_stored_from_a_page_of_its_own() {
+        let sent = Sent::default();
+        let log = sent.clone();
+        let mut d = crate::scripted::device(true, Box::new(move |m| {
+            log.lock().unwrap().push((0, m.clone()));
+            vec![crate::scripted::usual(m)]
+        }));
+        d.page = Some(Page { target: "tab".into(), session: "tab".into() });
+        d.been_nowhere = false;
+        d.clear_state("http://127.0.0.1:1/shop?a=1").unwrap();
+        let sent = sent.lock().unwrap();
+        let at = |method: &str, text: &str| sent.iter().position(|(_, m)| m["method"] == method && m["params"].to_string().contains(text)).unwrap_or_else(|| panic!("no {method} with {text}: {sent:?}"));
+        let (page, stored, cookies) = (at("Page.navigate", "http://127.0.0.1:1/.presto-clear-state"), at("Runtime.evaluate", "localStorage.clear()"), at("Storage.clearDataForOrigin", "http://127.0.0.1:1"));
+        assert!(page < stored && stored < cookies, "{sent:?}");
+        for kind in ["sessionStorage.clear()", "indexedDB.deleteDatabase", "caches.delete", "unregister()"] {
+            assert_eq!(at("Runtime.evaluate", kind), stored, "{kind}");
+        }
+    }
+
+    // addd4117: Firefox holds back the frames of a tab in the background, and settles there timed out.
+    #[test]
+    fn a_tab_made_in_firefox_is_brought_to_the_front_before_it_is_attached_to() {
+        let sent = Sent::default();
+        let log = sent.clone();
+        let mut refusals = 1;
+        let mut d = crate::scripted::device(true, Box::new(move |m| {
+            log.lock().unwrap().push((0, m.clone()));
+            if m["method"] == "browsingContext.activate" && refusals > 0 {
+                refusals -= 1;
+                return vec![json!({"id": m["id"], "error": {"code": -32000, "message": "no such frame: not ready"}})];
+            }
+            vec![crate::scripted::usual(m)]
+        }));
+        d.open_page().unwrap();
+        let sent = sent.lock().unwrap();
+        let of: Vec<&str> = sent.iter().filter_map(|(_, m)| m["method"].as_str()).filter(|m| ["Target.createTarget", "browsingContext.activate", "Target.attachToTarget"].contains(m)).collect();
+        assert_eq!(of, ["Target.createTarget", "browsingContext.activate", "browsingContext.activate", "Target.attachToTarget"], "asked again when refused");
+        assert!(sent.iter().any(|(_, m)| m["method"] == "browsingContext.activate" && m["params"]["context"] == "tab"), "{sent:?}");
+    }
+
+    // a22d1376: Firefox scrolls by script, at once, and a swipe of half a second ended in a frame.
+    #[test]
+    fn a_swipe_in_firefox_over_what_takes_no_drags_lasts_its_time() {
+        let mut d = firefox_on(|m, _| {
+            let js = m["params"]["expression"].as_str().unwrap_or_default();
+            let value = if js.contains("scrolls: ") { json!({"state": null, "scrolls": null, "screen": null}) } else { Value::Null };
+            vec![crate::scripted::reply(m, json!({"result": {"value": value}}))]
+        });
+        let start = Instant::now();
+        d.swipe((100, 400), (100, 100), 250, Lift::Still).unwrap();
+        assert!(start.elapsed() >= Duration::from_millis(250), "over in {:?}", start.elapsed());
+    }
+
+    // cdf81eba: closing a launched Chrome's last tab ends its session, and the site's session
+    // cookies went with it.
+    #[test]
+    fn stop_app_opens_the_next_pages_tab_before_it_closes_the_last_one() {
+        let sent = Sent::default();
+        let log = sent.clone();
+        let mut d = crate::scripted::device(false, Box::new(move |m| {
+            log.lock().unwrap().push((0, m.clone()));
+            vec![crate::scripted::usual(m)]
+        }));
+        d.spare = None;
+        d.page = Some(Page { target: "last".into(), session: "last".into() });
+        d.stop_app("http://127.0.0.1:1/").unwrap();
+        let sent = sent.lock().unwrap();
+        let of: Vec<&str> = sent.iter().filter_map(|(_, m)| m["method"].as_str()).filter(|m| m.ends_with("eTarget")).collect();
+        assert_eq!(of, ["Target.createTarget", "Target.closeTarget"], "{sent:?}");
+        assert_eq!(d.spare.as_deref(), Some("tab"), "kept for the next launch");
+    }
+
     #[test]
     fn any_other_failure_is_the_calls_answer_at_once() {
         let mut tries = 0;
@@ -3757,6 +3850,9 @@ mod tests {
         assert_eq!(sent[0].1["params"], json!({"events": crate::bidi::EVENTS}), "the events a web device follows");
         assert_eq!(d.round_trips(), 1);
         assert_eq!(d.known, ["tab-0".to_string()].into_iter().collect(), "the start-up tab, from the list");
+        // 9632a867: a slow Firefox discards its first tab's document early, and a flow there was
+        // gone with it: the flow has a tab of its own.
+        assert_eq!(d.spare, None, "the start-up tab is not the flow's");
     }
 
     #[test]

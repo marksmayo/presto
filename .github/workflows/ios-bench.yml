@@ -39,6 +39,7 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       groups: ${{ steps.groups.outputs.groups }}
       tools: ${{ steps.groups.outputs.tools }}
@@ -80,6 +81,7 @@ jobs:
   # runner (the account has 5) is taken only to build them.
   apps-cache:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     outputs:
       hit: ${{ steps.cache.outputs.cache-hit }}
     steps:
@@ -106,6 +108,7 @@ jobs:
     needs: apps-cache
     if: needs.apps-cache.outputs.hit != 'true'
     runs-on: macos-26
+    timeout-minutes: 120
     steps:
       # The retrying upload at the end is a local action, read from this repository (the checkout below is of
       # Tester Army's app, which has none): the job ran only on a cache miss, and failed there at its upload.
@@ -173,6 +176,7 @@ jobs:
   # presto and the harness, built once for every bench job (each built both for minutes).
   build:
     runs-on: macos-26
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -219,6 +223,7 @@ jobs:
   # starts after the last of them, and only merges and renders.
   harness:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -407,6 +412,7 @@ jobs:
     needs: [bench, harness]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Merging JSON and writing a page: the harness built while the bench jobs ran.
