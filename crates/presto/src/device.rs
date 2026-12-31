@@ -375,6 +375,10 @@ pub trait Device {
     fn set_clipboard(&mut self, _text: &str) -> Result<()> {
         Ok(())
     }
+    /// The value (text) of a script run in the page, for what only a web page can tell.
+    fn page_text(&mut self, _js: &str) -> Result<String> {
+        bail!("a page's console and network are only on the web (--platform web)")
+    }
     fn clear_keychain(&mut self) -> Result<()> {
         Ok(())
     }

@@ -1,0 +1,46 @@
+{"tools": [
+{"name": "look",
+ "description": "List what is on the device's screen: one line per element with its text, id, position and whether it is clickable.",
+ "inputSchema": {"type": "object", "properties": {}}},
+{"name": "screenshot",
+ "description": "A PNG screenshot of the device's screen.",
+ "inputSchema": {"type": "object", "properties": {}}},
+{"name": "console",
+ "description": "Web only: what the page has logged since it loaded (its last 200 messages), its uncaught errors and what it could not load.",
+ "inputSchema": {"type": "object", "properties": {}}},
+{"name": "network",
+ "description": "Web only: the page's requests since it loaded (the last 200): status, what asked for it, time taken and URL. The status is ? when the browser does not tell it: a failed request, or another site's.",
+ "inputSchema": {"type": "object", "properties": {}}},
+{"name": "open",
+ "description": "Start the app, or open the web page. Returns the result and the screen afterwards.",
+ "inputSchema": {"type": "object", "properties": {
+  "app": {"type": "string", "description": "The app's id; on the web, the page's URL"}
+ }, "required": ["app"]}},
+{"name": "tap",
+ "description": "Tap an element, waiting for it to show. Give text, id or both. Returns the result and the screen afterwards.",
+ "inputSchema": {"type": "object", "properties": {
+  "text": {"type": "string", "description": "Its whole text, or a regular expression that matches all of it"},
+  "id": {"type": "string", "description": "Its id, or a regular expression"},
+  "index": {"type": "integer", "description": "Which one when several match, from 0"},
+  "timeoutMs": {"type": "integer", "description": "How long to wait for it (default 10000)"}
+ }}},
+{"name": "type",
+ "description": "Type text into the field that has the focus (tap it first). Returns the result and the screen afterwards.",
+ "inputSchema": {"type": "object", "properties": {
+  "text": {"type": "string", "description": "The text, typed as it is"},
+  "enter": {"type": "boolean", "description": "Press Enter after it"}
+ }, "required": ["text"]}},
+{"name": "run",
+ "description": "Run Maestro flow commands (YAML list) on the device, e.g. \"- tapOn: Sign in\\n- inputText: hello\". Returns each step's result and the screen afterwards.",
+ "inputSchema": {"type": "object", "properties": {
+  "commands": {"type": "string", "description": "A YAML list of Maestro commands"},
+  "appId": {"type": "string", "description": "The app for launchApp / stopApp (on the web, the page's URL); remembered for later calls"},
+  "timeoutMs": {"type": "integer", "description": "How long a command waits for its element (default 10000)"}
+ }, "required": ["commands"]}},
+{"name": "save",
+ "description": "The commands that passed since the last save (open, tap, type and run), as a Maestro flow. With a path, written there as a test, and the next flow starts empty. It holds any text typed, passwords too.",
+ "inputSchema": {"type": "object", "properties": {
+  "path": {"type": "string", "description": "The flow file to write, e.g. flows/sign-in.yaml; without it the flow is only returned"},
+  "overwrite": {"type": "boolean", "description": "Replace the file if it is there"}
+ }}}
+]}

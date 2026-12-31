@@ -7,6 +7,12 @@ change behaviour).
 
 ## [Unreleased]
 
+### Added
+
+- `presto mcp`: `save` keeps the commands that passed as a flow file; `open`, `tap` and `type` act
+  without flow YAML (all with `--allow-control`); `console` and `network` tell what a web page
+  logged and asked for.
+
 ### Changed
 
 - Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.

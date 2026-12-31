@@ -3393,6 +3393,48 @@ fn mcp_runs_flow_commands_on_a_page() {
 }
 
 #[test]
+fn mcp_tells_what_a_page_logged_and_asked_for() {
+    use std::io::{BufRead, BufReader, Write as _};
+    // The browser this run drives, by its name (Safari: a page's own scripts run before anything
+    // presto can put in it, so what they log as it loads is not kept).
+    if chrome().is_none() || on_safari() {
+        return;
+    }
+    let url = serve_fixtures();
+    let page = format!("{url}/logs.html");
+    let mut args = vec!["--platform", "web"];
+    if on_firefox() {
+        args.extend(["--device", "firefox"]);
+    }
+    args.extend(["mcp", "--allow-control"]);
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_presto")).args(&args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut tool = |name: &str, arguments: serde_json::Value| {
+        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})).unwrap();
+        let r: serde_json::Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+        assert_ne!(r["result"]["isError"], json!(true), "{name}: {r}");
+        r["result"]["content"][0]["text"].as_str().unwrap().to_string()
+    };
+    tool("open", json!({"app": page}));
+    tool("run", json!({"commands": "- assertVisible: Logged"}));
+    let console = tool("console", json!({}));
+    for line in ["log: plain 7 {\"a\":[1]} null", "warn: careful", "error: Error: broken", "unhandled rejection: Error: refused"] {
+        assert!(console.lines().any(|l| l == line), "{line}: {console}");
+    }
+    assert!(console.lines().any(|l| l.starts_with("uncaught: ") && l.contains("thrown") && l.contains("/logs.html:")), "{console}");
+    assert!(console.lines().any(|l| l == format!("could not load: {url}/missing.png")), "{console}");
+    let network = tool("network", json!({}));
+    assert!(network.lines().any(|l| l.starts_with("200 navigation ") && l.ends_with("/logs.html")), "{network}");
+    assert!(network.lines().any(|l| l.starts_with("404 fetch ") && l.ends_with("/nothing-here")), "{network}");
+    // A page that logged nothing says so.
+    tool("open", json!({"app": format!("{url}/second.html")}));
+    assert_eq!(tool("console", json!({})), "nothing logged");
+    drop(stdin);
+    child.wait().unwrap();
+}
+
+#[test]
 fn a_closed_shadow_root_is_read_and_tapped_into_too() {
     // Safari: a closed shadow root is not read (the screen script reaches it only through the tracker installed before the page's own scripts, which classic WebDriver cannot do).
     if on_safari() {

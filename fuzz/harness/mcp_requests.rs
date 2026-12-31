@@ -17,14 +17,15 @@ fn server(allow_control: bool) -> McpServer {
     )
 }
 
-/// Handles `data` as one message, by a server that refuses `run` and, unless the message asks to
-/// `run`, by one that allows it. A `run` runs flow commands, host code included: the flow and
-/// script targets fuzz that; here it only has to be refused.
+/// Handles `data` as one message, by a server that refuses the tools that change something and,
+/// unless the message calls one, by one that allows them. A `run` runs flow commands, host code
+/// included (the flow and script targets fuzz that), and a `save` writes a file: here they only
+/// have to be refused.
 pub fn run(data: &[u8]) {
     let Ok(msg) = serde_json::from_slice::<Value>(data) else { return };
-    let asks_to_run = msg["method"] == "tools/call" && msg["params"]["name"] == "run";
+    let asks_to_change = msg["method"] == "tools/call" && msg["params"]["name"].as_str().is_some_and(presto::mcp::changes_something);
     let _ = server(false).handle(&msg);
-    if !asks_to_run {
+    if !asks_to_change {
         let _ = server(true).handle(&msg);
     }
 }

@@ -52,6 +52,34 @@ presto session save flows/sign-in.yaml               #   the commands that passe
 presto doctor | presto latency | presto skills       # toolchain check, agent round trips, AI skill
 ```
 
+## For AI agents: `presto mcp`
+
+presto is a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI agent can
+drive an Android device, an iOS simulator or a web page, and keep what worked as a test. In Claude
+Code:
+
+```sh
+claude mcp add presto -- presto mcp --allow-control                      # an Android device
+claude mcp add presto -- presto --platform ios mcp --allow-control       # an iOS simulator
+claude mcp add presto -- presto --platform web mcp --allow-control       # a web page, in Chrome
+```
+
+Any other client starts the same command and speaks to it over stdin and stdout.
+
+| Tool | What it does |
+|---|---|
+| `look` | What is on screen: each element's text, id, place and whether it is clickable |
+| `screenshot` | A PNG of the screen |
+| `console`, `network` | Web only: what the page logged and its uncaught errors; its requests and their statuses |
+| `open`, `tap`, `type` | Start an app or open a page, tap an element, type text: each answers with the screen after |
+| `run` | Any other flow commands, as YAML |
+| `save` | What passed so far, as a flow file `presto test` runs |
+
+Without `--allow-control` only `look`, `screenshot`, `console` and `network` are offered: the
+agent can look, and change nothing. With it, `run` can also run code on your computer, so connect
+only agents you trust. See [the command line](docs/cli.md#presto-mcp---allow-control) and
+[SECURITY.md](SECURITY.md).
+
 ## What it supports
 
 The Maestro flow format: every command a Maestro Android flow uses (taps, text, swipes,

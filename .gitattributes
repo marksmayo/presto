@@ -6,3 +6,5 @@ crates/presto/src/prelude.js text eol=lf
 crates/presto/src/web_screen.js text eol=lf
 crates/presto/src/web_tracker.js text eol=lf
 crates/presto/src/datafaker/data.txt text eol=lf
+crates/presto/src/mcp_tools.json text eol=lf
+crates/presto/src/web_console.js text eol=lf

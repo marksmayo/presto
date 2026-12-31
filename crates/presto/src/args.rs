@@ -150,7 +150,7 @@ const TEST: &[Opt] = &[
 
 const LINT: &[Opt] = &[flag("headless", "")];
 const SKILLS: &[Opt] = &[opt("dir", "DIR", "Folder to write SKILL.md into"), flag("print", "Print the skill instead of installing it")];
-const MCP: &[Opt] = &[flag("allow-control", "Offer the run tool")];
+const MCP: &[Opt] = &[flag("allow-control", "Offer the tools that change something: open, tap, type, run, save")];
 const UPDATE: &[Opt] = &[flag("check", "Say whether a newer release exists, and do not install it")];
 const ALL: &[Opt] = &[flag("all", "Every node, not only those a selector would match")];
 const LATENCY: &[Opt] = &[opt("count", "N", "Round trips per operation [default: 20]")];

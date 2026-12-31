@@ -426,7 +426,7 @@ fn the_benches_harness_is_no_dependency_of_presto() {
 fn embedded_text_is_checked_out_with_lf_and_fuzz_seeds_as_they_are() {
     let attributes = read(".gitattributes");
     let build = read("crates/presto/build.rs");
-    let embedded: Vec<&str> = ["web_screen.js", "web_tracker.js", "prelude.js", "datafaker/data.txt", "skill.md"].into_iter().inspect(|n| assert!(build.contains(&format!("\"{n}\"")), "{n} is not embedded")).collect();
+    let embedded: Vec<&str> = ["web_screen.js", "web_tracker.js", "prelude.js", "datafaker/data.txt", "skill.md", "mcp_tools.json", "web_console.js"].into_iter().inspect(|n| assert!(build.contains(&format!("\"{n}\"")), "{n} is not embedded")).collect();
     for name in embedded {
         assert!(attributes.contains(&format!("crates/presto/src/{name} text eol=lf\n")), "{name}");
     }

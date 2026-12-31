@@ -57,7 +57,8 @@ To reduce the risk:
   user with no access to your keys, tokens or home folder, and with only the device or browser
   it needs.
 - Restrict the client: turn off or require approval for the tool calls that reach `run`, and
-  do not let it drive apps that show untrusted text with no one watching.
+  do not let it drive apps that show untrusted text with no one watching. The `open`, `tap` and
+  `type` tools run no host code; `save` writes a file wherever it is told to.
 - Review the flows the agent writes (`presto session log`, `presto session save`) before you
   run them again outside the sandbox.
 - Keep the session file (`presto-session.json`) private, and do not run `presto session start`
