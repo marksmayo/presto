@@ -3067,18 +3067,19 @@ fn a_link_or_script_that_names_a_target_but_opens_no_new_tab_holds_no_settle() {
 // settle ended on the old page.
 #[test]
 fn a_tab_the_page_has_just_opened_is_work_a_settle_waits_for() {
-    let Some(mut d) = opened("dialogs.html") else { return };
-    let pending = |d: &mut WebDevice, how: &str| d.evaluate(&format!("(() => {{ const before = __presto.state()[1]; {how}; return __presto.state()[1] - before; }})()")).unwrap();
-    assert_eq!(pending(&mut d, "0"), json!(0));
-    assert_eq!(pending(&mut d, "const a = document.createElement('a'); a.href = 'second.html'; a.target = '_blank'; document.body.append(a); a.click(); a.remove()"), json!(1), "a link's");
-    let Some(mut d) = opened("dialogs.html") else { return };
-    assert_eq!(pending(&mut d, "window.open('second.html', '_blank', 'noopener')"), json!(1), "a script's");
+    // Each in a browser of its own, gone before the next: Safari takes one session at a time.
+    let pending = |how: &str| {
+        let mut d = opened("dialogs.html")?;
+        Some(d.evaluate(&format!("(() => {{ const before = __presto.state()[1]; {how}; return __presto.state()[1] - before; }})()")).unwrap())
+    };
+    let Some(nothing) = pending("0") else { return };
+    assert_eq!(nothing, json!(0));
+    assert_eq!(pending("const a = document.createElement('a'); a.href = 'second.html'; a.target = '_blank'; document.body.append(a); a.click(); a.remove()"), Some(json!(1)), "a link's");
+    assert_eq!(pending("window.open('second.html', '_blank', 'noopener')"), Some(json!(1)), "a script's");
     // dd334c84: a busy machine took longer than 2 s to bring the tab up, and the flow went on in the old one.
-    let opened_ago = |d: &mut WebDevice, ms: u32| pending(d, &format!("__presto.opened = performance.now() - {ms}"));
-    let Some(mut d) = opened("dialogs.html") else { return };
-    assert_eq!(opened_ago(&mut d, 4000), json!(1), "a slow one is waited for");
-    let Some(mut d) = opened("dialogs.html") else { return };
-    assert_eq!(opened_ago(&mut d, 6000), json!(0), "one that never comes is not, for ever");
+    let opened_ago = |ms: u32| pending(&format!("__presto.opened = performance.now() - {ms}"));
+    assert_eq!(opened_ago(4000), Some(json!(1)), "a slow one is waited for");
+    assert_eq!(opened_ago(6000), Some(json!(0)), "one that never comes is not, for ever");
 }
 
 // e1a52266: a scroll counted as an action, and scrollUntilVisible waited for what each one loaded.
