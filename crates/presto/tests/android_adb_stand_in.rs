@@ -28,71 +28,77 @@ fn request(s: &mut TcpStream) -> Option<String> {
 fn adb_server() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
+        let port = serve_adb(|| if DEVICES_ASKED.fetch_add(1, Ordering::SeqCst) == 0 { "" } else { "emulator-5554\tdevice\nR58M\toffline\n" });
         std::env::set_var("ADB_SERVER_SOCKET", format!("tcp:127.0.0.1:{port}"));
         #[cfg(unix)]
         sdk::make_sdk();
-        thread::spawn(move || {
-            for s in l.incoming() {
-                let Ok(mut s) = s else { return };
-                thread::spawn(move || {
-                    let mut serial = String::new();
-                    while let Some(body) = request(&mut s) {
-                        if body == "host:devices" {
-                            let list = if DEVICES_ASKED.fetch_add(1, Ordering::SeqCst) == 0 { "" } else { "emulator-5554\tdevice\nR58M\toffline\n" };
-                            let _ = s.write_all(format!("OKAY{:04x}{list}", list.len()).as_bytes());
-                        } else if let Some(t) = body.strip_prefix("host:transport:") {
-                            serial = t.to_string();
-                            let _ = s.write_all(b"OKAY");
-                        } else if let Some(script) = body.strip_prefix("shell:") {
-                            let _ = s.write_all(b"OKAY");
-                            if script.starts_with("l=$(cmd settings list global)") {
+    });
+}
+
+/// An adb server as `adb_server`'s, `devices` what it lists each time it is asked; its port.
+fn serve_adb(devices: fn() -> &'static str) -> u16 {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for s in l.incoming() {
+            let Ok(mut s) = s else { return };
+            thread::spawn(move || {
+                let mut serial = String::new();
+                while let Some(body) = request(&mut s) {
+                    if body == "host:devices" {
+                        let list = devices();
+                        let _ = s.write_all(format!("OKAY{:04x}{list}", list.len()).as_bytes());
+                    } else if let Some(t) = body.strip_prefix("host:transport:") {
+                        serial = t.to_string();
+                        let _ = s.write_all(b"OKAY");
+                    } else if let Some(script) = body.strip_prefix("shell:") {
+                        let _ = s.write_all(b"OKAY");
+                        if script.starts_with("l=$(cmd settings list global)") {
+                            return;
+                        }
+                        // The start's first script stops a running agent (either kind) first; the one run
+                        // after a push does not.
+                        let first_start = script.contains("pidof presto-agent");
+                        let said: &[u8] = match serial.as_str() {
+                            "serial-ok" | "serial-ok-cli" => b"listening on 7999 token=0123456789abcdef0123456789abcdef {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
+                            "serial-missing" if first_start => b"missing\n",
+                            "serial-missing" => b"listening on 7999 token=0123456789abcdef0123456789abcdef {}\n",
+                            _ => b"boom\n",
+                        };
+                        let _ = s.write_all(said);
+                        if serial.starts_with("serial-ok") || (serial == "serial-missing" && !first_start) {
+                            // The agent's shell stays until this end is let go.
+                            let _ = s.read(&mut [0u8; 1]);
+                        }
+                        return;
+                    } else if body == "sync:" {
+                        let _ = s.write_all(b"OKAY");
+                        // A push: SEND, DATA... and DONE, each with its length; answered OKAY.
+                        loop {
+                            let mut head = [0u8; 8];
+                            if s.read_exact(&mut head).is_err() {
                                 return;
                             }
-                            // The start's first script stops a running agent (either kind) first; the one run
-                            // after a push does not.
-                            let first_start = script.contains("pidof presto-agent");
-                            let said: &[u8] = match serial.as_str() {
-                                "serial-ok" => b"listening on 7999 token=0123456789abcdef0123456789abcdef {\"width\":1080,\"height\":2400,\"rotation\":0,\"sdk\":34}\n",
-                                "serial-missing" if first_start => b"missing\n",
-                                "serial-missing" => b"listening on 7999 token=0123456789abcdef0123456789abcdef {}\n",
-                                _ => b"boom\n",
-                            };
-                            let _ = s.write_all(said);
-                            if serial == "serial-ok" || (serial == "serial-missing" && !first_start) {
-                                // The agent's shell stays until this end is let go.
-                                let _ = s.read(&mut [0u8; 1]);
+                            let n = u32::from_le_bytes(head[4..].try_into().unwrap()) as usize;
+                            if &head[..4] == b"DONE" {
+                                let _ = s.write_all(b"OKAY\0\0\0\0");
+                                return;
                             }
-                            return;
-                        } else if body == "sync:" {
-                            let _ = s.write_all(b"OKAY");
-                            // A push: SEND, DATA... and DONE, each with its length; answered OKAY.
-                            loop {
-                                let mut head = [0u8; 8];
-                                if s.read_exact(&mut head).is_err() {
-                                    return;
-                                }
-                                let n = u32::from_le_bytes(head[4..].try_into().unwrap()) as usize;
-                                if &head[..4] == b"DONE" {
-                                    let _ = s.write_all(b"OKAY\0\0\0\0");
-                                    return;
-                                }
-                                let mut body = vec![0u8; n];
-                                if s.read_exact(&mut body).is_err() {
-                                    return;
-                                }
+                            let mut body = vec![0u8; n];
+                            if s.read_exact(&mut body).is_err() {
+                                return;
                             }
-                        } else if body.contains(":forward:") {
-                            let _ = s.write_all(b"OKAYOKAY");
-                        } else {
-                            let _ = s.write_all(b"OKAY");
                         }
+                    } else if body.contains(":forward:") {
+                        let _ = s.write_all(b"OKAYOKAY");
+                    } else {
+                        let _ = s.write_all(b"OKAY");
                     }
-                });
-            }
-        });
+                }
+            });
+        }
     });
+    port
 }
 
 /// An agent listening where `serial`'s forward leads, answering every request OKAY.
@@ -329,5 +335,67 @@ mod recording {
         // Stopped: another may start.
         d.start_recording(&out).unwrap();
         d.stop_recording().unwrap();
+    }
+}
+
+/// An agent for `serial` as the command line meets it: a screen of a heading, a button with an id
+/// and a box that says nothing, and a screenshot's bytes, with their length, after its reply.
+fn stand_in_screen(serial: &str) {
+    let l = TcpListener::bind(("127.0.0.1", local_port_for(serial))).unwrap();
+    thread::spawn(move || {
+        for s in l.incoming() {
+            let Ok(mut s) = s else { return };
+            thread::spawn(move || {
+                let _hello = read_frame(&mut s);
+                while let Ok(req) = read_frame(&mut s) {
+                    let sent = match req["op"].as_str() {
+                        Some("screenshot") => write_frame(&mut s, &json!({"ok": true, "blob": 3})).is_ok() && s.write_all(b"\0\0\0\x03png").is_ok(),
+                        Some("screen") => write_frame(
+                            &mut s,
+                            &json!({"ok": true, "seq": 1, "windows": [{"pkg": "com.app", "type": 1}], "nodes": [
+                                {"d": 0, "w": 0, "b": [0, 0, 1080, 2400], "f": 34, "k": "android.widget.FrameLayout"},
+                                {"d": 1, "w": 0, "b": [0, 100, 1080, 200], "f": 34, "k": "android.widget.TextView", "t": "Welcome"},
+                                {"d": 1, "w": 0, "b": [40, 300, 440, 400], "f": 35, "k": "android.widget.Button", "t": "Sign in", "i": "com.app:id/sign_in"}
+                            ]}),
+                        )
+                        .is_ok(),
+                        _ => write_frame(&mut s, &json!({"ok": true})).is_ok(),
+                    };
+                    if !sent {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+}
+
+/// The commands that look at a device, run as a user runs them.
+#[test]
+fn the_command_line_shows_a_devices_screen_saves_its_screenshot_and_times_its_agent() {
+    let adb = serve_adb(|| "serial-ok-cli\tdevice\n");
+    stand_in_screen("serial-ok-cli");
+    let run = |args: &[&str]| {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_presto")).args(["--device", "serial-ok-cli"]).args(args).env("ADB_SERVER_SOCKET", format!("tcp:127.0.0.1:{adb}")).output().unwrap();
+        let said = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {said}");
+        said
+    };
+
+    let shown = run(&["hierarchy"]);
+    assert!(shown.contains("TextView [0,100 1080x100] \"Welcome\""), "{shown}");
+    assert!(shown.contains("Button [40,300 400x100] \"Sign in\" #sign_in"), "{shown}");
+    assert!(run(&["hierarchy", "--all"]).contains("FrameLayout [0,0 1080x2400]"));
+
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("screen.png");
+    let said = run(&["screenshot", png.to_str().unwrap()]);
+    assert_eq!(std::fs::read(&png).unwrap(), b"png");
+    assert!(said.contains("screen.png"), "{said}");
+
+    let timed = run(&["latency", "--count", "3"]);
+    assert!(timed.contains("serial-ok-cli, 3 round trips each:"), "{timed}");
+    for op in ["ping", "screen", "screenshot"] {
+        assert!(timed.lines().any(|l| l.split_whitespace().next() == Some(op) && l.contains("p50") && l.contains("p95")), "{op}: {timed}");
     }
 }
