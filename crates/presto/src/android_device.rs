@@ -74,7 +74,7 @@ const SNAP_QUIET_MS: u64 = 300;
 /// Whether an action's request is a sideways drag let go without a fling.
 fn may_snap(act: &Value) -> bool {
     let across = |a: &str, b: &str| (act[a].as_i64().unwrap_or(0) - act[b].as_i64().unwrap_or(0)).abs();
-    act["op"] == "swipe" && act["fling"] == false && act["cancel"] == false && across("x", "x2") > across("y", "y2")
+    act["op"] == "swipe" && act["fling"] == false && act["cancel"] == false && across("x1", "x2") > across("y1", "y2")
 }
 
 /// Where to tap to answer a system error dialog on screen ("X isn't responding": Wait;

@@ -117,11 +117,12 @@ fn a_sideways_drag_let_go_is_given_time_to_snap_to_a_page() {
         let settle = all.iter().find(|r| r["op"] == "settle").cloned().or_else(|| all.iter().find_map(|r| r.get("then").cloned())).unwrap_or_else(|| panic!("{all:?}"));
         settle["quiet"].as_u64().unwrap()
     };
-    assert_eq!(settled_after((800, 100), (200, 100), Lift::Still), 300);
-    assert_eq!(settled_after((200, 100), (800, 100), Lift::Still), 300);
+    // The run's own drags, half way down the screen: from the left, from the right.
+    assert_eq!(settled_after((216, 1171), (864, 1171), Lift::Still), 300);
+    assert_eq!(settled_after((864, 1171), (216, 1171), Lift::Still), 300);
     // Nothing snaps after the others: a fling is not waited for longer, nor is a list
     // scrolled up or down (cancelled: no list moves on).
-    assert_eq!(settled_after((800, 100), (200, 100), Lift::Fling), 80);
+    assert_eq!(settled_after((864, 1171), (216, 1171), Lift::Fling), 80);
     assert_eq!(settled_after((500, 1800), (500, 500), Lift::Cancel), 80);
     assert_eq!(settled_after((500, 1800), (500, 500), Lift::Still), 80);
 }
