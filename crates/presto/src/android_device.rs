@@ -66,6 +66,16 @@ pub fn close_keyboard(
 
 /// After the last UI event, how long the UI must stay quiet to count as settled.
 const SETTLE_QUIET_MS: u64 = 80;
+/// The same after a sideways drag that is let go: a pager snaps to a page then, and React Native
+/// starts that a few frames after the lift, with no event until it does (on a slow emulator
+/// longer than SETTLE_QUIET_MS). A second drag sent before it kept the pager from snapping at all.
+const SNAP_QUIET_MS: u64 = 300;
+
+/// Whether an action's request is a sideways drag let go without a fling.
+fn may_snap(act: &Value) -> bool {
+    let across = |a: &str, b: &str| (act[a].as_i64().unwrap_or(0) - act[b].as_i64().unwrap_or(0)).abs();
+    act["op"] == "swipe" && act["fling"] == false && act["cancel"] == false && across("x1", "x2") > across("y1", "y2")
+}
 
 /// Where to tap to answer a system error dialog on screen ("X isn't responding": Wait;
 /// "X keeps stopping" / "X has stopped": Close app), or None when there is none. A freshly
@@ -660,6 +670,9 @@ impl AndroidDevice {
     /// A settle request, bringing the screen it settled on back when the next step reads it.
     fn settle_req(&self, no_change: Duration, timeout: Duration) -> Value {
         let mut settle = settle_req(no_change, timeout);
+        if self.pending.as_ref().is_some_and(may_snap) {
+            settle["quiet"] = json!(SNAP_QUIET_MS);
+        }
         if self.read_next {
             settle["read"] = json!(true);
         }

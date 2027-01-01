@@ -102,6 +102,15 @@ fn typing_goes_in_chunks_as_large_as_the_measured_pace_allows() {
 }
 
 #[test]
+fn a_settle_asked_for_a_longer_quiet_is_not_ended_sooner_by_the_endless_animation_rule() {
+    // That rule (what is on screen holds still over three reads, 80 ms apart) starts 300 ms into a
+    // settle with the usual 80 ms of quiet. A drag waiting for its page to snap asks for 300 ms:
+    // the page is still until it does, so the reads start that much later.
+    let Some(got) = pace(&["restless:80", "restless:300"]) else { return };
+    assert_eq!(got, ["300", "520"]);
+}
+
+#[test]
 fn a_field_that_lost_keys_is_repaired_back_to_where_it_went_wrong() {
     // What shows is checked against what was there and what was typed: keys lost (an input
     // method composing, a slow app) leave it shorter, and the rest is typed again key by key
