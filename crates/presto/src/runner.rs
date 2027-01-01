@@ -1763,10 +1763,13 @@ const FLING_MS: u64 = 80;
 /// scroll's next look).
 const FLING_CATCH: Duration = Duration::from_millis(2500);
 
-/// Whether a list keeps rows mounted beyond the screen in the direction it scrolls (`down`:
-/// below it): React Native's FlatList does, with each such row in the tree at its place.
+/// Whether a list keeps rows mounted well beyond the screen in the direction it scrolls (`down`:
+/// below it): React Native's FlatList does (screens of them), with each such row in the tree at
+/// its place. Within a quarter of the screen it can be the one row a native list has right past
+/// the edge, when it stopped with a row ending there: that list mounts nothing further on.
 fn mounts_ahead(screen: &ScreenTree, rect: &Rect, down: bool) -> bool {
-    screen.elements.iter().any(|e| if down { e.bounds.top >= rect.bottom } else { e.bounds.bottom <= rect.top })
+    let well = rect.height() / 4;
+    screen.elements.iter().any(|e| if down { e.bounds.top >= rect.bottom + well } else { e.bounds.bottom <= rect.top - well })
 }
 const MAX_COVER_CLEARS: usize = 2;
 /// How long a key press waits for the keyboard of a field that has focus.

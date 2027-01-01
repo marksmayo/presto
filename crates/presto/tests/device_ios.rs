@@ -1977,7 +1977,7 @@ fn prototype_how_far_a_step_drag_moves_a_list() {
     let (w, h) = (s.width, s.height);
     let (low, high) = ((w / 2, h * 75 / 100), (w / 2, h * 20 / 100));
     let mut rows = vec![];
-    let mut below = 0;
+    let mut below = vec![];
     let mut at = first_row(&s).unwrap();
     for i in 0..120 {
         // Ten steps down, ten back up: clear of the list's end.
@@ -1986,12 +1986,12 @@ fn prototype_how_far_a_step_drag_moves_a_list() {
         d.swipe(from, to, 50, Lift::Cancel).unwrap();
         d.settle(Duration::from_millis(300), Duration::from_secs(10)).unwrap();
         let s = d.screen().unwrap();
-        below += usize::from(s.elements.iter().any(|e| e.bounds.top >= h));
+        below.extend(s.elements.iter().filter(|e| e.bounds.top >= h).map(|e| (e.label().to_string(), e.bounds)));
         let now = first_row(&s).unwrap();
         rows.push(now.abs_diff(at));
         at = now;
     }
     let mut sorted = rows.clone();
     sorted.sort_unstable();
-    println!("PROTOTYPE step drags: median {} rows, most {}, screens with a row below {below}; each: {rows:?}", sorted[60], sorted[119]);
+    println!("PROTOTYPE step drags: median {} rows, most {}, elements below the screen ({h} high) {below:?}; each: {rows:?}", sorted[60], sorted[119]);
 }

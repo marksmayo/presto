@@ -338,7 +338,7 @@ fn an_element_on_the_screen_from_the_start_is_not_waited_for_a_scroll_to_stop() 
 fn mounting_list() -> FakeDevice {
     let mut d = FakeDevice::new();
     d.platform = "ios";
-    d.add_screen("top", FakeScreen::new(vec![node("Row 1", [0, 100, 1080, 200]), node("Row 9", [0, 2600, 0, 2600])]).scrolls_to("mounted"));
+    d.add_screen("top", FakeScreen::new(vec![node("Row 1", [0, 100, 1080, 200]), node("Row 9", [0, 3200, 0, 3200])]).scrolls_to("mounted"));
     d.show("top");
     d
 }
@@ -390,7 +390,7 @@ fn on_ios_a_list_a_fling_does_not_move_is_dragged_from_then_on() {
     // never reach the row. Dragged instead.
     let mut d = FakeDevice::new();
     d.platform = "ios";
-    d.add_screen("top", FakeScreen::new(vec![node("Post 1", [0, 100, 1080, 200]), node("Post 9", [0, 2600, 0, 2600])]));
+    d.add_screen("top", FakeScreen::new(vec![node("Post 1", [0, 100, 1080, 200]), node("Post 9", [0, 3200, 0, 3200])]));
     d.show("top");
     let r = run(&mut d, "appId: com.app
 ---
@@ -410,8 +410,8 @@ fn on_ios_a_fling_is_caught_for_a_moment_at_most_on_a_screen_that_never_reads_th
     // for a moment, and the scroll goes on.
     let mut d = FakeDevice::new();
     d.platform = "ios";
-    d.add_screen("a", FakeScreen::new(vec![node("Like 1", [0, 100, 1080, 200]), node("Post 9", [0, 2600, 0, 2600])]));
-    d.add_screen("b", FakeScreen::new(vec![node("Like 2", [0, 100, 1080, 201]), node("Post 9", [0, 2600, 0, 2600])]));
+    d.add_screen("a", FakeScreen::new(vec![node("Like 1", [0, 100, 1080, 200]), node("Post 9", [0, 3200, 0, 3200])]));
+    d.add_screen("b", FakeScreen::new(vec![node("Like 2", [0, 100, 1080, 201]), node("Post 9", [0, 3200, 0, 3200])]));
     d.flicker("a", "b");
     let r = run(&mut d, "appId: com.app
 ---
@@ -433,6 +433,19 @@ fn on_ios_a_list_that_mounts_nothing_ahead_is_dragged_not_flung() {
     d.add_screen("shown", FakeScreen::new(vec![node("Row 512", [0, 1000, 1080, 1100])]));
     d.show("top");
     passes(&mut d, "- scrollUntilVisible:\n    element: Row 512\n");
+    assert!(d.log.iter().filter(|l| l.starts_with("swipe")).all(|l| l.ends_with("cancel")), "{:?}", d.log);
+}
+
+#[test]
+fn on_ios_a_row_that_starts_where_the_screen_ends_is_not_one_mounted_ahead() {
+    // A SwiftUI list that stopped with a row ending at the screen's edge: the next one is in the
+    // tree too, right below. Flung, the list went by Row 60 unseen, and on to its end.
+    let mut d = FakeDevice::new();
+    d.platform = "ios";
+    d.add_screen("top", FakeScreen::new(vec![node("Row 1", [0, 2200, 1080, 2400]), node("Row 2", [0, 2400, 1080, 2600])]).scrolls_to("shown"));
+    d.add_screen("shown", FakeScreen::new(vec![node("Row 60", [0, 1000, 1080, 1100])]));
+    d.show("top");
+    passes(&mut d, "- scrollUntilVisible:\n    element: Row 60\n");
     assert!(d.log.iter().filter(|l| l.starts_with("swipe")).all(|l| l.ends_with("cancel")), "{:?}", d.log);
 }
 
