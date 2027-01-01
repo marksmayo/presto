@@ -3181,13 +3181,13 @@ fn the_frames_page_takes_a_port_and_nothing_else() {
     let Some(mut d) = device() else { return };
     let url = serve_fixtures();
     let port = serve_fixtures().rsplit(':').next().unwrap().to_string();
-    let mut inner_fields = |other: &str| {
+    // The address itself, not what the frame shows: Safari reads no frame from another origin.
+    let mut address = |other: &str| {
         launch(&mut d, &format!("{url}/frames.html?other={other}"), false);
-        d.settle(std::time::Duration::from_millis(300), std::time::Duration::from_secs(10)).unwrap();
-        d.screen().unwrap().elements.iter().filter(|e| e.hint == "Inner field").count()
+        d.evaluate("document.getElementById('other').src").unwrap()
     };
-    assert_eq!(inner_fields(&port), 2, "its own frame, and the one from another origin");
-    assert_eq!(inner_fields(&format!("{port}/frame-inner.html%3F")), 1, "not a port: its own frame alone");
+    assert_eq!(address(&port), format!("http://127.0.0.1:{port}/frame-inner.html"));
+    assert_eq!(address(&format!("{port}/frame-inner.html%3F")), "", "not a port");
 }
 
 #[test]
