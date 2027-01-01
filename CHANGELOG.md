@@ -16,7 +16,10 @@ change behaviour).
 ### Changed
 
 - Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.
-- The Linux release binary is about 70 KB larger (2.06 MB), most of it the newer QuickJS.
+- The Linux release binary is about 15 KB larger (2.00 MB): the newer QuickJS, less the YAML library.
+- Flow files are read by a YAML reader of presto's own, 55 KB smaller than the library it replaces,
+  which is no longer maintained. They read as before, except that a number too long for 64 bits
+  (`inputText: 99999999999999999999`) is typed as written, where it was an error.
 
 ### Fixed
 
