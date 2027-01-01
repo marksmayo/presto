@@ -992,9 +992,8 @@ fn a_web_link_returns_once_the_browser_is_in_front() {
     // opened by its process: a read then is Safari's, not the app going to the background.
     // The agent says which app is in front without a snapshot: Safari's tree is not read to
     // see it (XCTest's first snapshot of a just-launched Safari took 5-8 s on CI).
-    // Timed twice, the quicker one held to the limit: a simulator's first Safari takes 4 to 13 s
-    // to come up on a CI Mac (simctl's own openurl 1 to 3 of them), and the link waits for it.
-    // A wait for a prompt that is not coming is 8 s each time.
+    // Timed twice, the quicker one held to the limit: a wait for a prompt that is not coming is
+    // 8 s each time.
     let Some(mut d) = device() else { return };
     let mut took = Vec::new();
     for _ in 0..2 {
@@ -1007,6 +1006,7 @@ fn a_web_link_returns_once_the_browser_is_in_front() {
         assert_eq!(front.as_deref(), Some("com.apple.mobilesafari"), "openLink took {took:?}");
     }
     fresh(&mut d, FIXTURE);
+    println!("WEB LINK took {took:?}");
     assert!(took.iter().min() < Some(&Duration::from_secs(5)), "openLink took {took:?}");
 }
 

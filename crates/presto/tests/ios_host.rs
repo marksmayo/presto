@@ -319,6 +319,39 @@ fn a_link_to_the_app_in_front_still_waits_for_a_prompt() {
 }
 
 #[test]
+fn a_web_link_waits_for_the_browser_without_reading_the_screen() {
+    // No "Open in" prompt comes for a web link. Reading the screen for one while Safari came
+    // forward took up to a second a time on a CI Mac; the app in front is all that is asked.
+    let _one = serial();
+    let fronts = std::sync::atomic::AtomicU64::new(0);
+    let (mut d, log) = device("weblinkfront", Duration::ZERO, move |req| match req["op"].as_str() {
+        Some("front") if fronts.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 5 => r#"{"ok":true,"app":"com.app"}"#.to_string(),
+        Some("front") => r#"{"ok":true,"app":"com.apple.mobilesafari"}"#.to_string(),
+        Some("screen") => front("com.app", 1),
+        _ => ok(req),
+    });
+    d.open_link("https://example.com", None, true).unwrap();
+    let ops = ops(&log);
+    assert_eq!(ops.iter().filter(|o| *o == "front").count(), 6, "{ops:?}");
+    assert_eq!(ops.iter().filter(|o| *o == "screen").count(), 1, "the look before the link alone: {ops:?}");
+}
+
+#[test]
+fn a_web_link_that_brings_no_other_app_forward_is_looked_at_for_a_prompt_in_the_end() {
+    let _one = serial();
+    let reads = std::sync::atomic::AtomicU64::new(0);
+    let prompt = r#"{"ok":true,"seq":9,"windows":[{"pkg":"com.app","type":1},{"pkg":"com.apple.springboard","type":1}],"nodes":[{"d":0,"k":"Application","b":[0,0,390,844]},{"d":0,"w":1,"t":"Open in “Other”?","k":"StaticText","b":[60,320,330,350]},{"d":0,"w":1,"t":"Open","k":"Button","f":7,"b":[195,450,350,500]}]}"#;
+    let (mut d, log) = device("weblinkprompt", Duration::ZERO, move |req| match req["op"].as_str() {
+        Some("front") => r#"{"ok":true,"app":"com.app"}"#.to_string(),
+        Some("screen") if reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 => front("com.app", 1),
+        Some("screen") => prompt.to_string(),
+        _ => ok(req),
+    });
+    d.open_link("https://example.com/other", None, true).unwrap();
+    assert_eq!(ops(&log).last().map(String::as_str), Some("tap"), "{:?}", ops(&log));
+}
+
+#[test]
 fn the_prompt_poll_asks_only_for_a_screen_that_changed() {
     // Each poll after the first sends the last read's number: an unchanged screen comes back
     // as a few bytes, not the whole tree.

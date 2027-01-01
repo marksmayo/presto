@@ -611,9 +611,15 @@ pub fn tcc_sql(app: &str, perms: &[(String, String)]) -> Option<String> {
 /// The app a link goes into by XCTest's open, which never prompts: the flow's, unless the link
 /// is a web one or for the browser (those go by `simctl openurl`, to whatever handles them).
 fn by_xctest<'a>(link: &str, app: Option<&'a str>, browser: bool) -> Option<&'a str> {
-    let web = link.starts_with("http://") || link.starts_with("https://");
-    app.filter(|_| !browser && !web)
+    app.filter(|_| !browser && !is_web_link(link))
 }
+
+fn is_web_link(link: &str) -> bool {
+    link.starts_with("http://") || link.starts_with("https://")
+}
+
+/// How long before the wait after a web link ends the screen is looked at for a prompt.
+const PROMPT_LOOK: Duration = Duration::from_secs(1);
 
 /// The Open button of the system's "Open in “App”?" prompt, which a link to another app
 /// raises.
@@ -1657,7 +1663,10 @@ impl Device for IosDevice {
         self.simctl(&["openurl", &self.udid, link])?;
         // A link to an app asks first ("Open in “App”?"), as Maestro answers it: Open. The
         // prompt comes before any switch: once another app is in front (Safari, a universal
-        // link's app), none is coming.
+        // link's app), none is coming. Nor does one for a web link: while the agent says which
+        // app is in front, the screen is not read (up to a second a time as Safari comes
+        // forward on a busy Mac) until the wait's last second.
+        let web = is_web_link(link);
         let end = Instant::now() + Duration::from_secs(8);
         let mut seq = None;
         while Instant::now() < end {
@@ -1666,6 +1675,10 @@ impl Device for IosDevice {
             if let Some(app) = self.front_package()? {
                 if app != "com.apple.springboard" && Some(app.as_str()) != before.as_deref() {
                     return Ok(());
+                }
+                if web && Instant::now() + PROMPT_LOOK < end {
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
                 }
             }
             // After the first look, the screen only when it changed (a still one is a few bytes).
