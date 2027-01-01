@@ -1575,6 +1575,8 @@ final class Handler {
     /// The last signature's elements and their states, and for each element changing since,
     /// when it began and when it last changed.
     private var lastMarkList: [Mark] = []
+    /// The signature made of them.
+    private var lastDigest: Int?
     private var movingSince: [MarkID: Date] = [:], movedAt: [MarkID: Date] = [:]
 
     /// The last signature's snapshot, and the app it is of: the screen a settle ends on (let go
@@ -1681,18 +1683,22 @@ final class Handler {
         var lastStates: [MarkID: Int]? = nil
         // Nothing was changing (a still screen): no table to look in.
         let wasMoving = !movingSince.isEmpty
+        // Whether every mark is where it was, in the state it was.
+        var same = marks.count == lastMarkList.count
         for (i, m) in marks.enumerated() {
             // Where it was last time, as it usually is: no table lookup.
             let was: Int?
             if i < lastMarkList.count && lastMarkList[i].id == m.id {
                 was = lastMarkList[i].state
             } else {
+                same = false
                 if lastStates == nil {
                     lastStates = Dictionary(lastMarkList.map { ($0.id, $0.state) }, uniquingKeysWith: { _, last in last })
                 }
                 was = lastStates?[m.id]
             }
             if let was, was != m.state {
+                same = false
                 // Still changing only when it last changed less than a pause ago: its last
                 // change can be a settle ago (a counter tapped once a settle), with no snapshot
                 // between to end its changing, and that one change would then count as changing
@@ -1719,6 +1725,10 @@ final class Handler {
         }
         movingSince = moving
         movedAt = moved
+        // The same screen is the same signature, whatever time made of it: an element that had been
+        // moving goes in or out of the restless ones (left out below) as it stands still, and the
+        // settle took that for a change and waited again.
+        if same, let lastDigest { return lastDigest }
         // Nothing changing: no table to look in for each mark.
         let few = !moving.isEmpty && moving.count * 3 <= marks.count
         var h = Hasher()
@@ -1732,7 +1742,9 @@ final class Handler {
             }
             h.combine(Int?.some(m.state))
         }
-        return h.finalize()
+        let made = h.finalize()
+        lastDigest = made
+        return made
     }
 }
 
