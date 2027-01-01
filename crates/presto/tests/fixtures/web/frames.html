@@ -9,7 +9,7 @@
 <closed-form id="closed-host"></closed-form>
 <p id="out">Nothing yet</p>
 <script>
-const port = new URLSearchParams(location.search).get('other');
+const port = Number(new URLSearchParams(location.search).get('other'));
 if (port) document.getElementById('other').src = `http://127.0.0.1:${port}/frame-inner.html`;
 customElements.define('shadow-form', class extends HTMLElement {
   connectedCallback() {

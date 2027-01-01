@@ -15,11 +15,13 @@ const containing = (t) => xp(`//*[contains(normalize-space(.),${q(t)})][not(*[co
 const placeholder = (p) => css(`[placeholder="${p}"]`);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A JavaScript string literal of t: JSON, but for what can end a script or (before ES2019) a line.
+const js = (t) => JSON.stringify(t).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 // A JavaScript expression for the array of elements a selector finds.
-const nodes = (sel) =>
+export const nodes = (sel) =>
   sel.xpath
-    ? `(() => { const r = document.evaluate(${JSON.stringify(sel.xpath)}, document, null, 7, null); return Array.from({ length: r.snapshotLength }, (_, i) => r.snapshotItem(i)); })()`
-    : `Array.from(document.querySelectorAll(${JSON.stringify(sel.css)}))`;
+    ? `(() => { const r = document.evaluate(${js(sel.xpath)}, document, null, 7, null); return Array.from({ length: r.snapshotLength }, (_, i) => r.snapshotItem(i)); })()`
+    : `Array.from(document.querySelectorAll(${js(sel.css)}))`;
 const shown = `(el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; }`;
 
 // An element on screen, waited for.

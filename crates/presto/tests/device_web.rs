@@ -3175,6 +3175,22 @@ fn texts(s: &presto::screen::ScreenTree) -> Vec<String> {
 }
 
 #[test]
+fn the_frames_page_takes_a_port_and_nothing_else() {
+    // CodeQL alert 1 (js/client-side-unvalidated-url-redirection): the fixture put `?other=`
+    // in its frame's address as it came, so more than a port could send the frame elsewhere.
+    let Some(mut d) = device() else { return };
+    let url = serve_fixtures();
+    let port = serve_fixtures().rsplit(':').next().unwrap().to_string();
+    // The address itself, not what the frame shows: Safari reads no frame from another origin.
+    let mut address = |other: &str| {
+        launch(&mut d, &format!("{url}/frames.html?other={other}"), false);
+        d.evaluate("document.getElementById('other').src").unwrap()
+    };
+    assert_eq!(address(&port), format!("http://127.0.0.1:{port}/frame-inner.html"));
+    assert_eq!(address(&format!("{port}/frame-inner.html%3F")), "", "not a port");
+}
+
+#[test]
 fn a_same_origin_frame_is_read_and_typed_into_where_it_is_on_screen() {
     let Some(mut d) = frames() else { return };
     let s = d.screen().unwrap();

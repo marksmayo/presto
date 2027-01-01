@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: hubastard/speedrun
-          ref: v0.2.11
+          ref: 1ed44085d636a2c7cda0cfd61dec2f48360fc965 # v0.2.11
           path: speedrun
           sparse-checkout: bench/app/flows
           sparse-checkout-cone-mode: true
@@ -210,7 +210,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: devicelab-dev/maestro-runner
-          ref: v1.1.29
+          ref: df8502e8ef3ffc7fec6d781ee979d6c75dda65fe # v1.1.29
           path: maestro-runner
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -323,7 +323,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: hubastard/speedrun
-          ref: v0.2.11
+          ref: 1ed44085d636a2c7cda0cfd61dec2f48360fc965 # v0.2.11
           path: speedrun
           sparse-checkout: bench/app/flows
           sparse-checkout-cone-mode: true
@@ -331,7 +331,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: devicelab-dev/maestro-runner
-          ref: v1.1.29
+          ref: df8502e8ef3ffc7fec6d781ee979d6c75dda65fe # v1.1.29
           path: maestro-runner
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:

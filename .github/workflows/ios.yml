@@ -118,7 +118,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: hubastard/speedrun
-          ref: v0.2.11
+          ref: 1ed44085d636a2c7cda0cfd61dec2f48360fc965 # v0.2.11
           path: speedrun
       - id: speedrun-app
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
