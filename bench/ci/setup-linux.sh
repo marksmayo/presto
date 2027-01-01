@@ -43,7 +43,7 @@ install_speedrun() {
   get https://github.com/hubastard/speedrun/releases/download/v0.2.11/speedrun-v0.2.11-linux-x86_64.tar.gz | tar xz -C "$tools/speedrun"
 }
 
-# Appium 3.9.0 with UiAutomator2 8.0.0, the driver installed in every job (a cached APPIUM_HOME
+# Appium 3.9.1 with UiAutomator2 8.0.0, the driver installed in every job (a cached APPIUM_HOME
 # left the driver unable to find the appium package it imports, on Windows).
 install_appium() {
   npm_ci bench/appium

@@ -3,7 +3,7 @@
 //! nobody declared, a failure a pipe hid, a wait or a download with no end. The first run of a
 //! workflow found them then; these find them before one.
 
-use serde_yaml::Value;
+use serde_norway::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -46,7 +46,7 @@ fn actions() -> Vec<String> {
 }
 
 fn parsed(text: &str) -> Result<Value, String> {
-    serde_yaml::from_str(text).map_err(|e| e.to_string())
+    serde_norway::from_str(text).map_err(|e| e.to_string())
 }
 
 fn yaml(path: &str) -> Value {
@@ -98,7 +98,7 @@ fn unknown_names(text: &str) -> Vec<String> {
         bad.extend(names_after(text, prefix).difference(&inputs).map(|n| format!("the input `{n}` is not declared")));
     }
     for (name, job) in jobs(&y) {
-        let text = serde_yaml::to_string(&job).unwrap();
+        let text = serde_norway::to_string(&job).unwrap();
         let ids: BTreeSet<String> = steps(&job).iter().filter_map(|s| s["id"].as_str().map(String::from)).collect();
         bad.extend(names_after(&text, "steps.").difference(&ids).map(|n| format!("{name}: no step has the id `{n}`")));
         let needs: BTreeSet<String> = match &job["needs"] {
@@ -142,7 +142,7 @@ fn run_blocks(y: &Value) -> Vec<(String, String, String)> {
     for (job, j) in jobs(y) {
         for (k, s) in steps(&j).iter().enumerate() {
             let shell = [&s["shell"], &j["defaults"]["run"]["shell"], &y["defaults"]["run"]["shell"]].into_iter().find_map(|v| v.as_str()).unwrap_or("").to_string();
-            let windows = shell.is_empty() && serde_yaml::to_string(&j["runs-on"]).unwrap().contains("windows");
+            let windows = shell.is_empty() && serde_norway::to_string(&j["runs-on"]).unwrap().contains("windows");
             let named = s["name"].as_str().map_or(format!("step {}", k + 1), String::from);
             // The emulator action's script is a shell script too.
             for script in [&s["run"], &s["with"]["script"]].into_iter().filter_map(|v| v.as_str()) {
@@ -327,7 +327,7 @@ fn a_test_a_workflow_names_is_there() {
 fn only_a_newer_push_to_a_pull_request_cancels_a_run() {
     let cancels = |t: &str| {
         let c = parsed(t).unwrap()["concurrency"].clone();
-        let when = serde_yaml::to_string(&c["cancel-in-progress"]).unwrap();
+        let when = serde_norway::to_string(&c["cancel-in-progress"]).unwrap();
         // The iOS tests' pushes are to branches alone, and take turns by branch.
         let by_event = when.contains("github.event_name == 'pull_request'") || c["group"].as_str().is_some_and(|g| g.contains("github.event_name == 'push' && github.ref || github.run_id"));
         (when.trim() != "null" && when.trim() != "false" && !by_event).then(|| format!("cancels on {}", when.trim())).into_iter().collect::<Vec<_>>()

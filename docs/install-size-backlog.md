@@ -191,7 +191,6 @@ passes once the change is in. Item 12 also gets a check that the Linux binary co
   scripts break.
 - **Windows `/FIXED`:** −22 KB, but loses ASLR.
 - **`-C target-cpu`:** the binary would not run on older CPUs.
-- **Another YAML parser:** the small ones are not much smaller, and YAML edge cases are a risk.
 
 Beyond the 38 items above, the remaining ideas each save under 1 KB, so they are not listed.
 
@@ -214,3 +213,15 @@ most 2,019,863):
 
 Not done: the regex engines (fancy-regex plus regex-automata, ~307 KB, a medium-risk
 replacement), the runner's `exec` (~40 KB) and QuickJS's unicode tables.
+
+## Done 2027-01-01: a YAML reader of our own
+
+2,051,344 -> 1,996,624 bytes (-54,720) for the Linux release. serde_yaml and unsafe-libyaml, both no
+longer maintained, are replaced by `yaml.rs` (~650 lines), which keeps libyaml's rules. The edge
+cases are the risk, so `tests/yaml.rs` checks it against the old reader (its maintained copy,
+serde_norway, for the tests alone) over every YAML file of the repo, those files damaged, and made-up
+text: about 100,000 texts each run. For a longer run, in another order:
+
+```sh
+PRESTO_YAML_TEXTS=1500000 PRESTO_YAML_SEED=7 cargo test --release -p presto --test yaml
+```

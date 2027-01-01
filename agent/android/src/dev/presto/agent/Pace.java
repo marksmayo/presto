@@ -36,6 +36,16 @@ final class Pace {
         return (int) Math.max(1, Math.min(MAX_CHUNK, CHUNK_MS / perKeyMs));
     }
 
+    /**
+     * How long into a settle events that never stop (an endless animation) make what holds still
+     * on screen enough: 300 ms at the usual `quiet` of 80. Later when the host asked for a longer
+     * one: it expects a move that has not begun (a pager about to snap), and until then all of
+     * the screen holds still.
+     */
+    static long restlessAfter(long quiet) {
+        return quiet + 220;
+    }
+
     /** How long typing waits for the field to show the keys it sent before it checks them. */
     static final long ECHO_WAIT_MS = 300;
     /** A field short of its keys is repaired only once its text has not changed for this long. */

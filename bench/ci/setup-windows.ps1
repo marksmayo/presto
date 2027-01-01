@@ -34,7 +34,7 @@ if ((Wanted "maestro-runner") -and -not (Test-Path "$tools\maestro-runner.exe"))
     Pop-Location
 }
 
-# Appium 3.9.0 with UiAutomator2 8.0.0, the driver installed in every job (a cached APPIUM_HOME
+# Appium 3.9.1 with UiAutomator2 8.0.0, the driver installed in every job (a cached APPIUM_HOME
 # left the driver unable to find the appium package it imports); e2e and Argent.
 if (Wanted "appium") {
     Npm-Ci bench\appium

@@ -4,7 +4,7 @@
 use presto::agent::{read_frame, write_frame, AgentClient};
 use presto::android::{AndroidAgent, Display};
 use presto::android_device::{launch_script, AndroidDevice};
-use presto::device::{Device, Key, LaunchOptions, Lift, Orientation};
+use presto::device::{Act, Device, Key, LaunchOptions, Lift, Orientation};
 use serde_json::{json, Value};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -102,6 +102,29 @@ fn a_long_press_a_swipe_and_a_drag_say_where_and_how_long() {
     d.drag((1, 2), (3, 4), 400, 600).unwrap();
     let r = sent(&mut d, &seen);
     assert_eq!((r["op"].clone(), r["hold"].clone(), r["ms"].clone()), (json!("drag"), json!(400), json!(600)));
+}
+
+#[test]
+fn a_sideways_drag_let_go_is_given_time_to_snap_to_a_page() {
+    // android-bench-windows 53100701075, app/onboarding: scrollUntilVisible's second drag went
+    // down 74 ms after the first lifted (80 ms without an event is settled), before React
+    // Native had begun to snap its pager to a page (its check comes a few frames after the
+    // lift). The pager never snapped, and stayed between two pages.
+    let settled_after = |from: (i32, i32), to: (i32, i32), lift: Lift| {
+        let (mut d, seen) = device(quiet);
+        d.act_and_settle(Act::Swipe(from, to, 120, lift), Duration::from_millis(300), Duration::from_secs(1)).unwrap();
+        let all = seen.lock().unwrap().clone();
+        let settle = all.iter().find(|r| r["op"] == "settle").cloned().or_else(|| all.iter().find_map(|r| r.get("then").cloned())).unwrap_or_else(|| panic!("{all:?}"));
+        settle["quiet"].as_u64().unwrap()
+    };
+    // The run's own drags, half way down the screen: from the left, from the right.
+    assert_eq!(settled_after((216, 1171), (864, 1171), Lift::Still), 300);
+    assert_eq!(settled_after((864, 1171), (216, 1171), Lift::Still), 300);
+    // Nothing snaps after the others: a fling is not waited for longer, nor is a list
+    // scrolled up or down (cancelled: no list moves on).
+    assert_eq!(settled_after((864, 1171), (216, 1171), Lift::Fling), 80);
+    assert_eq!(settled_after((500, 1800), (500, 500), Lift::Cancel), 80);
+    assert_eq!(settled_after((500, 1800), (500, 500), Lift::Still), 80);
 }
 
 #[test]
