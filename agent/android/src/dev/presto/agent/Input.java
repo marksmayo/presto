@@ -96,6 +96,7 @@ final class Input implements Runnable {
 
     private void touch(int action, long down, long at, float x, float y, boolean sync) {
         lastEventTime = Math.max(lastEventTime, at);
+        if (Gesture.LOG) Gesture.log(action, down, at, x, y, SystemClock.uptimeMillis());
         MotionEvent e = MotionEvent.obtain(down, at, action, x, y, 0);
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         send(e, sync);

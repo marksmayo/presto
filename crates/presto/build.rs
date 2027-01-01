@@ -36,6 +36,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=PRESTO_AGENT_JAR");
     println!("cargo:rerun-if-env-changed=PRESTO_AGENT_APK");
     println!("cargo:rerun-if-env-changed=PRESTO_BUILD_APK");
+    println!("cargo:rerun-if-env-changed=PRESTO_AGENT_GESTURE_LOG");
+    println!("cargo:rerun-if-changed={}", manifest.join("../../agent/android/gesturelog").display());
 
     let prebuilt = env::var(if instrument { "PRESTO_AGENT_APK" } else { "PRESTO_AGENT_JAR" });
     if let Ok(prebuilt) = prebuilt {
@@ -134,6 +136,15 @@ fn build(src: &Path, instr: &Path, out: &Path, apk: bool) -> Result<(), String> 
         sources.retain(|s| !over.iter().any(|o| o.strip_prefix(instr) == s.strip_prefix(src)));
         sources.extend(over);
     }
+    // PRESTO_AGENT_GESTURE_LOG=1 (the benchmark's debug build): the gesture log's Gesture in place of
+    // the shipped no-op one (agent/android/gesturelog). Never set for a release.
+    if env::var_os("PRESTO_AGENT_GESTURE_LOG").is_some_and(|v| !v.is_empty() && v != "0") {
+        let log_dir = src.join("../gesturelog");
+        let mut over = Vec::new();
+        collect(&log_dir, &mut over);
+        sources.retain(|s| !over.iter().any(|o| o.strip_prefix(&log_dir) == s.strip_prefix(src)));
+        sources.extend(over);
+    }
     sources.sort();
     for s in &sources {
         println!("cargo:rerun-if-changed={}", s.display());
@@ -158,7 +169,7 @@ fn build(src: &Path, instr: &Path, out: &Path, apk: bool) -> Result<(), String> 
     // zip writer are in it), the tools and the SDK files.
     let key_files: Vec<&Path> = if apk { vec![&android_jar, &d8, &keystore, &cert] } else { vec![&android_jar, &d8] };
     let ext = if apk { "apk" } else { "jar" };
-    let kept = keep_dir(out).map(|d| d.join(format!("{:016x}.{ext}", inputs_key(&[src, instr], &sources, &key_files, rules))));
+    let kept = keep_dir(out).map(|d| d.join(format!("{:016x}.{ext}", inputs_key(&[src, instr, &src.join("../gesturelog")], &sources, &key_files, rules))));
     if let Some(jar) = kept.as_ref().and_then(|k| fs::read(k).ok()).filter(|j| !j.is_empty()) {
         return fs::write(out, jar).map_err(|e| e.to_string());
     }

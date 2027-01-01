@@ -660,9 +660,17 @@ fn answer_within(c: &mut Command, limit: Duration) -> Vec<u8> {
     answer.unwrap_or_default()
 }
 
+/// The agent's gesture log lives in logcat (tag presto-gesture, from an agent built with
+/// PRESTO_AGENT_GESTURE_LOG=1; a shipped agent writes none): cleared before each captured run, so
+/// the capture holds that run's events alone. Given up on after `limit`, as a capture's commands are.
+pub fn clear_gesture_log(adb: &std::path::Path, serial: &str, limit: Duration) {
+    let _ = answer_within(Command::new(adb).args(["-s", serial, "logcat", "-c"]), limit);
+}
+
 /// What the device shows right after a failed run, for why it failed, into `dir`: the input
 /// state (a pointer still down), the frames the benchmark app drew, the focused window, and two
-/// screenshots `pause` apart (`shots.txt` says whether their bytes are the same, a frozen screen).
+/// screenshots `pause` apart (`shots.txt` says whether their bytes are the same, a frozen screen),
+/// and the gesture log (`gestures.txt`: each event the agent injected, empty from a shipped agent).
 /// Each is what adb answered, empty when it could not be run or took longer than `limit`: the
 /// device can be stuck, which may be why the run failed, and the runs after it still go ahead.
 pub fn capture_failure(adb: &std::path::Path, serial: &str, dir: &std::path::Path, pause: Duration, limit: Duration) {
@@ -674,6 +682,7 @@ pub fn capture_failure(adb: &std::path::Path, serial: &str, dir: &std::path::Pat
     save("input.txt", &ask(&["shell", "dumpsys", "input"]));
     save("gfxinfo.txt", &ask(&["shell", "dumpsys", "gfxinfo", "dev.speedrun.bench", "framestats"]));
     save("window.txt", &ask(&["shell", "dumpsys", "window", "windows"]));
+    save("gestures.txt", &ask(&["logcat", "-d", "-s", "presto-gesture:I"]));
     let first = ask(&["exec-out", "screencap", "-p"]);
     std::thread::sleep(pause);
     let second = ask(&["exec-out", "screencap", "-p"]);
@@ -765,6 +774,9 @@ pub fn execute(plan: &Plan) -> Result<Vec<RunRecord>> {
                         on_device = Some(a.clone());
                     }
                     plan.reset();
+                    if android && std::env::var_os(FAILURE_CAPTURES_VAR).is_some() {
+                        clear_gesture_log(std::path::Path::new("adb"), plan.serial, CAPTURE_LIMIT);
+                    }
                     let sampler = (scenario != "invalid" && samples_agent_memory(plan.platform, tool)).then(|| AgentSampler::start(plan.serial, tool.agent_processes.clone(), meminfo_wanted(std::env::var_os("PRESTO_BENCH_AGENT_MEMINFO").as_deref())));
                     let m = measured(run_tool(&tool.runner, &argv, &tool.env, &dir));
                     let (agent, breakdown) = sampler.map_or((None, None), AgentSampler::finish_with_breakdown);

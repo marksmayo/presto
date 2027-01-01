@@ -4,7 +4,7 @@
 //! it sets the process's PATH and environment.
 #![cfg(unix)]
 
-use presto_bench::orchestrate::{capture_failure, execute, Plan, Tool};
+use presto_bench::orchestrate::{capture_failure, clear_gesture_log, execute, Plan, Tool};
 use presto_bench::tools::Platform;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -59,12 +59,12 @@ fn a_failed_android_run_saves_what_the_device_shows_only_when_asked() {
     let log = bin.path().join("adb.log");
     // The stand-in adb: records its arguments, answers each command with a line naming it, and
     // gives a screenshot whose bytes change from one to the next when SHOTS=differ, or that does
-    // not come for 10 s when SHOTS=hang.
+    // not come for 10 s when SHOTS=hang, as the clearing of its log does not end then.
     let adb = bin.path().join("adb");
     std::fs::write(
         &adb,
         format!(
-            "#!/bin/sh\necho \"$@\" >> {log}\ncase \"$*\" in\n*screencap*) case \"$SHOTS\" in differ) date +%s%N;; hang) exec sleep 10;; *) echo same;; esac;;\n*) echo \"answer to $*\";;\nesac\n",
+            "#!/bin/sh\necho \"$@\" >> {log}\ncase \"$*\" in\n*\"logcat -c\"*) if [ \"$SHOTS\" = hang ]; then exec sleep 10; fi;;\n*screencap*) case \"$SHOTS\" in differ) date +%s%N;; hang) exec sleep 10;; *) echo same;; esac;;\n*) echo \"answer to $*\";;\nesac\n",
             log = log.display()
         ),
     )
@@ -82,6 +82,7 @@ fn a_failed_android_run_saves_what_the_device_shows_only_when_asked() {
     run_one(&failing, "app/x");
     assert_eq!(asked("dumpsys input"), 0);
     assert_eq!(asked("screencap"), 0);
+    assert_eq!(asked("logcat"), 0);
     assert!(names(caps.path()).is_empty());
 
     // Set: a passing run saves nothing.
@@ -89,17 +90,20 @@ fn a_failed_android_run_saves_what_the_device_shows_only_when_asked() {
     run_one(&passing, "app/x");
     assert_eq!(asked("dumpsys input"), 0);
     assert!(names(caps.path()).is_empty());
+    // The gesture log (the agent's, in logcat) is cleared before each run, so a capture holds that run's alone.
+    assert_eq!(asked("logcat -c"), 1);
 
     // Set: a failed run saves the captures, in a folder of the scenario, the tool and the iteration.
     std::env::set_var("SHOTS", "same");
     run_one(&failing, "app/x");
     assert_eq!(names(caps.path()), ["app_x-fails-0"]);
     let dir = caps.path().join("app_x-fails-0");
-    assert_eq!(names(&dir), ["gfxinfo.txt", "input.txt", "shot1.png", "shot2.png", "shots.txt", "window.txt"]);
+    assert_eq!(names(&dir), ["gestures.txt", "gfxinfo.txt", "input.txt", "shot1.png", "shot2.png", "shots.txt", "window.txt"]);
     let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
     assert!(read("input.txt").contains("answer to -s emulator-5554 shell dumpsys input"), "{}", read("input.txt"));
     assert!(read("gfxinfo.txt").contains("dumpsys gfxinfo dev.speedrun.bench framestats"));
     assert!(read("window.txt").contains("dumpsys window windows"));
+    assert!(read("gestures.txt").contains("logcat -d -s presto-gesture:I"), "{}", read("gestures.txt"));
     assert_eq!(read("shot1.png"), "same\n");
     assert!(read("shots.txt").contains("identical"), "{}", read("shots.txt"));
     assert!(!read("shots.txt").contains("different"));
@@ -127,7 +131,7 @@ fn a_failed_android_run_saves_what_the_device_shows_only_when_asked() {
     run_one(&passing, "app/x");
     run_one(&failing, "app/x");
     assert_eq!(names(caps.path()), ["app_x-fails-0-fail", "app_x-passes-0-pass"]);
-    assert_eq!(names(&caps.path().join("app_x-passes-0-pass")), ["gfxinfo.txt", "input.txt", "shot1.png", "shot2.png", "shots.txt", "window.txt"]);
+    assert_eq!(names(&caps.path().join("app_x-passes-0-pass")), ["gestures.txt", "gfxinfo.txt", "input.txt", "shot1.png", "shot2.png", "shots.txt", "window.txt"]);
     std::env::remove_var("PRESTO_BENCH_CAPTURE_ALL");
 
     // A device too stuck to give a screenshot does not hold the benchmark up: each command is
@@ -142,4 +146,10 @@ fn a_failed_android_run_saves_what_the_device_shows_only_when_asked() {
     assert!(read("input.txt").contains("dumpsys input"), "{}", read("input.txt"));
     assert_eq!(read("shot1.png"), "");
     assert_eq!(read("shots.txt"), "no screenshot\n");
+
+    // Nor does the clearing of its log before a run.
+    let start = std::time::Instant::now();
+    clear_gesture_log(&adb, "emulator-5554", Duration::from_secs(1));
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(5), "clearing the log took {took:?}");
 }
