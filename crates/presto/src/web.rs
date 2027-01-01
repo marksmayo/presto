@@ -1668,14 +1668,14 @@ fn android_browser(var: Option<&str>) -> Result<String> {
 /// The browser `pkg`'s start on a device, in one shell (each adb shell is a process and a round
 /// trip to the device): its flags file (input taken before the first frame shows, and none of
 /// Chrome's field-trial experiments, as Playwright and Puppeteer start Chrome: on the emulator's
-/// GPU one of those experiments makes that frame late, and until it shows Chrome drops input),
+/// GPU one of those experiments makes that frame late, and until it shows Chrome drops input;
+/// a scroll moved as far as the finger, not to where Chrome reckons it is: see `launch_args`),
 /// it the debug app (so it reads them: Chrome and Chromium
 /// both read /data/local/tmp/chrome-command-line then), stopped, and started on a blank page.
 /// Any step failing stops the rest, as the shell fails.
 fn chrome_start(pkg: &str) -> String {
-    let probe = std::env::var("PROBE_FLAGS").unwrap_or_default();
     format!(
-        "echo '_ --disable-fre --no-default-browser-check --no-first-run --allow-pre-commit-input --disable-field-trial-config{probe}' > /data/local/tmp/chrome-command-line \
+        "echo '_ --disable-fre --no-default-browser-check --no-first-run --allow-pre-commit-input --disable-field-trial-config --disable-features=ResamplingScrollEvents' > /data/local/tmp/chrome-command-line \
          && am set-debug-app --persistent {pkg} \
          && am force-stop {pkg} \
          && am start -n {pkg}/com.google.android.apps.chrome.Main -d about:blank"
@@ -3771,6 +3771,17 @@ mod tests {
     }
 
     #[test]
+    fn chrome_on_a_device_scrolls_as_far_as_the_finger_went_not_as_far_as_chrome_guessed() {
+        // As in the Chrome presto starts on a computer (chrome.rs): on an emulator, 10 swipes in
+        // 617 went on 19 to 67 px past the finger, and none in 624 with this off.
+        let adb = FakeAdb::default();
+        start_chrome("com.android.chrome", &|args| adb.run(args)).unwrap();
+        let calls = adb.calls.into_inner();
+        let flags = calls[0].split(" > /data/local/tmp/chrome-command-line").next().unwrap();
+        assert!(flags.split_whitespace().any(|f| f.trim_matches('\'') == "--disable-features=ResamplingScrollEvents"), "{flags}");
+    }
+
+    #[test]
     fn the_android_browser_starts_fresh_on_a_blank_page_as_the_debug_app() {
         // Another package (a Chromium build) is started the same way, in the same one shell.
         let adb = FakeAdb::default();
@@ -3778,7 +3789,7 @@ mod tests {
         let calls = adb.calls.into_inner();
         assert_eq!(
             calls[0],
-            "shell echo '_ --disable-fre --no-default-browser-check --no-first-run --allow-pre-commit-input --disable-field-trial-config' > /data/local/tmp/chrome-command-line \
+            "shell echo '_ --disable-fre --no-default-browser-check --no-first-run --allow-pre-commit-input --disable-field-trial-config --disable-features=ResamplingScrollEvents' > /data/local/tmp/chrome-command-line \
              && am set-debug-app --persistent org.chromium.chrome \
              && am force-stop org.chromium.chrome \
              && am start -n org.chromium.chrome/com.google.android.apps.chrome.Main -d about:blank"
