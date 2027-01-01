@@ -29,6 +29,7 @@ change behaviour).
   that runs on down the page: its touches are sent with their times.
 - Android: `scrollUntilVisible` sideways waits for a pager to snap to its page before it drags again.
   On a slow emulator the next drag could come first, and left a React Native pager between pages.
+- A Chrome that crashes as it starts is started once more; the run used to fail.
 
 ### Security
 

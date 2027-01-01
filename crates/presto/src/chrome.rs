@@ -447,10 +447,12 @@ impl Browser {
     /// of the size given.
     pub fn launch_sized(path: &Path, headless: bool, window: (i32, i32)) -> Result<Browser> {
         let binary = browser_for(path, headless, std::env::var("PRESTO_CHROME_SHELL").ok().as_deref());
-        Browser::launch_binary(&binary, headless, window)
+        Browser::launch_binary(&binary, headless, window, true)
     }
 
-    fn launch_binary(path: &Path, headless: bool, window: (i32, i32)) -> Result<Browser> {
+    /// `again`: a Chrome that crashes as it starts is started once more (on GitHub's Macs it now
+    /// and then dies of SIGABRT before it listens). One that exits by itself would only do so again.
+    fn launch_binary(path: &Path, headless: bool, window: (i32, i32), again: bool) -> Result<Browser> {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let began = Instant::now();
         let root = profiles_root(&launch_temp());
@@ -474,12 +476,14 @@ impl Browser {
         let (cdp, ws_url, listening) = match connected {
             Ok(c) => c,
             Err(e) => {
+                // Ended by a signal, and not by the kill below.
+                let crashed = child.try_wait().is_ok_and(|s| s.is_some_and(|s| s.code().is_none()));
                 let _ = child.kill();
                 crate::cleanup::forget_pid(child.id());
                 let _ = child.wait();
                 closed(&profile);
                 let _ = std::fs::remove_dir_all(&profile);
-                return Err(e);
+                return if crashed && again { Browser::launch_binary(path, headless, window, false) } else { Err(e) };
             }
         };
         let launch = crate::phases::Launch { began, spawned, listening, connected: Instant::now(), profile_tries };
