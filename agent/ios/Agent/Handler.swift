@@ -49,7 +49,13 @@ final class Handler {
         let op = r["op"] as? String ?? ""
         let action = !Handler.reads.contains(op) && !(op == "appearance" && r["set"] == nil)
         Cost.reset()
-        if action { lastWasSwipe = op == "swipe" || op == "drag" }
+        if action {
+            // In from the screen's left edge and across it: the way back, a screen popping and
+            // not content scrolled (its animation is waited for, as a tap's is).
+            let back = op == "swipe" && Double(int(r, "x1")) < Double(UIScreen.main.bounds.width) * 0.05
+                && int(r, "x2") - int(r, "x1") > abs(int(r, "y2") - int(r, "y1"))
+            lastWasSwipe = (op == "swipe" && !back) || op == "drag"
+        }
         switch op {
         case "ping":
             return (ok, nil)
@@ -1331,6 +1337,8 @@ final class Handler {
         // trace; no decision reads it.
         var snapLog = SnapLog(touchMs: Cost.touchMs)
         Cost.touchMs = 0
+        Cost.naming = log
+        defer { Cost.naming = false }
         // From the screen last seen (the host's read before the action, or the last settle's
         // end): a snapshot of its own would cost as much again.
         var last = lastSignature ?? signature(), changed = false
@@ -1445,7 +1453,7 @@ final class Handler {
                 held = true
             }
             let total = now.timeIntervalSince(start) * 1000
-            if log { snapLog.add(at: total, took: now.timeIntervalSince(sn) * 1000, walked: (Cost.walk - walkBefore) * 1000, differed: differed, held: held) }
+            if log { snapLog.add(at: total, took: now.timeIntervalSince(sn) * 1000, walked: (Cost.walk - walkBefore) * 1000, differed: differed, held: held, what: Cost.changes) }
             if afterTouch && (!changed && total >= Double(noChange) || held) {
                 if kept != nil, let was = keptPid, let active = activePid(), active != was {
                     drop(for: active)
@@ -1701,7 +1709,14 @@ final class Handler {
                 moved[m.id] = at
             }
         }
+        let lastIds: [MarkID] = Cost.naming ? lastMarkList.map { $0.id } : []
         lastMarkList = marks
+        if Cost.naming {
+            let old = Set(lastIds), new = Set(marks.map { $0.id })
+            func name(_ m: MarkID) -> String { "\(m.kind.type):\(m.kind.id)#\(m.n)" }
+            let gone = old.subtracting(new), come = new.subtracting(old), movedNow = moved.filter { $0.value == now }.keys
+            Cost.changes = "+\(come.count) -\(gone.count) ~\(movedNow.count) [" + (Array(movedNow.prefix(4)) + Array(come.prefix(2)) + Array(gone.prefix(2))).map(name).joined(separator: " ") + "]"
+        }
         movingSince = moving
         movedAt = moved
         // Nothing changing: no table to look in for each mark.
@@ -1803,6 +1818,9 @@ enum Cost {
     static var fronts = 0
     /// How long the last touch took to send (`tap`, `swipe`), until a settle's log reads it.
     static var touchMs = 0.0
+    /// Whether the settle in hand is traced, and then what its last snapshot changed: elements
+    /// come, gone and changed, and a few of each by kind and id.
+    static var naming = false, changes = ""
     /// A settle's snapshot log (`SnapLog`), when the host asked for it.
     static var settleLog = ""
 
@@ -1834,8 +1852,8 @@ struct SnapLog {
 
     init(touchMs: Double) { self.touchMs = touchMs }
 
-    mutating func add(at ms: Double, took: Double, walked: Double, differed: Bool, held: Bool) {
-        entries.append("\(Int(ms))ms \(differed ? "c" : "s")\(held ? "!" : "") (\(Int(took)) walk \(Int(walked)))")
+    mutating func add(at ms: Double, took: Double, walked: Double, differed: Bool, held: Bool, what: String) {
+        entries.append("\(Int(ms))ms \(differed ? "c" : "s")\(held ? "!" : "") (\(Int(took)) walk \(Int(walked)))" + (differed ? " " + what : ""))
         if differed {
             differs += 1
             lastChange = Int(ms)
