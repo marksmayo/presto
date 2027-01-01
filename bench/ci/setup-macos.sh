@@ -59,7 +59,7 @@ fi
 if wanted e2e; then npm_ci bench/e2e; fi
 if wanted argent; then npm_ci bench/argent; fi
 
-# Appium 3.9.0 with its XCUITest driver 12.22.8 (WebDriverAgent builds on the first session),
+# Appium 3.9.1 with its XCUITest driver 12.22.8 (WebDriverAgent builds on the first session),
 # the version every measured run so far used: pinned, every job of a batch has the same. The
 # driver may be in APPIUM_HOME already, from the workflow's cache.
 if wanted appium; then
