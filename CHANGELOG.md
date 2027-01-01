@@ -7,38 +7,37 @@ change behaviour).
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
+Everything since 0.1.0. A version 0.1.1 was prepared on 21 December 2026 and never released: what it
+held is here.
+
 ### Added
 
 - `presto mcp`: `save` keeps the commands that passed as a flow file; `open`, `tap` and `type` act
   without flow YAML (all with `--allow-control`); `console` and `network` tell what a web page
   logged and asked for.
+- Contributor and project documents: security policy, contributing guide, code of conduct,
+  issue and pull request templates, and a page of the command line's exit codes.
+- Every release archive holds `LICENSE` and `THIRD-PARTY-NOTICES` (the licence of each crate the
+  binary is built from, QuickJS and the Datafaker word lists) next to the binary; the release
+  workflow and `verify-release.sh` fail when either is missing.
+- A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
+  workspace and the GitHub Actions workflows.
+- The Windows arm64 release archive embeds the Android agent (the signed APK, as the x86_64
+  build does); the release workflow builds it once on a runner with the Android SDK (#408).
+- Fuzz targets for the MCP requests, the Android agent's frames and its ready line, with seed
+  inputs and a fuzz workflow; developer-facing, see `docs/fuzzing.md` (#402).
+- Release archives for Linux arm64 (musl), macOS Intel and Windows arm64, besides the three
+  of 0.1.0 (#351).
+- Release provenance: a CycloneDX SBOM, a `SHA256SUMS` file over every release file, and a
+  build-provenance attestation for each (#352).
 
 ### Changed
 
-- Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.
-- The Linux release binary is about 15 KB larger (2.00 MB): the newer QuickJS, less the YAML library.
-- Flow files are read by a YAML reader of presto's own, 55 KB smaller than the library it replaces,
-  which is no longer maintained. They read as before, except that a number too long for 64 bits
-  (`inputText: 99999999999999999999`) is typed as written, where it was an error.
-
-### Fixed
-
-- Web: a swipe in a Chrome presto starts scrolls as far as the finger went. On a busy Mac, and in
-  Chrome on an Android emulator, about one in fifty ended up to 67 px short or long.
-- Web: a swipe Chrome is late to take (a machine with no time for it) is no longer taken for a flick
-  that runs on down the page: its touches are sent with their times.
-- Android: `scrollUntilVisible` sideways waits for a pager to snap to its page before it drags again.
-  On a slow emulator the next drag could come first, and left a React Native pager between pages.
-
-### Security
-
-- The embedded QuickJS engine is updated (rquickjs 0.9 to 0.15) for the memory-safety fixes of
-  RUSTSEC-2026-0709, on Windows on arm64 too.
-
-## [0.1.1] - 2026-12-21
-
-### Changed
-
+- **Breaking:** Android 11 (API 30) is the oldest Android presto runs on: every device test passes
+  from it to the Android 18 beta (`docs/supported-versions.md`). `setDarkMode` on Android 10, which
+  does not let the shell change it, is an error, where it passed with nothing changed.
 - **Breaking:** `presto mcp` offers only `look` and `screenshot` by default. The `run` tool (taps,
   typing, launching apps, flows that can run host code) is listed and callable only with
   `presto mcp --allow-control`; without the flag a call to it is refused with an error naming
@@ -69,27 +68,38 @@ change behaviour).
   binary (#350).
 - The release workflow's smoke test checks the real `presto doctor` output, publishing waits
   for the verify job, and the release gate requires the Windows check (#416).
-
-### Added
-
-- Contributor and project documents: security policy, contributing guide, code of conduct,
-  issue and pull request templates, and a page of the command line's exit codes.
-- Every release archive holds `LICENSE` and `THIRD-PARTY-NOTICES` (the licence of each crate the
-  binary is built from, QuickJS and the Datafaker word lists) next to the binary; the release
-  workflow and `verify-release.sh` fail when either is missing.
-- A supply-chain check (cargo-deny and cargo-audit) and Dependabot updates for the Rust
-  workspace and the GitHub Actions workflows.
-- The Windows arm64 release archive embeds the Android agent (the signed APK, as the x86_64
-  build does); the release workflow builds it once on a runner with the Android SDK (#408).
-- Fuzz targets for the MCP requests, the Android agent's frames and its ready line, with seed
-  inputs and a fuzz workflow; developer-facing, see `docs/fuzzing.md` (#402).
-- Release archives for Linux arm64 (musl), macOS Intel and Windows arm64, besides the three
-  of 0.1.0 (#351).
-- Release provenance: a CycloneDX SBOM, a `SHA256SUMS` file over every release file, and a
-  build-provenance attestation for each (#352).
+- Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.
+- Flow files are read by a YAML reader of presto's own, 55 KB smaller than the library it replaces,
+  which is no longer maintained. They read as before, except that a number too long for 64 bits
+  (`inputText: 99999999999999999999`) is typed as written, where it was an error.
+- Android: a `clearState` launch reads the app's permission list from a copy kept on the device for
+  that APK, instead of asking for it at every launch.
+- Safari on a Mac: safaridriver is asked whether it is ready every 10 ms as it starts, not every 50.
 
 ### Fixed
 
+- Web: a swipe in a Chrome presto starts scrolls as far as the finger went. On a busy Mac, and in
+  Chrome on an Android emulator, about one in fifty ended up to 67 px short or long.
+- Web: a swipe Chrome is late to take (a machine with no time for it) is no longer taken for a flick
+  that runs on down the page: its touches are sent with their times.
+- Android: `scrollUntilVisible` sideways waits for a pager to snap to its page before it drags again.
+  On a slow emulator the next drag could come first, and left a React Native pager between pages.
+- Android: a tap on a row under a sticky header went to the header. The row is now dragged clear of
+  it first, as on iOS.
+- Android 14: a launch no longer waits without end when `am start -W` never returns; after 30 s it
+  goes on to wait for the app's window.
+- Android: launching a stopped app shows the app, and not a screen another app had left in its task.
+- Android 11 to 14: rotation, mocked locations, a field that opens focused, and a keyboard that
+  stayed up after the first Back.
+- Safari: a launch or a navigation over an open page is waited for until the new page is there; it
+  could end on the page being left. Back is waited for in the same way, and a safaridriver that stops
+  just after it started is started once more.
+- Web: a page too busy to run a timer that is due is no longer taken for one at rest.
+- Chrome: the first tap on a page just loaded is no longer sent while the page still drops input
+  (about one run in a hundred).
+- Scripts: setting a read-only global such as `undefined` no longer crashes presto.
+- A session (`presto session`) is no longer held up by a client that connects and sends nothing, or
+  half a request: that request ends after 5 s with an error.
 - The Windows build no longer needs the Visual C++ runtime: the C runtime is linked into
   `presto.exe`, so it starts on a Windows machine without the redistributable (#344).
 - `presto doctor` no longer hangs on Windows: adb's server daemon can no longer hold the
@@ -97,6 +107,11 @@ change behaviour).
 
 ### Security
 
+- The embedded QuickJS engine is updated (rquickjs 0.9 to 0.15) for the memory-safety fixes of
+  RUSTSEC-2026-0709, on Windows on arm64 too.
+- `presto update` on Windows runs the system's own `tar.exe`, not one found on the `PATH`.
+- The session log is created exclusively and readable by its owner alone, never through a file or
+  link planted at its path.
 - The Android agent's token is no longer in the agent's command line (where `ps` on the device
   showed it): the agent makes it and says it on its ready line, which only the host reads.
 - The Android agent's temporary files (the copy presto pushes to a device, and the files that
