@@ -993,18 +993,22 @@ fn a_web_link_returns_once_the_browser_is_in_front() {
     // Asked as the wait asks it, and not by the clock: on a CI Mac simctl's openurl alone took 1
     // to 9 s. That the link ends on this answer, with no more reads, is ios_host's
     // a_web_link_waits_for_the_browser_without_reading_the_screen.
+    // Twice: the second link finds Safari running, and comes forward another way (the agent named
+    // it, then the old app again).
     let Some(mut d) = device() else { return };
+    for round in 1..=2 {
+        fresh(&mut d, FIXTURE);
+        settled(&mut d);
+        assert_eq!(d.front_package().unwrap().as_deref(), Some(FIXTURE));
+        let start = std::time::Instant::now();
+        d.open_link("https://example.com", None, true).unwrap();
+        println!("WEB LINK {round} took {:?}", start.elapsed());
+        let said = d.front_package().unwrap();
+        let front = d.screen().ok().and_then(|s| presto::ios::front_app(&s).map(String::from));
+        assert_eq!(said.as_deref(), Some("com.apple.mobilesafari"), "link {round}: the app in front, by the agent's word");
+        assert_eq!(front.as_deref(), Some("com.apple.mobilesafari"), "link {round}: the screen read next");
+    }
     fresh(&mut d, FIXTURE);
-    settled(&mut d);
-    assert_eq!(d.front_package().unwrap().as_deref(), Some(FIXTURE));
-    let start = std::time::Instant::now();
-    d.open_link("https://example.com", None, true).unwrap();
-    println!("WEB LINK took {:?}", start.elapsed());
-    let said = d.front_package().unwrap();
-    let front = d.screen().ok().and_then(|s| presto::ios::front_app(&s).map(String::from));
-    fresh(&mut d, FIXTURE);
-    assert_eq!(said.as_deref(), Some("com.apple.mobilesafari"), "the app in front, by the agent's word");
-    assert_eq!(front.as_deref(), Some("com.apple.mobilesafari"), "the screen read next");
 }
 
 #[test]

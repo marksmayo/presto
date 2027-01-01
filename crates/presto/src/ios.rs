@@ -1669,13 +1669,22 @@ impl Device for IosDevice {
         let web = is_web_link(link);
         let end = Instant::now() + Duration::from_secs(8);
         let mut seq = None;
+        let mut named = None;
         while Instant::now() < end {
             // Another app in front, by the agent's word alone: its tree is not read (a web
-            // page's; XCTest waits seconds for a just-launched app's accessibility).
+            // page's; XCTest waits seconds for a just-launched app's accessibility). Its word
+            // twice in a row: while one app gives way to another both are active, and the old
+            // one can be named again.
             if let Some(app) = self.front_package()? {
                 if app != "com.apple.springboard" && Some(app.as_str()) != before.as_deref() {
-                    return Ok(());
+                    if named.as_ref() == Some(&app) {
+                        return Ok(());
+                    }
+                    named = Some(app);
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
                 }
+                named = None;
                 if web && Instant::now() + PROMPT_LOOK < end {
                     std::thread::sleep(Duration::from_millis(50));
                     continue;

@@ -332,8 +332,27 @@ fn a_web_link_waits_for_the_browser_without_reading_the_screen() {
     });
     d.open_link("https://example.com", None, true).unwrap();
     let ops = ops(&log);
-    assert_eq!(ops.iter().filter(|o| *o == "front").count(), 6, "{ops:?}");
+    assert_eq!(ops.iter().filter(|o| *o == "front").count(), 7, "{ops:?}");
     assert_eq!(ops.iter().filter(|o| *o == "screen").count(), 1, "the look before the link alone: {ops:?}");
+}
+
+#[test]
+fn a_link_is_not_done_on_one_word_of_another_app_in_front() {
+    // While one app gives way to another both are active: the agent named another app once, and
+    // the screen read next was the old app's still (ios run 53146261116).
+    let _one = serial();
+    let fronts = std::sync::atomic::AtomicU64::new(0);
+    let (mut d, log) = device("frontflicker", Duration::ZERO, move |req| match req["op"].as_str() {
+        Some("front") => match fronts.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+            1 | 2 => r#"{"ok":true,"app":"com.app"}"#.to_string(),
+            _ => r#"{"ok":true,"app":"com.apple.mobilesafari"}"#.to_string(),
+        },
+        Some("screen") => front("com.app", 1),
+        _ => ok(req),
+    });
+    d.open_link("https://example.com", None, true).unwrap();
+    let ops = ops(&log);
+    assert_eq!(ops.iter().filter(|o| *o == "front").count(), 5, "until it is named twice in a row: {ops:?}");
 }
 
 #[test]

@@ -30,6 +30,7 @@ change behaviour).
 - Android: `scrollUntilVisible` sideways waits for a pager to snap to its page before it drags again.
   On a slow emulator the next drag could come first, and left a React Native pager between pages.
 - A Chrome that crashes as it starts is started once more; the run used to fail.
+- iOS: a link could be taken as opened while the app before it was still on the screen.
 - iOS: while a web link brings Safari forward, the screen is no longer read over and over for an "Open in"
   prompt, which a web link does not raise.
 - Safari: a launch waits up to 10 s for Safari to let go of the last session, where a run started right
