@@ -11,9 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         resample: ['on', 'off']
-        load: ['0', '6']
+        load: ['6']
+        shard: [1, 2, 3, 4, 5]
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -24,16 +25,16 @@ jobs:
       - name: Probe
         env:
           PROBE_FRESH: "1"
-          PROBE_SECS: "240"
+          PROBE_SECS: "480"
           LOAD: ${{ matrix.load }}
           RESAMPLE: ${{ matrix.resample }}
         run: |
           sysctl -n hw.ncpu
-          if [ "$RESAMPLE" = off ]; then
+          if [ "$RESAMPLE" = on ]; then
             cat > "$RUNNER_TEMP/chrome" <<'W'
           #!/bin/bash
           a=()
-          for x in "$@"; do case "$x" in --disable-features=*) x="$x,ResamplingScrollEvents";; esac; a+=("$x"); done
+          for x in "$@"; do case "$x" in --disable-features=*) x="${x/,ResamplingScrollEvents/}";; esac; a+=("$x"); done
           exec "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "${a[@]}"
           W
             chmod +x "$RUNNER_TEMP/chrome"
