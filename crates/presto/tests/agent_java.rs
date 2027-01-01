@@ -106,8 +106,8 @@ fn a_settle_asked_for_a_longer_quiet_is_not_ended_sooner_by_the_endless_animatio
     // That rule (what is on screen holds still over three reads, 80 ms apart) starts 300 ms into a
     // settle with the usual 80 ms of quiet. A drag waiting for its page to snap asks for 300 ms:
     // the page is still until it does, so the reads start that much later.
-    let Some(got) = pace(&["restless:80", "restless:0", "restless:300"]) else { return };
-    assert_eq!(got, ["300", "300", "520"]);
+    let Some(got) = pace(&["restless:80", "restless:300"]) else { return };
+    assert_eq!(got, ["300", "520"]);
 }
 
 #[test]

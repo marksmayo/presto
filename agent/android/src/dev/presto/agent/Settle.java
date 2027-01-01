@@ -166,10 +166,9 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
         long deadline = start + timeout;
         int status = 2;
         String method = "events";
-        long nextRead = 0;
+        long nextRead = lastMark + Pace.restlessAfter(quiet);
         Restless restless = null;
         int probes = 0;
-        long restlessFrom = lastMark + Pace.restlessAfter(quiet);
         boolean focused = false;
         long untilSeen = -1;
         while (true) {
@@ -214,7 +213,7 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
                 }
                 // Events that never stop (an endless animation), or a main thread kept busy by
                 // work that changes nothing on screen: what is on screen holding still is enough.
-                if (now >= restlessFrom && now >= nextRead) {
+                if (now >= nextRead) {
                     if (restless == null) restless = new Restless();
                     nextRead = now + READ_MS;
                     if (restless.stableAfter(screen.signature()) && ready(focus)) {
@@ -223,7 +222,7 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
                         break;
                     }
                 }
-                next = Math.min(next, Math.max(restlessFrom, nextRead));
+                next = Math.min(next, nextRead);
             }
             if (now >= deadline) break;
             // A moment already past (the app was busy): wait a poll period before asking again.
