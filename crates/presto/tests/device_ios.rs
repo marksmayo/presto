@@ -1775,6 +1775,39 @@ fn front_lookups(trace: &str) -> Option<(u64, u64)> {
     Some((ms, n))
 }
 
+/// How many snapshots an agent trace's request took (`..., N snapshots M ms (...`).
+fn snapshots(trace: &str) -> Option<u64> {
+    trace.split(" snapshots ").next()?.rsplit(' ').next()?.parse().ok()
+}
+
+#[test]
+fn a_swipe_back_settles_once_the_screen_it_came_back_to_holds_still() {
+    // ios-bench 53104207297, taps: each swipe back out of Settings' General took 2.7 s
+    // (speedrun 1.6), 12 or 13 snapshots of it. They were taken all through the screen's pop,
+    // as after a scroll, and each held the animation up. Then the last few read as changed with
+    // no element changed (run 53111027252): one that had been moving going in or out of what
+    // the signature leaves out.
+    let Some(mut d) = device() else { return };
+    fresh(&mut d, SETTINGS);
+    wait_for(&mut d, "General", 10).expect("Settings");
+    settled(&mut d);
+    let (w, h) = (d.screen().unwrap().width, d.screen().unwrap().height);
+    let mut traces = Vec::new();
+    for _ in 0..8 {
+        let (x, y) = wait_for(&mut d, "General", 10).expect("Settings' first screen");
+        d.act_and_settle(presto::device::Act::Tap(x, y), Duration::from_millis(300), Duration::from_secs(10)).unwrap();
+        wait_for(&mut d, "About", 10).expect("General");
+        let back = presto::device::Act::Swipe((w / 100, h / 2), (w * 8 / 10, h / 2), 400, Lift::Fling);
+        let s = d.act_and_settle(back, Duration::from_millis(300), Duration::from_secs(10)).unwrap();
+        traces.push(d.agent_trace().to_string());
+        assert!(s.changed && !s.timed_out, "{s:?}");
+        assert!(find(&d.screen().unwrap(), "About").is_none(), "still in General: {}", seen(&mut d, "swipe-back"));
+    }
+    let took: Vec<u64> = traces.iter().map(|t| snapshots(t).unwrap_or_else(|| panic!("no snapshots in {t:?}"))).collect();
+    println!("swipe back: {took:?} snapshots");
+    assert!(took.iter().all(|&n| n <= 7), "{took:?} snapshots: {traces:?}");
+}
+
 #[test]
 fn a_settle_on_a_slow_front_app_looks_it_up_once() {
     // r4 M014: in round 3's traced run Settings' front-app lookup took 113 ms a call in Text
@@ -1926,4 +1959,39 @@ fn typing_into_an_empty_field_waits_for_its_echo_not_half_a_second() {
     // The blind half second alone was 500 ms (with the first key and the rest at 30 a second,
     // 700 ms and more); a first key's echo comes in ~100-200 ms.
     assert!(medians.iter().all(|(_, ms)| *ms < 450), "median typing times (ms): {medians:?}");
+}
+
+/// Prototype (PRESTO_PROTOTYPE=1): how far scrollUntilVisible's step drag moves a list, over and
+/// over. One that coasts on past a screen skips rows (a run of the `list` flow went by Row 60 so).
+/// Also whether the tree holds a row below the screen, which would have the scroll fling instead.
+#[test]
+fn prototype_how_far_a_step_drag_moves_a_list() {
+    if std::env::var_os("PRESTO_PROTOTYPE").is_none() {
+        return;
+    }
+    let Some(mut d) = device() else { return };
+    fresh(&mut d, FIXTURE);
+    tap_on(&mut d, "Long list");
+    wait_for(&mut d, "Row 1", 10).expect("the list");
+    let s = d.screen().unwrap();
+    let (w, h) = (s.width, s.height);
+    let (low, high) = ((w / 2, h * 75 / 100), (w / 2, h * 20 / 100));
+    let mut rows = vec![];
+    let mut below = vec![];
+    let mut at = first_row(&s).unwrap();
+    for i in 0..120 {
+        // Ten steps down, ten back up: clear of the list's end.
+        let down = i % 20 < 10;
+        let (from, to) = if down { (low, high) } else { (high, low) };
+        d.swipe(from, to, 50, Lift::Cancel).unwrap();
+        d.settle(Duration::from_millis(300), Duration::from_secs(10)).unwrap();
+        let s = d.screen().unwrap();
+        below.extend(s.elements.iter().filter(|e| e.bounds.top >= h).map(|e| (e.label().to_string(), e.bounds)));
+        let now = first_row(&s).unwrap();
+        rows.push(now.abs_diff(at));
+        at = now;
+    }
+    let mut sorted = rows.clone();
+    sorted.sort_unstable();
+    println!("PROTOTYPE step drags: median {} rows, most {}, elements below the screen ({h} high) {below:?}; each: {rows:?}", sorted[60], sorted[119]);
 }
