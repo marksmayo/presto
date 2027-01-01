@@ -1775,6 +1775,39 @@ fn front_lookups(trace: &str) -> Option<(u64, u64)> {
     Some((ms, n))
 }
 
+/// How many snapshots an agent trace's request took (`..., N snapshots M ms (...`).
+fn snapshots(trace: &str) -> Option<u64> {
+    trace.split(" snapshots ").next()?.rsplit(' ').next()?.parse().ok()
+}
+
+#[test]
+fn a_swipe_back_settles_once_the_screen_it_came_back_to_holds_still() {
+    // ios-bench 53104207297, taps: each swipe back out of Settings' General took 2.7 s
+    // (speedrun 1.6), 12 or 13 snapshots of it. They were taken all through the screen's pop,
+    // as after a scroll, and each held the animation up. Then the last few read as changed with
+    // no element changed (run 53111027252): one that had been moving going in or out of what
+    // the signature leaves out.
+    let Some(mut d) = device() else { return };
+    fresh(&mut d, SETTINGS);
+    wait_for(&mut d, "General", 10).expect("Settings");
+    settled(&mut d);
+    let (w, h) = (d.screen().unwrap().width, d.screen().unwrap().height);
+    let mut traces = Vec::new();
+    for _ in 0..8 {
+        let (x, y) = wait_for(&mut d, "General", 10).expect("Settings' first screen");
+        d.act_and_settle(presto::device::Act::Tap(x, y), Duration::from_millis(300), Duration::from_secs(10)).unwrap();
+        wait_for(&mut d, "About", 10).expect("General");
+        let back = presto::device::Act::Swipe((w / 100, h / 2), (w * 8 / 10, h / 2), 400, Lift::Fling);
+        let s = d.act_and_settle(back, Duration::from_millis(300), Duration::from_secs(10)).unwrap();
+        traces.push(d.agent_trace().to_string());
+        assert!(s.changed && !s.timed_out, "{s:?}");
+        assert!(find(&d.screen().unwrap(), "About").is_none(), "still in General: {}", seen(&mut d, "swipe-back"));
+    }
+    let took: Vec<u64> = traces.iter().map(|t| snapshots(t).unwrap_or_else(|| panic!("no snapshots in {t:?}"))).collect();
+    println!("swipe back: {took:?} snapshots");
+    assert!(took.iter().all(|&n| n <= 7), "{took:?} snapshots: {traces:?}");
+}
+
 #[test]
 fn a_settle_on_a_slow_front_app_looks_it_up_once() {
     // r4 M014: in round 3's traced run Settings' front-app lookup took 113 ms a call in Text
