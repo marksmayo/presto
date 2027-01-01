@@ -37,6 +37,9 @@ pub struct WebDevice {
     /// handle it (see `swipe`); else one event at a time, a frame after each group (Chrome on
     /// an Android device).
     batched_drags: bool,
+    /// How far the browser's clock is ahead of this machine's, in seconds, to date a swipe's
+    /// touches by (see `swipe`): none here, a device's its own. Not known, they go undated.
+    clock: Option<f64>,
     /// As the last screen read had it: where the visible part of the page is in the page, and
     /// whether a field being typed into has the focus.
     view: (f64, f64, bool),
@@ -376,7 +379,7 @@ impl WebDevice {
         // A context per flow is Chrome's (see `flow_contexts`): Firefox's first page stall was
         // never measured, nor its contexts driven, and WebDriver classic (Safari) has none.
         let contexts = launched && !browser.is_webdriver() && flow_contexts(std::env::consts::OS);
-        Ok(WebDevice { browser, page: None, last_navigation: None, under: Vec::new(), dialog: None, last: None, known, worlds: Default::default(), viewport: None, phone: None, android: None, view: (0.0, 0.0, false), ahead: None, recording: None, typed: false, next_types: false, tapped: false, spare, launched, contexts, context: None, granted: Vec::new(), been_nowhere: launched, batched_drags: true, next_reads: false, settled_read: None, read_at: None, watch: None, launch_split: None, launch_untold: false, confirm_input: false, unconfirmed: false, opening: None, firefox: None, wait_scrolls: false, scroll_base: None, as_device: false, expects: None, expects_id: None, read_since_launch: false })
+        Ok(WebDevice { browser, page: None, last_navigation: None, under: Vec::new(), dialog: None, last: None, known, worlds: Default::default(), viewport: None, phone: None, android: None, view: (0.0, 0.0, false), ahead: None, recording: None, typed: false, next_types: false, tapped: false, spare, launched, contexts, context: None, granted: Vec::new(), been_nowhere: launched, batched_drags: true, clock: launched.then_some(0.0), next_reads: false, settled_read: None, read_at: None, watch: None, launch_split: None, launch_untold: false, confirm_input: false, unconfirmed: false, opening: None, firefox: None, wait_scrolls: false, scroll_base: None, as_device: false, expects: None, expects_id: None, read_since_launch: false })
     }
 
     /// A Firefox presto launched, its events not yet subscribed (`Browser::firefox_unsubscribed`):
@@ -1672,22 +1675,39 @@ fn android_browser(var: Option<&str>) -> Result<String> {
 /// a scroll moved as far as the finger, not to where Chrome reckons it is: see `launch_args`),
 /// it the debug app (so it reads them: Chrome and Chromium
 /// both read /data/local/tmp/chrome-command-line then), stopped, and started on a blank page.
-/// Any step failing stops the rest, as the shell fails.
+/// Any step failing stops the rest, as the shell fails. Last it tells the device's time.
 fn chrome_start(pkg: &str) -> String {
     format!(
         "echo '_ --disable-fre --no-default-browser-check --no-first-run --allow-pre-commit-input --disable-field-trial-config --disable-features=ResamplingScrollEvents' > /data/local/tmp/chrome-command-line \
          && am set-debug-app --persistent {pkg} \
          && am force-stop {pkg} \
-         && am start -n {pkg}/com.google.android.apps.chrome.Main -d about:blank"
+         && am start -n {pkg}/com.google.android.apps.chrome.Main -d about:blank \
+         && {{ date +%s.%N || true; }}"
     )
 }
 
 /// The browser `pkg` started fresh on the device `adb` runs its commands on (adb's arguments:
 /// its output), and its DevTools socket, by its name, forwarded to a port of this machine (adb
 /// connects to it only when a connection comes, so before the browser has opened it): that port.
-fn start_chrome(pkg: &str, adb: &dyn Fn(&[&str]) -> Result<String>) -> Result<u16> {
-    adb(&["shell", &chrome_start(pkg)])?;
-    adb(&["forward", "tcp:0", "localabstract:chrome_devtools_remote"])?.trim().parse().map_err(|_| anyhow!("adb forward named no port"))
+/// And how far the device's clock is ahead of this machine's, when its start told the time.
+fn start_chrome(pkg: &str, adb: &dyn Fn(&[&str]) -> Result<String>) -> Result<(u16, Option<f64>)> {
+    let told = adb(&["shell", &chrome_start(pkg)])?;
+    let clock = clock_ahead(&told, epoch());
+    let port = adb(&["forward", "tcp:0", "localabstract:chrome_devtools_remote"])?.trim().parse().map_err(|_| anyhow!("adb forward named no port"))?;
+    Ok((port, clock))
+}
+
+/// This machine's time, in seconds since 1970.
+fn epoch() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or_default()
+}
+
+/// How far a device's clock is ahead of `now`, in seconds: the time its shell told last (`date`'s
+/// seconds since 1970, with their fraction). It was told a moment before `now`, so a touch dated
+/// by it is that much in the past, never in the future.
+fn clock_ahead(told: &str, now: f64) -> Option<f64> {
+    let then: f64 = told.trim_end().lines().last()?.trim().parse().ok()?;
+    (then > 1e9).then_some(then - now)
 }
 
 /// How soon the attach to Chrome on a device is tried again: a try is a local connection and
@@ -1724,11 +1744,12 @@ fn android_chrome(serial: Option<&str>) -> Result<WebDevice> {
     let serial = device_serial(serial, crate::android::devices)?;
     let adb = crate::android::Adb::new(&serial);
     let wire = crate::adb_wire::AdbWire::local();
-    let port = start_chrome(&pkg, &|args| adb.call_via(&wire, args, &|a| adb.run(a)))?;
+    let (port, clock) = start_chrome(&pkg, &|args| adb.call_via(&wire, args, &|a| adb.run(a)))?;
     // From here a failure drops the link, which removes the forward.
     let link = AndroidLink { adb, wire, stop: CHROME_STOP.to_string(), forward: port, reversed: Vec::new() };
     let mut d = when_listening(LOAD_TIMEOUT, &serial, &|| WebDevice::attach(&format!("ws://127.0.0.1:{port}/devtools/browser")))?;
     d.android = Some(link);
+    d.clock = clock;
     d.batched_drags = false;
     // Chrome there can drop input for seconds after a load (see `confirm_input`).
     d.confirm_input = true;
@@ -2185,7 +2206,7 @@ impl Device for WebDevice {
             let (wait, lead) = swipe_lead(ms, age);
             std::thread::sleep(wait);
             let start = Instant::now();
-            let began = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or_default() - lead.as_secs_f64();
+            let began = epoch() + self.clock.unwrap_or_default() - lead.as_secs_f64();
             let at_time = |mut event: Value, i: i32| {
                 event["timestamp"] = json!(began + ms as f64 / 1000.0 * i as f64 / STEPS as f64);
                 event
@@ -2248,18 +2269,30 @@ impl Device for WebDevice {
             // The settle that follows waits for what the drop sets going (its frames and tasks).
             return Ok(());
         }
+        // Each dated as it is meant to come, where the browser's clock is known: one that was held
+        // up took the last move and the lift at once, and a swipe lifted still for a flick.
         let start = Instant::now();
-        self.page_post(t, touch("touchStart", Some(from)))?;
+        let began = self.clock.filter(|_| firefox_drag.is_none()).map(|ahead| epoch() + ahead);
+        let dated = |mut event: Value, after: Duration| {
+            if let Some(began) = began {
+                event["timestamp"] = json!(began + after.as_secs_f64());
+            }
+            event
+        };
+        self.page_post(t, dated(touch("touchStart", Some(from)), Duration::ZERO))?;
         for i in 1..=STEPS {
             let at = (from.0 + (to.0 - from.0) * i / STEPS, from.1 + (to.1 - from.1) * i / STEPS);
-            self.page_post(t, touch("touchMove", Some(at)))?;
+            self.page_post(t, dated(touch("touchMove", Some(at)), step * (i - 1) as u32))?;
             std::thread::sleep((start + step * i as u32).saturating_duration_since(Instant::now()));
         }
+        let mut lift = step * STEPS as u32;
         if end == Lift::Still {
-            std::thread::sleep(Duration::from_millis(120));
-            self.page_post(t, touch("touchMove", Some(to)))?;
+            let hold = Duration::from_millis(120);
+            std::thread::sleep(hold);
+            lift += hold;
+            self.page_post(t, dated(touch("touchMove", Some(to)), lift))?;
         }
-        self.page_call(t, touch("touchEnd", None))?;
+        self.page_call(t, dated(touch("touchEnd", None), lift))?;
         self.frames(2)
     }
 
@@ -3483,7 +3516,7 @@ mod tests {
     #[test]
     fn chrome_on_a_device_is_started_fresh_and_its_devtools_socket_forwarded() {
         let adb = FakeAdb::default();
-        let port = start_chrome("com.android.chrome", &|args| adb.run(args)).unwrap();
+        let (port, _) = start_chrome("com.android.chrome", &|args| adb.run(args)).unwrap();
         assert_eq!(port, 40123);
         let calls = adb.calls.into_inner();
         let all = calls.join("\n");
@@ -3782,6 +3815,21 @@ mod tests {
     }
 
     #[test]
+    fn a_devices_clock_is_read_as_its_browser_starts_to_date_its_touches_by() {
+        // A phone's clock is its own, and Chrome there takes a touch's time by it.
+        let adb = |args: &[&str]| -> Result<String> {
+            Ok(if args[0] == "forward" { "40123\n".to_string() } else { format!("Starting: Intent {{ dat=about:blank }}\n{:.9}\n", epoch() + 90.0) })
+        };
+        let (_, clock) = start_chrome("com.android.chrome", &adb).unwrap();
+        assert!((clock.unwrap() - 90.0).abs() < 5.0, "{clock:?}");
+        // One that tells no time (no `date +%N` there): its touches go undated, as they come.
+        for told in ["", "Starting: Intent\n", "1798761600.N\n", "12.5\n"] {
+            assert_eq!(clock_ahead(told, 1_798_761_600.0), None, "{told:?}");
+        }
+        assert_eq!(clock_ahead("x\n1798761590.500000000\n", 1_798_761_600.0), Some(-9.5));
+    }
+
+    #[test]
     fn the_android_browser_starts_fresh_on_a_blank_page_as_the_debug_app() {
         // Another package (a Chromium build) is started the same way, in the same one shell.
         let adb = FakeAdb::default();
@@ -3792,7 +3840,8 @@ mod tests {
             "shell echo '_ --disable-fre --no-default-browser-check --no-first-run --allow-pre-commit-input --disable-field-trial-config --disable-features=ResamplingScrollEvents' > /data/local/tmp/chrome-command-line \
              && am set-debug-app --persistent org.chromium.chrome \
              && am force-stop org.chromium.chrome \
-             && am start -n org.chromium.chrome/com.google.android.apps.chrome.Main -d about:blank"
+             && am start -n org.chromium.chrome/com.google.android.apps.chrome.Main -d about:blank \
+             && { date +%s.%N || true; }"
         );
         assert!(!calls[0].contains("com.android.chrome"), "{calls:?}");
     }

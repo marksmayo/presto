@@ -2525,6 +2525,40 @@ fn a_swipe_up_scrolls_the_page_down_by_about_its_length() {
     assert_eq!(num_once(&mut d, "scrollY", |y| y == 0.0), 0.0, "and back");
 }
 
+/// Chrome stopped mid-swipe until after its lift, as a machine with no time for it does, takes the
+/// swipe's moves and its lift all at once. Not told when each was, it took them for a flick, and
+/// the page ran on (2,309 px for 385; 5,701 on an Android emulator).
+#[cfg(unix)]
+#[test]
+fn a_swipe_chrome_is_late_to_take_is_still_a_swipe_not_a_flick() {
+    use presto::device::Lift;
+    let Some(path) = chrome() else { return };
+    // Chrome started by a script that writes down its process first: the one to stop.
+    let dir = tempfile::tempdir().unwrap();
+    let (text, script, pid) = (dir.path().join("text"), dir.path().join("chrome"), dir.path().join("pid"));
+    std::fs::write(&text, format!("#!/bin/sh\necho $$ > '{}'\nexec '{}' \"$@\"\n", pid.display(), browser_for(&path, true, None).display())).unwrap();
+    // (Made by another process: written by this one, a child another test starts could hold it
+    // open, and a file open for writing cannot be run.)
+    assert!(std::process::Command::new("install").args(["-m", "755"]).args([&text, &script]).status().unwrap().success());
+    let mut d = WebDevice::launch(&script, true).unwrap();
+    let pid = std::fs::read_to_string(&pid).unwrap().trim().to_string();
+    let signal = move |name: &str| assert!(std::process::Command::new("kill").args([name, &pid]).status().unwrap().success());
+    launch(&mut d, &format!("{}/list.html", serve_fixtures()), false);
+    let stopped = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        signal("-STOP");
+        // Past the lift, 420 ms on: what the swipe sends waits in the socket.
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        signal("-CONT");
+    });
+    d.swipe((300, 600), (300, 200), 300, Lift::Still).unwrap();
+    stopped.join().unwrap();
+    // A flick has gone past the swipe's end well within this.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let y = num(&mut d, "scrollY");
+    assert!((380.0..=405.0).contains(&y), "scrollY {y}");
+}
+
 #[test]
 fn a_swipe_over_a_scrolling_box_scrolls_the_box_not_the_page() {
     use presto::device::Lift;
