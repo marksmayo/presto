@@ -1838,6 +1838,42 @@ fn a_settle_waits_for_an_animation_to_end() {
     assert_eq!(out(&mut d), "Grown", "after {took:?}");
 }
 
+// a8572d31: an animation's end event, and the page's answer to it, come a frame later, and a slow
+// runner settled before them: a page still for long is quiet from that end only.
+#[test]
+fn an_animation_that_has_just_ended_starts_the_quiet_over() {
+    let Some(mut d) = opened("settle.html") else { return };
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let quiet = "(() => {
+        const own = document.getAnimations, running = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: 200 }) } };
+        document.getAnimations = () => [running];
+        const during = __presto.state();
+        document.getAnimations = () => [];
+        const after = __presto.state();
+        document.getAnimations = own;
+        return [during[0], during[2], after[0], after[2]];
+    })()";
+    let q: Vec<f64> = serde_json::from_value(d.evaluate(quiet).unwrap()).unwrap();
+    assert!(q[0] >= 200.0 && q[1] == 1.0, "still, but for the animation: {q:?}");
+    assert!(q[2] < 100.0 && q[3] == 0.0, "quiet from the animation's end: {q:?}");
+}
+
+// de0ac122: a page was taken as loaded at its load event, and the first tap on one still hydrating
+// did nothing.
+#[test]
+fn a_launch_waits_for_the_tasks_a_page_runs_after_its_load() {
+    let Some(mut d) = device() else { return };
+    let url = serve_fixtures();
+    launch(&mut d, &format!("{url}/hydrate.html"), false);
+    d.settle(std::time::Duration::from_millis(100), std::time::Duration::from_secs(10)).unwrap();
+    assert_eq!(d.evaluate("window.hydrated === true").unwrap(), json!(true));
+    assert_eq!(d.evaluate("[window.loadedMeanwhile, __presto.state()[4]]").unwrap(), json!([false, true]), "loaded once they are done, not before");
+    // Half a second of them at most: a page that is never done is used as it is.
+    launch(&mut d, &format!("{url}/hydrate.html?forever"), false);
+    let s = d.settle(std::time::Duration::from_millis(100), std::time::Duration::from_secs(10)).unwrap();
+    assert!(!s.timed_out, "{s:?}");
+}
+
 #[test]
 fn neither_an_endless_animation_nor_a_long_poll_holds_a_settle() {
     // The page has a spinner that never stops; the long poll answers after 15 s.
@@ -2481,10 +2517,10 @@ fn a_swipe_up_scrolls_the_page_down_by_about_its_length() {
     use presto::device::Lift;
     let Some(mut d) = opened("list.html") else { return };
     d.swipe((300, 600), (300, 200), 300, Lift::Still).unwrap();
-    let y = num_once(&mut d, "scrollY", |y| y >= 350.0);
-    // 400 px swipe: the compositor's scroll lands within a few frames of it, and a busy macOS runner
-    // read 452 (run 49159473474), so the bound is a quarter over its length, not an eighth.
-    assert!((350.0..=500.0).contains(&y), "scrollY {y}");
+    let y = num_once(&mut d, "scrollY", |y| y >= 380.0);
+    // 400 px, less the 15 Chrome takes to tell a swipe from a tap (none in Firefox). Chrome's guess
+    // of where the finger is made it 322 to 452 on a busy Mac (see ResamplingScrollEvents in chrome.rs).
+    assert!((380.0..=405.0).contains(&y), "scrollY {y}");
     d.swipe((300, 200), (300, 600), 300, Lift::Still).unwrap();
     assert_eq!(num_once(&mut d, "scrollY", |y| y == 0.0), 0.0, "and back");
 }
@@ -3027,6 +3063,46 @@ fn a_link_or_script_that_names_a_target_but_opens_no_new_tab_holds_no_settle() {
     }
 }
 
+// 9632a867: a browser tells of a tab a moment after the answer to the tap that opened it, and the
+// settle ended on the old page.
+#[test]
+fn a_tab_the_page_has_just_opened_is_work_a_settle_waits_for() {
+    // Each in a browser of its own, gone before the next: Safari takes one session at a time.
+    let pending = |how: &str| {
+        let mut d = opened("dialogs.html")?;
+        Some(d.evaluate(&format!("(() => {{ const before = __presto.state()[1]; {how}; return __presto.state()[1] - before; }})()")).unwrap())
+    };
+    let Some(nothing) = pending("0") else { return };
+    assert_eq!(nothing, json!(0));
+    assert_eq!(pending("const a = document.createElement('a'); a.href = 'second.html'; a.target = '_blank'; document.body.append(a); a.click(); a.remove()"), Some(json!(1)), "a link's");
+    assert_eq!(pending("window.open('second.html', '_blank', 'noopener')"), Some(json!(1)), "a script's");
+    // dd334c84: a busy machine took longer than 2 s to bring the tab up, and the flow went on in the old one.
+    let opened_ago = |ms: u32| pending(&format!("__presto.opened = performance.now() - {ms}"));
+    assert_eq!(opened_ago(4000), Some(json!(1)), "a slow one is waited for");
+    assert_eq!(opened_ago(6000), Some(json!(0)), "one that never comes is not, for ever");
+}
+
+// e1a52266: a scroll counted as an action, and scrollUntilVisible waited for what each one loaded.
+// 1922e439: a scroll did not start the quiet over, and a settle ended before its effects showed.
+#[test]
+fn a_scroll_starts_the_quiet_over_but_is_no_action_as_a_press_or_a_key_is() {
+    let Some(mut d) = opened("list.html") else { return };
+    let mut after = |event: &str| {
+        let v = d
+            .evaluate(&format!(
+                "(() => {{ __presto.marked = __presto.last = performance.now() - 1000; const m = __presto.marked; document.body.dispatchEvent(new Event('{event}', {{bubbles: true}})); return [__presto.marked !== m, performance.now() - __presto.last < 500]; }})()"
+            ))
+            .unwrap();
+        (v[0].as_bool().unwrap(), v[1].as_bool().unwrap())
+    };
+    for scroll in ["wheel", "scroll", "touchstart", "pointerdown"] {
+        assert_eq!(after(scroll), (false, true), "{scroll}");
+    }
+    for action in ["mousedown", "touchend", "keydown"] {
+        assert_eq!(after(action), (true, true), "{action}");
+    }
+}
+
 #[test]
 fn a_tab_the_page_opened_is_taken_up_in_two_waits_on_chrome() {
     // Attached to, then set up (its events, the tracker for its next documents and its first,
@@ -3314,6 +3390,48 @@ fn mcp_runs_flow_commands_on_a_page() {
     assert!(lines[0].contains("web page"), "the instructions say it drives web pages too: {}", lines[0]);
     let reply: serde_json::Value = serde_json::from_str(&lines[1]).unwrap();
     assert_ne!(reply["result"]["isError"], json!(true), "{}", lines[1]);
+}
+
+#[test]
+fn mcp_tells_what_a_page_logged_and_asked_for() {
+    use std::io::{BufRead, BufReader, Write as _};
+    // The browser this run drives, by its name (Safari: a page's own scripts run before anything
+    // presto can put in it, so what they log as it loads is not kept).
+    if chrome().is_none() || on_safari() {
+        return;
+    }
+    let url = serve_fixtures();
+    let page = format!("{url}/logs.html");
+    let mut args = vec!["--platform", "web"];
+    if on_firefox() {
+        args.extend(["--device", "firefox"]);
+    }
+    args.extend(["mcp", "--allow-control"]);
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_presto")).args(&args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut tool = |name: &str, arguments: serde_json::Value| {
+        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})).unwrap();
+        let r: serde_json::Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+        assert_ne!(r["result"]["isError"], json!(true), "{name}: {r}");
+        r["result"]["content"][0]["text"].as_str().unwrap().to_string()
+    };
+    tool("open", json!({"app": page}));
+    tool("run", json!({"commands": "- assertVisible: Logged"}));
+    let console = tool("console", json!({}));
+    for line in ["log: plain 7 {\"a\":[1]} null", "warn: careful", "error: Error: broken", "unhandled rejection: Error: refused"] {
+        assert!(console.lines().any(|l| l == line), "{line}: {console}");
+    }
+    assert!(console.lines().any(|l| l.starts_with("uncaught: ") && l.contains("thrown") && l.contains("/logs.html:")), "{console}");
+    assert!(console.lines().any(|l| l == format!("could not load: {url}/missing.png")), "{console}");
+    let network = tool("network", json!({}));
+    assert!(network.lines().any(|l| l.starts_with("200 navigation ") && l.ends_with("/logs.html")), "{network}");
+    assert!(network.lines().any(|l| l.starts_with("404 fetch ") && l.ends_with("/nothing-here")), "{network}");
+    // A page that logged nothing says so.
+    tool("open", json!({"app": format!("{url}/second.html")}));
+    assert_eq!(tool("console", json!({})), "nothing logged");
+    drop(stdin);
+    child.wait().unwrap();
 }
 
 #[test]

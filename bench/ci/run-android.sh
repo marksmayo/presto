@@ -13,7 +13,8 @@ if [ -e "$setup.log" ]; then
   if [ "$(cat "$setup.status" 2>/dev/null)" != 0 ]; then echo "the competitors' setup failed (or ran past 30 minutes)" >&2; exit 1; fi
   if [ -f "$setup.env" ]; then while IFS='=' read -r k v; do [ -z "$k" ] || export "$k=$v"; done < "$setup.env"; fi
 fi
-adb wait-for-device
+# (With the emulator gone, adb waits for one for ever.)
+timeout 300 adb wait-for-device || { echo "no device within 5 minutes" >&2; exit 1; }
 adb install -r -t "$RUNNER_TEMP/apps/speedrun-bench.apk"
 adb install -r -t "$RUNNER_TEMP/apps/mobile-benchmark.apk"
 # Raw UiAutomator's app and test APKs, built by the setup (when it is among the tools), installed once.

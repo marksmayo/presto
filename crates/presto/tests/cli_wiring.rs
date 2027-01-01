@@ -187,6 +187,29 @@ fn a_session_that_cannot_find_its_device_fails_to_start_and_says_why() {
     assert!(!state.exists());
 }
 
+// a5350936: the process that serves a session was started without --headed, and showed no window.
+#[cfg(unix)]
+#[test]
+fn a_session_shows_its_browser_when_asked_to_and_hides_it_when_not() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    // A stand-in browser that notes how it was started, and ends.
+    let (chrome, asked) = (d.path().join("chrome"), d.path().join("asked"));
+    std::fs::write(&chrome, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 1\n", asked.display())).unwrap();
+    std::fs::set_permissions(&chrome, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let state = d.path().join("session.json");
+    let start = |more: &[&str]| {
+        let _ = std::fs::remove_file(&asked);
+        let mut args = vec!["--platform", "web", "--device", chrome.to_str().unwrap()];
+        args.extend(more);
+        args.extend(["session", "start", "--app", "http://127.0.0.1:9/"]);
+        let o = run(&args, &[("PRESTO_SESSION_FILE", &state)]);
+        std::fs::read_to_string(&asked).unwrap_or_else(|e| panic!("the browser was not started ({e}): {}", text(&o)))
+    };
+    assert!(start(&[]).contains("--headless"));
+    assert!(!start(&["--headed"]).contains("--headless"));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_session_log_is_private_and_never_written_through_a_planted_link() {
@@ -568,8 +591,8 @@ fn mcp_lists_no_run_tool_unless_allow_control_is_given() {
         let r = mcp_replies_with(&[], args, &[], &[list]);
         r[0]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
     };
-    assert_eq!(names(&[]), ["look", "screenshot"]);
-    assert_eq!(names(&["--allow-control"]), ["look", "run", "screenshot"]);
+    assert_eq!(names(&[]), ["look", "screenshot", "console", "network"]);
+    assert_eq!(names(&["--allow-control"]), ["look", "screenshot", "console", "network", "open", "tap", "type", "run", "save"]);
 }
 
 #[test]
@@ -640,4 +663,21 @@ fn doctor_does_not_wait_for_an_adb_daemon_that_keeps_the_pipes_open() {
     let o = with_sdk(&sdk, &["doctor"]);
     assert!(t.elapsed() < std::time::Duration::from_secs(15), "doctor took {:?}", t.elapsed());
     assert!(text(&o).contains("✓ devices: emu-1"), "{}", text(&o));
+}
+
+/// 19bf192c, a tool of the ones doctor runs itself: what it leaves running keeps the pipe open too.
+#[cfg(unix)]
+#[test]
+fn doctor_does_not_wait_for_what_a_tool_it_asks_leaves_running() {
+    use std::os::unix::fs::PermissionsExt;
+    let sdk = tempfile::tempdir().unwrap();
+    let tools = sdk.path().join("platform-tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let adb = tools.join("adb");
+    std::fs::write(&adb, "#!/bin/sh\nsleep 30 &\ncase \"$1\" in\n  version) echo 'Android Debug Bridge version 1.0.41';;\n  devices) printf 'List of devices attached\\nemu-1\\tdevice\\n';;\nesac\n").unwrap();
+    std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let t = std::time::Instant::now();
+    let o = with_sdk(&sdk, &["doctor"]);
+    assert!(t.elapsed() < std::time::Duration::from_secs(15), "doctor took {:?}", t.elapsed());
+    assert!(text(&o).contains("adb 1.0.41"), "{}", text(&o));
 }

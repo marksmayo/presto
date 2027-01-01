@@ -44,6 +44,7 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       groups: ${{ steps.plan.outputs.groups }}
     steps:
@@ -181,6 +182,7 @@ jobs:
     needs: bench
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -196,6 +198,7 @@ jobs:
           merge-multiple: true
       - name: Merge and report
         run: |
+          set -o pipefail
           ls results/*.json > /dev/null 2>&1 || { echo "no results"; exit 0; }
           cargo build --locked --profile harness -p presto-bench
           target/harness/presto-bench merge web-android.json results/*.json

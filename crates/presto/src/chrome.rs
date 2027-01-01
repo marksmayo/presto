@@ -388,12 +388,15 @@ pub fn launch_args(profile: &Path, headless: bool, window: (i32, i32)) -> Vec<St
     // ShoppingList, SegmentationPlatform, HistoryEmbeddings, AutofillServerCommunication: services
     // that live in the browser process (a tool's peak memory on macOS), none of them a flow's.
     // PartitionAllocBackupRefPtr: a use-after-free guard, a count beside each allocation, a
-    // hardening a throwaway test browser can do without. SpareRendererForSitePerProcess (see
+    // hardening a throwaway test browser can do without. ResamplingScrollEvents: a finger's scroll
+    // moved to where Chrome reckons the finger is at each frame; its guess after a swipe's last
+    // move was never put right, and a busy Mac's swipe ended up to 67 px out.
+    // SpareRendererForSitePerProcess (see
     // `lean_renderers`): a renderer started ahead for a navigation that may never come,
     // competing with the flow's page for the CPU.
     let occlusion = if cfg!(windows) { ",CalculateNativeWinOcclusion" } else { "" };
     let spare = if lean_renderers(std::env::consts::OS) { ",SpareRendererForSitePerProcess" } else { "" };
-    a.push(format!("--disable-features=WebUIOmniboxPopup,GpuPersistentCache,SkiaGraphiteUsePersistentCache,Translate,MediaRouter,DialMediaRouteProvider,GlobalMediaControls,OptimizationHints,LensOverlay,CertificateTransparencyComponentUpdater,DestroyProfileOnBrowserClose,PaintHolding,Prerender2,ShoppingList,SegmentationPlatform,HistoryEmbeddings,AutofillServerCommunication,PartitionAllocBackupRefPtr{occlusion}{spare}"));
+    a.push(format!("--disable-features=WebUIOmniboxPopup,GpuPersistentCache,SkiaGraphiteUsePersistentCache,Translate,MediaRouter,DialMediaRouteProvider,GlobalMediaControls,OptimizationHints,LensOverlay,CertificateTransparencyComponentUpdater,DestroyProfileOnBrowserClose,PaintHolding,Prerender2,ShoppingList,SegmentationPlatform,HistoryEmbeddings,AutofillServerCommunication,PartitionAllocBackupRefPtr,ResamplingScrollEvents{occlusion}{spare}"));
     // The network in the browser process (see `network_in_process`).
     a.extend(network_in_process(std::env::consts::OS).then(|| "--enable-features=NetworkServiceInProcess2".to_string()));
     a.push(format!("--user-data-dir={}", profile.display()));
@@ -1170,6 +1173,46 @@ pub(crate) fn kill_tree(root: u32) {
 mod tests {
     use super::*;
 
+    // c5039df3: a WebDriver session dismisses a page's dialogs unless told not to: a flow's
+    // acceptAlert found none.
+    #[test]
+    fn a_bidi_session_leaves_dialogs_for_the_flow_to_answer() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}/session", listener.local_addr().unwrap());
+        // The upgrade answered, then the first message read (short, and masked as a client's are).
+        let browser = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                let mut b = [0u8; 1];
+                s.read_exact(&mut b).unwrap();
+                head.push(b[0]);
+            }
+            s.write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n").unwrap();
+            let mut two = [0u8; 2];
+            s.read_exact(&mut two).unwrap();
+            let len = match two[1] & 0x7f {
+                126 => {
+                    let mut n = [0u8; 2];
+                    s.read_exact(&mut n).unwrap();
+                    u16::from_be_bytes(n) as usize
+                }
+                n => n as usize,
+            };
+            let mut mask = [0u8; 4];
+            s.read_exact(&mut mask).unwrap();
+            let mut body = vec![0u8; len];
+            s.read_exact(&mut body).unwrap();
+            body.iter_mut().enumerate().for_each(|(i, b)| *b ^= mask[i % 4]);
+            serde_json::from_slice::<Value>(&body).unwrap()
+        });
+        assert!(bidi_session(&url, false).is_err(), "the browser went away without an answer");
+        let asked = browser.join().unwrap();
+        assert_eq!(asked["method"], "session.new");
+        assert_eq!(asked["params"]["capabilities"]["alwaysMatch"]["unhandledPromptBehavior"], json!({"default": "ignore"}));
+    }
+
     /// A stand-in /proc: each (pid, ppid, name) as `<pid>/stat`.
     fn fake_proc(procs: &[(u32, u32, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -1725,6 +1768,15 @@ mod tests {
     fn features_off(a: &[String]) -> Vec<&str> {
         assert_eq!(a.iter().filter(|x| x.starts_with("--disable-features=")).count(), 1, "Chrome takes only the last");
         a.iter().find_map(|x| x.strip_prefix("--disable-features=")).unwrap_or_default().split(',').collect()
+    }
+
+    #[test]
+    fn a_launched_browser_scrolls_as_far_as_the_finger_went_not_as_far_as_chrome_guessed() {
+        // Resampled, a scroll goes to where Chrome reckons the finger is at the frame. A busy Mac's
+        // guess from a late last move was left standing: 400 px swipes scrolled 322 to 452, not 385.
+        for headless in [true, false] {
+            assert!(features_off(&launch_args(Path::new("/tmp/p"), headless, DESKTOP_WINDOW)).contains(&"ResamplingScrollEvents"));
+        }
     }
 
     #[test]

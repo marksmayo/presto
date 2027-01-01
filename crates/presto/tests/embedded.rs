@@ -18,12 +18,14 @@ fn compact(text: &str) -> String {
 fn the_packed_texts_are_their_sources() {
     assert_eq!(*presto::embedded::FAKER_DATA, source("datafaker/data.txt"));
     assert_eq!(*presto::embedded::SKILL, source("skill.md"));
+    assert_eq!(*presto::embedded::MCP_TOOLS, compact(&source("mcp_tools.json")));
 }
 
 #[test]
 fn the_packed_web_scripts_and_prelude_are_their_sources_without_comments() {
     assert_eq!(*presto::embedded::PRELUDE, compact(&source("prelude.js")));
     assert_eq!(*presto::embedded::WEB_SCREEN, compact(&source("web_screen.js")));
+    assert_eq!(*presto::embedded::WEB_CONSOLE, compact(&source("web_console.js")));
     assert_eq!(*presto::embedded::WEB_TRACKER, compact(&source("web_tracker.js")));
 }
 

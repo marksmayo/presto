@@ -102,6 +102,8 @@ pub struct FakeDevice {
     pending: Option<(String, usize)>,
     /// Every action, in order: "tap 200,130", "launch com.app", "key Back", "text hello"...
     pub log: Vec<String>,
+    /// Told each text typed and app launched, for a test that has given the device away.
+    pub told: Option<std::sync::mpsc::Sender<String>>,
     pub changed_since_mark: bool,
     pub dark: bool,
     pub airplane: bool,
@@ -171,6 +173,7 @@ impl FakeDevice {
             current: String::new(),
             pending: None,
             log: vec![],
+            told: None,
             changed_since_mark: false,
             dark: false,
             airplane: false,
@@ -372,6 +375,9 @@ impl Device for FakeDevice {
 
     fn input_text(&mut self, text: &str) -> Result<()> {
         self.log.push(format!("text {text}"));
+        if let Some(t) = &self.told {
+            let _ = t.send(text.to_string());
+        }
         Ok(())
     }
 
@@ -410,6 +416,9 @@ impl Device for FakeDevice {
     }
 
     fn launch_app(&mut self, app: &str, o: &LaunchOptions) -> Result<()> {
+        if let Some(t) = &self.told {
+            let _ = t.send(app.to_string());
+        }
         let mut line = format!("launch {app}");
         if o.clear_state {
             line.push_str(" clearState");

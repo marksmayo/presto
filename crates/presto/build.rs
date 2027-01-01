@@ -80,7 +80,7 @@ fn main() {
 /// no statement relies on a semicolon a join would need.
 fn compact_web_scripts() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    for name in ["web_screen.js", "web_tracker.js", "prelude.js"] {
+    for name in ["web_screen.js", "web_tracker.js", "prelude.js", "mcp_tools.json", "web_console.js"] {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(name);
         println!("cargo:rerun-if-changed={}", src.display());
         let text = fs::read_to_string(&src).unwrap_or_else(|e| panic!("{}: {e}", src.display()));

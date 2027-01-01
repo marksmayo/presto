@@ -7,10 +7,21 @@ change behaviour).
 
 ## [Unreleased]
 
+### Added
+
+- `presto mcp`: `save` keeps the commands that passed as a flow file; `open`, `tap` and `type` act
+  without flow YAML (all with `--allow-control`); `console` and `network` tell what a web page
+  logged and asked for.
+
 ### Changed
 
 - Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.
-- The Linux release binary is about 60 KB larger (2.05 MB), most of it the newer QuickJS.
+- The Linux release binary is about 70 KB larger (2.06 MB), most of it the newer QuickJS.
+
+### Fixed
+
+- Web: a swipe in a Chrome presto starts scrolls as far as the finger went. On a busy Mac, and in
+  Chrome on an Android emulator, about one in fifty ended up to 67 px short or long.
 
 ### Security
 

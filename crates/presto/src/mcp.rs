@@ -2,10 +2,11 @@
 //! device's screen and drive the app with flow commands, one call at a time. The device stays
 //! connected between calls; it is connected on the first call that needs it.
 //!
-//! Tools: `look` (what is on screen, a line per element), `screenshot` (a PNG), and `run` (flow
-//! commands as YAML, then each step's result and the screen after). `run` changes the device
-//! (and a flow can run host code), so it is listed and callable only when the server is started
-//! with `--allow-control`.
+//! Tools: `look` (what is on screen, a line per element), `screenshot` (a PNG), and on the web
+//! `console` and `network` (what the page logged and asked for). The rest change something:
+//! `open`, `tap`, `type` and `run` (any flow commands, as YAML) answer with each step's result
+//! and the screen after, and `save` writes what passed as a flow. They are listed and callable
+//! only when the server is started with `--allow-control` (a flow can run host code).
 
 use crate::device::Device;
 use crate::flow::parse_flow;
@@ -13,6 +14,7 @@ use crate::runner::{RunOptions, Runner, StepStatus};
 use crate::screen::ScreenTree;
 use anyhow::Result;
 use serde_json::Value;
+use std::path::Path;
 use std::time::Duration;
 
 pub type DeviceFactory = Box<dyn FnMut() -> Result<Box<dyn Device>>>;
@@ -22,13 +24,22 @@ pub struct McpServer {
     device: Option<Box<dyn Device>>,
     app_id: Option<String>,
     allow_control: bool,
+    /// What passed since the last save, each command as a flow's list item, and the app the
+    /// first of them was for: the flow's.
+    kept: String,
+    kept_app: String,
+}
+
+/// Whether tool `name` changes something (the device, a file): `--allow-control`'s to offer.
+pub fn changes_something(name: &str) -> bool {
+    matches!(name, "open" | "tap" | "type" | "run" | "save")
 }
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 
 impl McpServer {
     pub fn new(connect: DeviceFactory, allow_control: bool) -> Self {
-        McpServer { connect, device: None, app_id: None, allow_control }
+        McpServer { connect, device: None, app_id: None, allow_control, kept: String::new(), kept_app: String::new() }
     }
 
     /// The reply to one JSON-RPC message; notifications get none.
@@ -47,9 +58,9 @@ impl McpServer {
             }
             "ping" => Ok(fixed("{}")),
             "tools/list" => {
-                let mut tools = fixed(TOOLS);
+                let mut tools = fixed(&crate::embedded::MCP_TOOLS);
                 if !self.allow_control {
-                    tools["tools"].as_array_mut().expect("a list").retain(|t| t["name"] != "run");
+                    tools["tools"].as_array_mut().expect("a list").retain(|t| !t["name"].as_str().is_some_and(changes_something));
                 }
                 Ok(tools)
             }
@@ -71,10 +82,17 @@ impl McpServer {
 
     fn call_tool(&mut self, params: &Value) -> Value {
         let args = &params["arguments"];
-        let outcome = match params["name"].as_str().unwrap_or("") {
+        let name = params["name"].as_str().unwrap_or("");
+        let outcome = match name {
+            _ if changes_something(name) && !self.allow_control => Ok((format!("{name} needs presto mcp --allow-control"), true)),
             "look" => self.device().and_then(|d| d.screen()).map(|s| (describe_screen(&s), false)),
-            "run" if !self.allow_control => Ok(("run needs presto mcp --allow-control".into(), true)),
-            "run" => self.run(args),
+            "console" => self.page_text("(window.__prestoLog || []).join('\\n') || 'nothing logged'"),
+            "network" => self.page_text(NETWORK_JS),
+            "save" => self.save(args),
+            "open" | "tap" | "type" | "run" => match commands(name, args) {
+                Some(c) => self.run(&c, args),
+                None => Ok((format!("{name} needs {}", match name { "open" => "app", "tap" => "text or id", "type" => "text", _ => "commands" }), true)),
+            },
             "screenshot" => {
                 return match self.device().and_then(|d| d.screenshot()) {
                     Ok(png) => {
@@ -92,13 +110,17 @@ impl McpServer {
         }
     }
 
-    fn run(&mut self, args: &Value) -> Result<(String, bool)> {
-        if let Some(app) = args["appId"].as_str() {
+    fn page_text(&mut self, js: &str) -> Result<(String, bool)> {
+        Ok((self.device()?.page_text(js)?, false))
+    }
+
+    /// Runs `commands`, a flow's list; those that passed are kept for `save`.
+    fn run(&mut self, commands: &str, args: &Value) -> Result<(String, bool)> {
+        if let Some(app) = args["appId"].as_str().or(args["app"].as_str()) {
             self.app_id = Some(app.to_string());
         }
-        let commands = args["commands"].as_str().unwrap_or("");
         let app = self.app_id.clone().unwrap_or_else(|| "unknown.app".into());
-        let flow = match parse_flow(&format!("appId: {app}\n---\n{commands}\n"), None) {
+        let flow = match parse_flow(&format!("appId: {}\n---\n{commands}\n", literal(&app)), None) {
             Ok(f) => f,
             Err(e) => return Ok((e.to_string(), true)),
         };
@@ -117,14 +139,104 @@ impl McpServer {
             text.push_str(&format!("{:indent$}{word} {} ({} ms){}\n", "", s.name, s.duration.as_millis(), s.error.as_ref().map(|e| format!(": {e}")).unwrap_or_default(), indent = 2 * s.depth.saturating_sub(1)));
         }
         let failed = result.error.is_some();
+        let passed = result.steps.iter().filter(|s| s.depth == 1 && s.status != StepStatus::Failed).count();
+        if self.kept.is_empty() {
+            self.kept_app = app.clone();
+        }
+        for item in items(commands, !failed).iter().take(passed) {
+            self.kept.push_str(item.trim_end());
+            // Of another app than the flow's, it has to say which.
+            if app != self.kept_app && matches!(item.trim_end(), "- launchApp" | "- stopApp" | "- killApp" | "- clearState") {
+                self.kept.push_str(&format!(": {}", literal(&app)));
+            }
+            self.kept.push('\n');
+        }
         if let Some(e) = &result.error {
             text.push_str(&format!("error: {e}\n"));
         }
         text.push_str("\nScreen now:\n");
-        text.push_str(&describe_screen(&dev.screen()?));
+        text.push_str(&describe_screen(&self.device()?.screen()?));
         Ok((text, failed))
     }
+
+    /// What passed, as a flow: written to `path` if given one, the next flow then its own.
+    fn save(&mut self, args: &Value) -> Result<(String, bool)> {
+        if self.kept.is_empty() {
+            return Ok(("nothing to save: no command has passed since the last save".into(), true));
+        }
+        let flow = format!("appId: {}\n---\n{}", literal(&self.kept_app), self.kept);
+        let Some(path) = args["path"].as_str() else { return Ok((flow, false)) };
+        let path = std::path::absolute(Path::new(path))?;
+        if path.exists() && args["overwrite"] != true {
+            return Ok((format!("{} is there already: another path, or overwrite: true", path.display()), true));
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&path, &flow)?;
+        self.kept.clear();
+        Ok((format!("saved {}\n\n{flow}", path.display()), false))
+    }
 }
+
+/// `s` as a flow's text that is `s`: a flow would run a `${...}` in it, which an agent can have
+/// read off a page.
+fn literal(s: &str) -> Value {
+    s.replace("${", "${'${'}").into()
+}
+
+/// What tool `name` does as flow commands (JSON values are YAML). None: it was not told what it
+/// needs.
+fn commands(name: &str, args: &Value) -> Option<String> {
+    let text = |k: &str| args[k].as_str().map(literal);
+    Some(match name {
+        "open" => format!("- launchApp: {}", text("app")?),
+        "tap" => {
+            let mut on = serde_json::Map::new();
+            for k in ["id", "text"] {
+                on.extend(text(k).map(|v| (k.to_string(), v)));
+            }
+            if on.is_empty() {
+                return None;
+            }
+            on.extend(args["index"].as_u64().map(|i| ("index".to_string(), i.into())));
+            format!("- tapOn: {}", Value::Object(on))
+        }
+        "type" => format!("- inputText: {}{}", text("text")?, if args["enter"] == true { "\n- pressKey: Enter" } else { "" }),
+        _ => args["commands"].as_str()?.to_string(),
+    })
+}
+
+/// A flow's list as its items, each from its `- ` on, indented as at the margin. A list written
+/// another way (`[a, b]`) is one item, a runFlow of it, if `whole` of it passed.
+fn items(list: &str, whole: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut margin = None;
+    for line in list.lines() {
+        let text = line.trim_start();
+        let indent = line.len() - text.len();
+        if margin.is_none() {
+            if text.is_empty() || text.starts_with('#') || text == "---" {
+                continue;
+            }
+            if text != "-" && !text.starts_with("- ") {
+                return if whole { vec![format!("- runFlow:\n    commands:\n      {}", list.trim().replace('\n', "\n      "))] } else { vec![] };
+            }
+            margin = Some(indent);
+        }
+        if margin == Some(indent) && text.starts_with('-') {
+            out.push(String::new());
+        }
+        if let Some(item) = out.last_mut() {
+            item.push_str(line.get(margin.unwrap_or(0).min(indent)..).unwrap_or_default());
+            item.push('\n');
+        }
+    }
+    out
+}
+
+/// The page's own requests, then what they were: the browser's own record, nothing kept by presto.
+const NETWORK_JS: &str = "performance.getEntriesByType('navigation').concat(performance.getEntriesByType('resource')).slice(-200).map((e) => `${e.responseStatus || '?'} ${e.initiatorType} ${Math.round(e.duration)} ms ${e.name.slice(0, 500)}`).join('\\n')";
 
 fn text_result(text: &str, is_error: bool) -> Value {
     let content = object([("type", "text".into()), ("text", text.into())]);
@@ -148,29 +260,7 @@ pub fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
     Value::Object(m)
 }
 
-const INSTRUCTIONS: &str = "Drive an app (Android, iOS) or a web page: `look` to see the screen, `screenshot` for a picture, and, only when presto mcp was started with --allow-control, `run` to execute Maestro flow commands (tapOn, inputText, assertVisible, swipe...).";
-
-const TOOLS: &str = r#"{"tools": [
-    {
-        "name": "look",
-        "description": "List what is on the device's screen: one line per element with its text, id, position and whether it is clickable.",
-        "inputSchema": {"type": "object", "properties": {}}
-    },
-    {
-        "name": "run",
-        "description": "Run Maestro flow commands (YAML list) on the device, e.g. \"- tapOn: Sign in\\n- inputText: hello\". Returns each step's result and the screen afterwards.",
-        "inputSchema": {"type": "object", "properties": {
-            "commands": {"type": "string", "description": "A YAML list of Maestro commands"},
-            "appId": {"type": "string", "description": "The app for launchApp / stopApp (on the web, the page's URL); remembered for later calls"},
-            "timeoutMs": {"type": "integer", "description": "How long a command waits for its element (default 10000)"}
-        }, "required": ["commands"]}
-    },
-    {
-        "name": "screenshot",
-        "description": "A PNG screenshot of the device's screen.",
-        "inputSchema": {"type": "object", "properties": {}}
-    }
-]}"#;
+const INSTRUCTIONS: &str = "Drive an app (Android, iOS) or a web page: `look` to see the screen, `screenshot` for a picture, `console` and `network` for what a web page logged and asked for, and, only when presto mcp was started with --allow-control, `open`, `tap` and `type`, `run` for any other Maestro flow command (assertVisible, swipe...), and `save` to keep what passed as a flow, a test to run again.";
 
 /// One line per element a selector could match that has a label or an id.
 pub fn describe_screen(s: &ScreenTree) -> String {
