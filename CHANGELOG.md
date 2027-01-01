@@ -18,6 +18,11 @@ change behaviour).
 - Scripts in flows have `BigInt`: it can no longer be left out of the embedded QuickJS engine.
 - The Linux release binary is about 70 KB larger (2.06 MB), most of it the newer QuickJS.
 
+### Fixed
+
+- Web: a swipe in a Chrome presto starts scrolls as far as the finger went. On a busy Mac, about
+  one in fifty ended up to 67 px short or long.
+
 ### Security
 
 - The embedded QuickJS engine is updated (rquickjs 0.9 to 0.15) for the memory-safety fixes of

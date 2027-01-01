@@ -2517,10 +2517,10 @@ fn a_swipe_up_scrolls_the_page_down_by_about_its_length() {
     use presto::device::Lift;
     let Some(mut d) = opened("list.html") else { return };
     d.swipe((300, 600), (300, 200), 300, Lift::Still).unwrap();
-    let y = num_once(&mut d, "scrollY", |y| y >= 350.0);
-    // 400 px swipe: the compositor's scroll lands within a few frames of it, and a busy macOS runner
-    // read 452 (run 49159473474), so the bound is a quarter over its length, not an eighth.
-    assert!((350.0..=500.0).contains(&y), "scrollY {y}");
+    let y = num_once(&mut d, "scrollY", |y| y >= 380.0);
+    // 400 px, less the 15 Chrome takes to tell a swipe from a tap (none in Firefox). Chrome's guess
+    // of where the finger is made it 322 to 452 on a busy Mac (see ResamplingScrollEvents in chrome.rs).
+    assert!((380.0..=405.0).contains(&y), "scrollY {y}");
     d.swipe((300, 200), (300, 600), 300, Lift::Still).unwrap();
     assert_eq!(num_once(&mut d, "scrollY", |y| y == 0.0), 0.0, "and back");
 }
