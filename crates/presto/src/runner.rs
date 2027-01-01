@@ -1765,8 +1765,9 @@ const FLING_CATCH: Duration = Duration::from_millis(2500);
 
 /// Whether a list keeps rows mounted well beyond the screen in the direction it scrolls (`down`:
 /// below it): React Native's FlatList does (screens of them), with each such row in the tree at
-/// its place. Within a quarter of the screen it can be the one row a native list has right past
-/// the edge, when it stopped with a row ending there: that list mounts nothing further on.
+/// its place. Nearer than a quarter of the screen it can be what a native list has at the very
+/// edge, when it stopped with a row ending there (the line under that row, measured on a SwiftUI
+/// list): that list mounts nothing further on.
 fn mounts_ahead(screen: &ScreenTree, rect: &Rect, down: bool) -> bool {
     let well = rect.height() / 4;
     screen.elements.iter().any(|e| if down { e.bounds.top >= rect.bottom + well } else { e.bounds.bottom <= rect.top - well })

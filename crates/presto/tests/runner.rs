@@ -437,12 +437,13 @@ fn on_ios_a_list_that_mounts_nothing_ahead_is_dragged_not_flung() {
 }
 
 #[test]
-fn on_ios_a_row_that_starts_where_the_screen_ends_is_not_one_mounted_ahead() {
-    // A SwiftUI list that stopped with a row ending at the screen's edge: the next one is in the
-    // tree too, right below. Flung, the list went by Row 60 unseen, and on to its end.
+fn on_ios_a_line_at_the_screens_very_edge_is_not_a_row_mounted_ahead() {
+    // A SwiftUI list that stopped with a row ending at the screen's edge: the line
+    // under it is in the tree too, at the edge and no height. Flung, the list went by Row 60
+    // unseen, and on to its end.
     let mut d = FakeDevice::new();
     d.platform = "ios";
-    d.add_screen("top", FakeScreen::new(vec![node("Row 1", [0, 2200, 1080, 2400]), node("Row 2", [0, 2400, 1080, 2600])]).scrolls_to("shown"));
+    d.add_screen("top", FakeScreen::new(vec![node("Row 1", [0, 2200, 1080, 2400]), node("", [40, 2400, 1040, 2400])]).scrolls_to("shown"));
     d.add_screen("shown", FakeScreen::new(vec![node("Row 60", [0, 1000, 1080, 1100])]));
     d.show("top");
     passes(&mut d, "- scrollUntilVisible:\n    element: Row 60\n");
