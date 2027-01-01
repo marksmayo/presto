@@ -22,6 +22,8 @@ change behaviour).
 
 - Web: a swipe in a Chrome presto starts scrolls as far as the finger went. On a busy Mac, and in
   Chrome on an Android emulator, about one in fifty ended up to 67 px short or long.
+- Web: a swipe Chrome is late to take (a machine with no time for it) is no longer taken for a flick
+  that runs on down the page: its touches are sent with their times.
 
 ### Security
 
