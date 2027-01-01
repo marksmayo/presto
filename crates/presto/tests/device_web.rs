@@ -3175,6 +3175,22 @@ fn texts(s: &presto::screen::ScreenTree) -> Vec<String> {
 }
 
 #[test]
+fn the_frames_page_takes_a_port_and_nothing_else() {
+    // CodeQL alert 1 (js/client-side-unvalidated-url-redirection): the fixture put `?other=`
+    // in its frame's address as it came, so more than a port could send the frame elsewhere.
+    let Some(mut d) = device() else { return };
+    let url = serve_fixtures();
+    let port = serve_fixtures().rsplit(':').next().unwrap().to_string();
+    let mut inner_fields = |other: &str| {
+        launch(&mut d, &format!("{url}/frames.html?other={other}"), false);
+        d.settle(std::time::Duration::from_millis(300), std::time::Duration::from_secs(10)).unwrap();
+        d.screen().unwrap().elements.iter().filter(|e| e.hint == "Inner field").count()
+    };
+    assert_eq!(inner_fields(&port), 2, "its own frame, and the one from another origin");
+    assert_eq!(inner_fields(&format!("{port}/frame-inner.html%3F")), 1, "not a port: its own frame alone");
+}
+
+#[test]
 fn a_same_origin_frame_is_read_and_typed_into_where_it_is_on_screen() {
     let Some(mut d) = frames() else { return };
     let s = d.screen().unwrap();

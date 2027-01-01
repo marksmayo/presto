@@ -125,6 +125,32 @@ fn every_workflow_declares_read_only_default_permissions() {
     assert!(bad.is_empty(), "permissions:\n{}", bad.join("\n"));
 }
 
+/// A checkout of someone else's repository takes a full commit: a tag can be moved to other code,
+/// which the job then builds and runs. (A `ref:` from an `env:` value is a commit named there.)
+fn checkout_problems(text: &str) -> Vec<String> {
+    let lines = code_lines(text);
+    let mut problems = Vec::new();
+    for (i, (n, l)) in lines.iter().enumerate() {
+        let Some(repo) = l.trim_start().strip_prefix("repository:") else { continue };
+        let indent = |l: &str| l.len() - l.trim_start().len();
+        let at = indent(l);
+        let beside = |l: &&(usize, &str)| indent(l.1) == at;
+        let around = lines[..i].iter().rev().take_while(beside).chain(lines[i + 1..].iter().take_while(beside));
+        let value = around.filter_map(|(_, l)| l.trim_start().strip_prefix("ref:")).next().unwrap_or("").split('#').next().unwrap_or("").trim();
+        let commit = value.len() == 40 && value.bytes().all(|b| b.is_ascii_hexdigit());
+        if !commit && !value.starts_with("${{ env.") {
+            problems.push(format!("line {n}: {} is checked out at `{value}`, not a full commit SHA", repo.trim()));
+        }
+    }
+    problems
+}
+
+#[test]
+fn another_repository_is_checked_out_at_a_commit_sha() {
+    let bad = offenders(checkout_problems);
+    assert!(bad.is_empty(), "checkouts:\n{}", bad.join("\n"));
+}
+
 #[test]
 fn every_action_is_pinned_to_a_commit_sha() {
     let bad = offenders(pin_problems);
