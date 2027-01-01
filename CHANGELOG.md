@@ -24,6 +24,8 @@ change behaviour).
   Chrome on an Android emulator, about one in fifty ended up to 67 px short or long.
 - Web: a swipe Chrome is late to take (a machine with no time for it) is no longer taken for a flick
   that runs on down the page: its touches are sent with their times.
+- Android: `scrollUntilVisible` sideways waits for a pager to snap to its page before it drags again.
+  On a slow emulator the next drag could come first, and left a React Native pager between pages.
 
 ### Security
 

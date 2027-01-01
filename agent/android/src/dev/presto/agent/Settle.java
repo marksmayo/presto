@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * When nothing changed at all, `nochange` ms must pass first: the app may react late.
  *
  * An endless animation (a spinner, a ticker) sends events forever. Once events have gone on
- * for RESTLESS_START_MS, the active window's tree is read every READ_MS; nodes that changed in
+ * for Pace.restlessAfter, the active window's tree is read every READ_MS; nodes that changed in
  * either of the last two reads are left out, and the screen is settled when what is left
  * holds still for STABLE_READS reads.
  */
@@ -28,7 +28,6 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
     private static final int POLL_MS = 5;
     private static final int MAX_SLEEP_MS = 20;
     private static final int PROBE_BUSY_MS = 12;
-    private static final int RESTLESS_START_MS = 300;
     private static final int READ_MS = 80;
     private static final int STABLE_READS = 3;
     /** After a deep link (`link`): this long without an event, the app's window in front, settles. */
@@ -170,6 +169,7 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
         long nextRead = 0;
         Restless restless = null;
         int probes = 0;
+        long restlessFrom = lastMark + Pace.restlessAfter(quiet);
         boolean focused = false;
         long untilSeen = -1;
         while (true) {
@@ -214,7 +214,7 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
                 }
                 // Events that never stop (an endless animation), or a main thread kept busy by
                 // work that changes nothing on screen: what is on screen holding still is enough.
-                if (now - lastMark >= RESTLESS_START_MS && now >= nextRead) {
+                if (now >= restlessFrom && now >= nextRead) {
                     if (restless == null) restless = new Restless();
                     nextRead = now + READ_MS;
                     if (restless.stableAfter(screen.signature()) && ready(focus)) {
@@ -223,7 +223,7 @@ final class Settle implements UiAutomation.OnAccessibilityEventListener {
                         break;
                     }
                 }
-                next = Math.min(next, Math.max(lastMark + RESTLESS_START_MS, nextRead));
+                next = Math.min(next, Math.max(restlessFrom, nextRead));
             }
             if (now >= deadline) break;
             // A moment already past (the app was busy): wait a poll period before asking again.
