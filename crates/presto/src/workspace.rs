@@ -7,8 +7,8 @@
 //! - `executionOrder.flowsOrder` runs those flows first, in that order, one after another.
 
 use crate::flow::{parse_flow, Flow};
-use anyhow::{anyhow, Context, Result};
-use serde_yaml::Value;
+use anyhow::{anyhow, bail, Context, Result};
+use crate::yaml::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -46,15 +46,16 @@ fn read_config(path: &Path) -> Result<Config> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
     };
-    let v: Value = serde_yaml::from_str(&text).with_context(|| format!("{}: invalid YAML", path.display()))?;
-    let order = &v["executionOrder"];
+    let docs = crate::yaml::parse(&text).with_context(|| format!("{}: invalid YAML", path.display()))?;
+    let [v] = &docs[..] else { bail!("{}: has {} documents, not one", path.display(), docs.len()) };
+    let (get, order) = (|k| v.get(k).unwrap_or(&Value::Null), v.get("executionOrder").unwrap_or(&Value::Null));
     Ok(Config {
-        flows: strings(&v["flows"]),
-        include_tags: strings(&v["includeTags"]),
-        exclude_tags: strings(&v["excludeTags"]),
-        order: strings(&order["flowsOrder"]),
-        continue_on_failure: order["continueOnFailure"].as_bool(),
-        test_output_dir: crate::flow::scalar(&v["testOutputDir"]),
+        flows: strings(get("flows")),
+        include_tags: strings(get("includeTags")),
+        exclude_tags: strings(get("excludeTags")),
+        order: strings(order.get("flowsOrder").unwrap_or(&Value::Null)),
+        continue_on_failure: order.get("continueOnFailure").and_then(Value::as_bool),
+        test_output_dir: crate::flow::scalar(get("testOutputDir")),
     })
 }
 
