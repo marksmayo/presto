@@ -8,8 +8,9 @@ export const quoted = (t) => JSON.stringify(t);
 export const id = (v) => (IOS ? { using: 'accessibility id', value: v } : `new UiSelector().resourceId(${JSON.stringify(v)})`);
 export const text = (t) => (IOS ? predicate(`label == ${quoted(t)} OR value == ${quoted(t)}`) : `new UiSelector().text(${JSON.stringify(t)})`);
 // The pattern as it is: UiAutomator2's selector parser keeps a backslash escaped in its string
-// (JSON.stringify's \\d stays two characters).
-export const textMatches = (re) => (IOS ? predicate(`label MATCHES ${quoted(re)} OR value MATCHES ${quoted(re)}`) : `new UiSelector().textMatches("${re.replace(/"/g, '\\"')}")`);
+// (JSON.stringify's \\d stays two characters). A quote, escaped or not, would end that string: it
+// goes as the regex's own \x22.
+export const textMatches = (re) => (IOS ? predicate(`label MATCHES ${quoted(re)} OR value MATCHES ${quoted(re)}`) : `new UiSelector().textMatches("${re.replace(/\\?[^]/gu, (c) => (c.endsWith('"') ? '\\x22' : c))}")`);
 export const startsWith = (t) => (IOS ? predicate(`label BEGINSWITH ${quoted(t)}`) : `new UiSelector().descriptionStartsWith(${JSON.stringify(t)})`);
 export const field = (i) =>
   IOS ? { using: '-ios class chain', value: `**/XCUIElementTypeTextField[${i + 1}]` } : `new UiSelector().className("android.widget.EditText").instance(${i})`;
