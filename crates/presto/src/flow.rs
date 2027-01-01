@@ -4,7 +4,7 @@
 //! Parsing is strict, like Maestro's: an unknown command or field is an error naming it, so a
 //! typo never turns into a step that silently does nothing.
 
-use serde_yaml::{Mapping, Value};
+use crate::yaml::{Mapping, Value};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -228,18 +228,13 @@ pub fn parse_flow(text: &str, path: Option<&Path>) -> Result<Flow, FlowError> {
     let err = |msg: String| FlowError { path: path.map(Path::to_path_buf), msg };
     // Copied only when it has a CR to drop (a file written on Windows).
     let text: std::borrow::Cow<str> = if text.contains('\r') { text.replace("\r\n", "\n").into() } else { text.into() };
-    let mut docs = Vec::new();
-    for doc in serde_yaml::Deserializer::from_str(&text) {
-        let v: Value = serde::Deserialize::deserialize(doc).map_err(|e| err(format!("invalid YAML: {e}")))?;
-        docs.push(v);
-    }
+    let mut docs = crate::yaml::parse(&text).map_err(|e| err(format!("invalid YAML: {e}")))?;
     let (header, body) = match docs.len() {
         2 => (docs.remove(0), docs.remove(0)),
-        1 if docs[0].is_sequence() => {
+        1 if docs[0].as_sequence().is_some() => {
             return Err(err("the flow needs a header (`appId: ...`) and `---` before its commands".into()))
         }
         1 => (docs.remove(0), Value::Sequence(vec![])),
-        0 => return Err(err("the flow file is empty".into())),
         n => return Err(err(format!("a flow has a header and a command list; this file has {n} documents"))),
     };
     let config = parse_config(&header).map_err(err)?;
@@ -293,12 +288,12 @@ pub fn parse_steps(v: &Value) -> R<Vec<Step>> {
 fn parse_step(v: &Value) -> R<Step> {
     let (name, arg) = match v {
         Value::String(s) => (s.as_str(), &Value::Null),
-        Value::Mapping(m) if m.len() == 1 => {
-            let (k, v) = m.iter().next().unwrap();
+        Value::Mapping(m) if m.0.len() == 1 => {
+            let (k, v) = &m.0[0];
             (k.as_str().ok_or("a command name must be text")?, v)
         }
         Value::Mapping(m) => {
-            let names: Vec<String> = m.keys().filter_map(scalar).collect();
+            let names: Vec<String> = m.0.iter().filter_map(|(k, _)| scalar(k)).collect();
             return Err(format!("one command per list item; found {}", names.join(", ")));
         }
         _ => return Err(format!("not a command: {}", show(v))),
@@ -317,7 +312,7 @@ fn parse_step(v: &Value) -> R<Step> {
 /// `common` reads the fields every command accepts from a command's map.
 fn command(name: &str, arg: &Value, common: &mut dyn FnMut(&Fields) -> R<()>) -> R<Cmd> {
     let map = arg.as_mapping();
-    let empty = Mapping::new();
+    let empty = Mapping::default();
     let f = Fields::new(name, map.unwrap_or(&empty));
     if map.is_some() {
         common(&f)?;
@@ -491,7 +486,7 @@ fn command(name: &str, arg: &Value, common: &mut dyn FnMut(&Fields) -> R<()>) ->
 fn env_map(v: Option<&Value>) -> R<Vec<(String, String)>> {
     let Some(v) = v else { return Ok(vec![]) };
     let m = v.as_mapping().ok_or("`env` must be a map")?;
-    Ok(m.iter().map(|(k, v)| (scalar(k).unwrap_or_default(), scalar(v).unwrap_or_default())).collect())
+    Ok(m.0.iter().map(|(k, v)| (scalar(k).unwrap_or_default(), scalar(v).unwrap_or_default())).collect())
 }
 
 pub fn parse_condition(v: &Value) -> R<Condition> {
@@ -578,7 +573,7 @@ fn tap_on(arg: &Value, f: &Fields, long_press: bool) -> R<TapOn> {
 /// A selector given as text (`"Sign in"`) or a map of fields.
 fn parse_anchor(v: &Value) -> R<Anchor> {
     if let Some(Value::Mapping(m)) = Some(v) {
-        if m.len() == 1 {
+        if m.0.len() == 1 {
             if let Some(p) = m.get("point") {
                 return Ok(Anchor { point: Some(scalar(p).ok_or("`point` must be x,y")?), selector: None });
             }
@@ -645,8 +640,8 @@ impl<'a> Fields<'a> {
         // A bare `true:` key reads as a boolean, not as the text "true".
         self.map
             .get(k)
-            .or_else(|| self.map.iter().find(|(key, _)| !key.is_string() && scalar(key).as_deref() == Some(k)).map(|(_, v)| v))
-            .filter(|v| !v.is_null())
+            .or_else(|| self.map.0.iter().find(|(key, _)| key.as_str().is_none() && scalar(key).as_deref() == Some(k)).map(|(_, v)| v))
+            .filter(|v| **v != Value::Null)
     }
 
     pub(crate) fn str(&self, k: &'static str) -> R<Option<String>> {
@@ -688,8 +683,9 @@ impl<'a> Fields<'a> {
         // A text key is looked up as it is: only an unknown one is made a string.
         let unknown: Vec<String> = self
             .map
-            .keys()
-            .filter_map(|k| match k {
+            .0
+            .iter()
+            .filter_map(|(k, _)| match k {
                 Value::String(s) => (!used.contains(&s.as_str())).then(|| s.clone()),
                 k => scalar(k).filter(|s| !used.contains(&s.as_str())),
             })
@@ -706,7 +702,7 @@ impl<'a> Fields<'a> {
 pub(crate) fn scalar(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(s.clone()),
-        Value::Number(n) => Some(n.to_string()),
+        Value::Number(n) => Some(n.clone()),
         Value::Bool(b) => Some(b.to_string()),
         _ => None,
     }
@@ -719,10 +715,9 @@ fn show(v: &Value) -> String {
     match v {
         Value::Null => "null".to_string(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => s.clone(),
+        Value::Number(s) | Value::String(s) => s.clone(),
+        Value::Tagged(t, v) => format!("!{t} {}", show(v)),
         Value::Sequence(xs) => format!("[{}]", join(xs.iter().map(show).collect())),
-        Value::Mapping(m) => format!("{{{}}}", join(m.iter().map(|(k, v)| format!("{}: {}", show(k), show(v))).collect())),
-        Value::Tagged(t) => format!("{} {}", t.tag, show(&t.value)),
+        Value::Mapping(m) => format!("{{{}}}", join(m.0.iter().map(|(k, v)| format!("{}: {}", show(k), show(v))).collect())),
     }
 }

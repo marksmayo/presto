@@ -51,6 +51,7 @@ Modules in `crates/presto/src`:
 | `main`, `args` | The command line: hand-written parsing from a table of commands (it replaced clap to save binary size); `test`, `lint`, `doctor`, sessions and the rest. |
 | `flow` | The flow parser: header, commands, selectors, conditions. Strict: unknown commands and fields are errors. |
 | `workspace` | Which flows a folder run picks (`config.yaml`, tags, execution order). |
+| `yaml` | Reads the YAML of flows and `config.yaml`. |
 | `runner` | Runs commands against a `Device`: lookups with waits, retries, scripts, hooks, screenshots. |
 | `select` | Selector matching over the screen tree. |
 | `screen` | The screen: accessibility nodes flattened in pre-order. |

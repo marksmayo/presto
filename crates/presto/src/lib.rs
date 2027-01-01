@@ -36,6 +36,7 @@ pub mod websocket;
 #[cfg(windows)]
 pub mod winstd;
 pub mod workspace;
+pub mod yaml;
 pub mod crash;
 pub mod device;
 pub mod embedded;
