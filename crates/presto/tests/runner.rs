@@ -450,6 +450,20 @@ fn on_ios_a_line_at_the_screens_very_edge_is_not_a_row_mounted_ahead() {
     assert!(d.log.iter().filter(|l| l.starts_with("swipe")).all(|l| l.ends_with("cancel")), "{:?}", d.log);
 }
 
+#[test]
+fn on_ios_a_list_with_its_next_row_mounted_near_the_edge_is_still_flung() {
+    // React Native mounts rows behind a fast fling: read then, the furthest can be just past the
+    // edge. Dragged from there, a long list takes longer.
+    let mut d = FakeDevice::new();
+    d.platform = "ios";
+    d.add_screen("top", FakeScreen::new(vec![node("Row 1", [0, 2200, 1080, 2400]), node("Row 3", [0, 2600, 0, 2600])]).scrolls_to("shown"));
+    d.add_screen("shown", FakeScreen::new(vec![node("Row 512", [0, 1000, 1080, 1100])]));
+    d.show("top");
+    passes(&mut d, "- scrollUntilVisible:\n    element: Row 512\n");
+    let swipes: Vec<&String> = d.log.iter().filter(|l| l.starts_with("swipe")).collect();
+    assert!(swipes[0].ends_with("fling"), "{swipes:?}");
+}
+
 /// The Tap button, pushed down by a banner that came late, as the tap lands where it was.
 fn shifted(platform: &'static str) -> FakeDevice {
     let mut d = FakeDevice::new();
