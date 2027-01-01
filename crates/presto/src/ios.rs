@@ -1028,7 +1028,7 @@ impl IosDevice {
 
     /// The app in front by its bundle id, as the agent finds it, with no read of its tree;
     /// `None` when the agent does not say.
-    fn front_package(&mut self) -> Result<Option<String>> {
+    pub fn front_package(&mut self) -> Result<Option<String>> {
         Ok(self.call(json!({"op": "front"}))?["app"].as_str().map(String::from))
     }
 

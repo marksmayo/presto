@@ -987,27 +987,24 @@ fn permissions_for_different_services_set_at_once_all_land() {
 
 #[test]
 fn a_web_link_returns_once_the_browser_is_in_front() {
-    // No "Open in" prompt comes for a web link: the wait for one ends when Safari is in front
-    // (it used to run its whole 8 s after simctl openurl). The agent finds the app a link
-    // opened by its process: a read then is Safari's, not the app going to the background.
-    // The agent says which app is in front without a snapshot: Safari's tree is not read to
-    // see it (XCTest's first snapshot of a just-launched Safari took 5-8 s on CI).
-    // Timed twice, the quicker one held to the limit: a wait for a prompt that is not coming is
-    // 8 s each time.
+    // No "Open in" prompt comes for a web link: the wait for one ends when the agent says Safari
+    // is in front (it used to run its whole 8 s after simctl openurl). The agent finds the app a
+    // link opened by its process: a read then is Safari's, not the app going to the background.
+    // Asked as the wait asks it, and not by the clock: on a CI Mac simctl's openurl alone took 1
+    // to 9 s. That the link ends on this answer, with no more reads, is ios_host's
+    // a_web_link_waits_for_the_browser_without_reading_the_screen.
     let Some(mut d) = device() else { return };
-    let mut took = Vec::new();
-    for _ in 0..2 {
-        fresh(&mut d, FIXTURE);
-        settled(&mut d);
-        let start = std::time::Instant::now();
-        d.open_link("https://example.com", None, true).unwrap();
-        took.push(start.elapsed());
-        let front = d.screen().ok().and_then(|s| presto::ios::front_app(&s).map(String::from));
-        assert_eq!(front.as_deref(), Some("com.apple.mobilesafari"), "openLink took {took:?}");
-    }
     fresh(&mut d, FIXTURE);
-    println!("WEB LINK took {took:?}");
-    assert!(took.iter().min() < Some(&Duration::from_secs(5)), "openLink took {took:?}");
+    settled(&mut d);
+    assert_eq!(d.front_package().unwrap().as_deref(), Some(FIXTURE));
+    let start = std::time::Instant::now();
+    d.open_link("https://example.com", None, true).unwrap();
+    println!("WEB LINK took {:?}", start.elapsed());
+    let said = d.front_package().unwrap();
+    let front = d.screen().ok().and_then(|s| presto::ios::front_app(&s).map(String::from));
+    fresh(&mut d, FIXTURE);
+    assert_eq!(said.as_deref(), Some("com.apple.mobilesafari"), "the app in front, by the agent's word");
+    assert_eq!(front.as_deref(), Some("com.apple.mobilesafari"), "the screen read next");
 }
 
 #[test]
