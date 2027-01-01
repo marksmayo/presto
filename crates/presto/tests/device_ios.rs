@@ -1960,3 +1960,38 @@ fn typing_into_an_empty_field_waits_for_its_echo_not_half_a_second() {
     // 700 ms and more); a first key's echo comes in ~100-200 ms.
     assert!(medians.iter().all(|(_, ms)| *ms < 450), "median typing times (ms): {medians:?}");
 }
+
+/// Prototype (PRESTO_PROTOTYPE=1): how far scrollUntilVisible's step drag moves a list, over and
+/// over. One that coasts on past a screen skips rows (a run of the `list` flow went by Row 60 so).
+/// Also whether the tree holds a row below the screen, which would have the scroll fling instead.
+#[test]
+fn prototype_how_far_a_step_drag_moves_a_list() {
+    if std::env::var_os("PRESTO_PROTOTYPE").is_none() {
+        return;
+    }
+    let Some(mut d) = device() else { return };
+    fresh(&mut d, FIXTURE);
+    tap_on(&mut d, "Long list");
+    wait_for(&mut d, "Row 1", 10).expect("the list");
+    let s = d.screen().unwrap();
+    let (w, h) = (s.width, s.height);
+    let (low, high) = ((w / 2, h * 75 / 100), (w / 2, h * 20 / 100));
+    let mut rows = vec![];
+    let mut below = 0;
+    let mut at = first_row(&s).unwrap();
+    for i in 0..120 {
+        // Ten steps down, ten back up: clear of the list's end.
+        let down = i % 20 < 10;
+        let (from, to) = if down { (low, high) } else { (high, low) };
+        d.swipe(from, to, 50, Lift::Cancel).unwrap();
+        d.settle(Duration::from_millis(300), Duration::from_secs(10)).unwrap();
+        let s = d.screen().unwrap();
+        below += usize::from(s.elements.iter().any(|e| e.bounds.top >= h));
+        let now = first_row(&s).unwrap();
+        rows.push(now.abs_diff(at));
+        at = now;
+    }
+    let mut sorted = rows.clone();
+    sorted.sort_unstable();
+    println!("PROTOTYPE step drags: median {} rows, most {}, screens with a row below {below}; each: {rows:?}", sorted[60], sorted[119]);
+}
