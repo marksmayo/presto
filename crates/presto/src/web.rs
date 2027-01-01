@@ -1749,7 +1749,8 @@ fn android_chrome(serial: Option<&str>) -> Result<WebDevice> {
     let link = AndroidLink { adb, wire, stop: CHROME_STOP.to_string(), forward: port, reversed: Vec::new() };
     let mut d = when_listening(LOAD_TIMEOUT, &serial, &|| WebDevice::attach(&format!("ws://127.0.0.1:{port}/devtools/browser")))?;
     d.android = Some(link);
-    d.clock = clock;
+    d.clock = clock.filter(|_| std::env::var("PROBE_NOCLOCK").is_err());
+    println!("CLOCK {clock:?}");
     d.batched_drags = false;
     // Chrome there can drop input for seconds after a load (see `confirm_input`).
     d.confirm_input = true;
