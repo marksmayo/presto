@@ -20,8 +20,8 @@ change behaviour).
 
 ### Fixed
 
-- Web: a swipe in a Chrome presto starts scrolls as far as the finger went. On a busy Mac, about
-  one in fifty ended up to 67 px short or long.
+- Web: a swipe in a Chrome presto starts scrolls as far as the finger went. On a busy Mac, and in
+  Chrome on an Android emulator, about one in fifty ended up to 67 px short or long.
 
 ### Security
 
