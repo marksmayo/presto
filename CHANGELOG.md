@@ -23,6 +23,11 @@ change behaviour).
 
 ### Fixed
 
+- iOS: a swipe back from the screen's edge is waited for as the page change it is, and a screen that
+  has stopped is no longer taken for one still changing. A swipe back in Settings is about a second
+  quicker.
+- iOS: `scrollUntilVisible` no longer flings a native list that stopped with a row ending right at the
+  screen's edge, which carried it past the row it was looking for.
 - Web: a swipe in a Chrome presto starts scrolls as far as the finger went. On a busy Mac, and in
   Chrome on an Android emulator, about one in fifty ended up to 67 px short or long.
 - Web: a swipe Chrome is late to take (a machine with no time for it) is no longer taken for a flick
