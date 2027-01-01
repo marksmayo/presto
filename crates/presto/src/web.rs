@@ -1673,8 +1673,9 @@ fn android_browser(var: Option<&str>) -> Result<String> {
 /// both read /data/local/tmp/chrome-command-line then), stopped, and started on a blank page.
 /// Any step failing stops the rest, as the shell fails.
 fn chrome_start(pkg: &str) -> String {
+    let probe = std::env::var("PROBE_FLAGS").unwrap_or_default();
     format!(
-        "echo '_ --disable-fre --no-default-browser-check --no-first-run --allow-pre-commit-input --disable-field-trial-config' > /data/local/tmp/chrome-command-line \
+        "echo '_ --disable-fre --no-default-browser-check --no-first-run --allow-pre-commit-input --disable-field-trial-config{probe}' > /data/local/tmp/chrome-command-line \
          && am set-debug-app --persistent {pkg} \
          && am force-stop {pkg} \
          && am start -n {pkg}/com.google.android.apps.chrome.Main -d about:blank"
