@@ -178,7 +178,7 @@ mod replacing {
         let (o, exe, _home) = update(release.path(), &[]);
         assert!(o.status.success());
         assert!(String::from_utf8_lossy(&o.stdout).contains("up to date"));
-        assert!(says(&exe).starts_with("presto 0.1"), "{}", says(&exe));
+        assert!(says(&exe).starts_with(concat!("presto ", env!("CARGO_PKG_VERSION"), " ")), "{}", says(&exe));
     }
 
     #[test]

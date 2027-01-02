@@ -777,3 +777,16 @@ mod win {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::clean;
+
+    #[test]
+    fn what_wsl_says_of_its_own_is_left_out_of_a_tools_output() {
+        // WSL's notices are UTF-16 read as bytes (a NUL after each letter), and systemd warns.
+        let notice: String = "wsl: networkingMode is not supported\n".chars().flat_map(|c| [c, '\0']).collect();
+        let text = format!("{notice}wsl: Failed to start the systemd user session\n1/1 Flow Passed\n\nin 3 s\n");
+        assert_eq!(clean(&text), "1/1 Flow Passed\n\nin 3 s");
+    }
+}

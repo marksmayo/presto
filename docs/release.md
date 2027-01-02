@@ -5,7 +5,8 @@ be. Everything here is read from the files named; if one changes, update this pa
 
 ## Cutting a release
 
-1. Set the workspace `version` in `Cargo.toml`.
+1. Set the workspace `version` in `Cargo.toml`, and give the changelog's unreleased entries that
+   version and the date (`crates/presto/tests/release_targets.rs` fails until they agree).
 2. Push a tag `v<version>` (for example `v0.1.0`). The `release` workflow
    (`.github/workflows/release.yml`) runs on any `v*` tag.
 3. Or start the workflow by hand (`workflow_dispatch`) with the tag. By default that creates a

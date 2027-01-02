@@ -284,3 +284,12 @@ fn getting_started_lists_every_release_target() {
     }
     assert!(!doc.contains("Apple silicon)**") && !doc.contains("are `x86_64-unknown-linux-musl`, `aarch64-apple-darwin` and"), "the install section still says three targets");
 }
+
+/// A release says what is in it: the version in Cargo.toml is the changelog's newest, dated.
+#[test]
+fn the_changelog_describes_the_version_to_be_released() {
+    let log = read("CHANGELOG.md");
+    let newest = log.lines().filter(|l| l.starts_with("## [")).find(|l| !l.starts_with("## [Unreleased]")).expect("a version");
+    let date = newest.strip_prefix(&format!("## [{}] - ", env!("CARGO_PKG_VERSION"))).unwrap_or_else(|| panic!("the newest version in CHANGELOG.md is {newest:?}, Cargo.toml's {}", env!("CARGO_PKG_VERSION")));
+    assert!(date.len() == 10 && date.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }), "{newest:?}");
+}
