@@ -398,6 +398,21 @@ fn accessibility_events_come_to_the_main_thread_without_a_thread_of_their_own() 
     assert_eq!(r["changed"], true, "the settle heard the key's events: {r}");
 }
 
+/// Whether any of these drags of `ms` took less than its moves and the rest on the target after
+/// them (Input.HOLD_MS). Each against its own time, not a long one against a short one: a busy
+/// emulator is late to take a lift, and where that slowed all the short ones, the long ones,
+/// on time, were taken for cut short. (2 ms for the two clocks' rounding.)
+fn cut_short(ms: u64, took: &[u64]) -> bool {
+    took.iter().any(|t| t + 2 < ms + 80)
+}
+
+#[test]
+fn a_drag_is_cut_short_by_its_own_time_not_by_how_slow_the_others_were() {
+    // As an Android 16 emulator took them (2 Jan 2027).
+    assert!(!cut_short(1000, &[1141, 1091, 1110]) && !cut_short(200, &[659, 432, 418]));
+    assert!(cut_short(1000, &[1141, 1060, 1110]), "one of them ended early");
+}
+
 #[test]
 fn a_drag_takes_the_time_it_was_given() {
     // Its moves keep to the clock: a sleep of the step's length before each one ran late by
@@ -421,7 +436,7 @@ fn a_drag_takes_the_time_it_was_given() {
         // What both share (the rest on the target, the lift the app is waited for) cancels out.
         let extra = *long.iter().min().unwrap() as i64 - *short.iter().min().unwrap() as i64;
         // Never shorter: a drag cut short is a fling.
-        assert!(extra >= 700, "a 1000 ms drag took only {extra} ms more than a 200 ms one: {long:?} vs {short:?}");
+        assert!(!cut_short(1000, &long) && !cut_short(200, &short), "a drag ended early: 1000 ms ones took {long:?}, 200 ms ones {short:?}");
         held(extra <= 800 + 60, format!("a 1000 ms drag took {extra} ms more than a 200 ms one: {long:?} vs {short:?}"))
     });
 }
