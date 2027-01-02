@@ -30,6 +30,21 @@ pub fn private_dir(path: &Path) -> io::Result<()> {
     b.create(path)
 }
 
+/// Whether the folder at `path` holds only what this user put there: a folder (not a link to
+/// one), this user's, that no one else may write in. (Windows: the temp folder is the user's own.)
+pub fn users_own(path: &Path) -> bool {
+    let Ok(m) = std::fs::symlink_metadata(path) else { return false };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: asks for this process's own user number.
+        let me = unsafe { libc::geteuid() };
+        m.is_dir() && m.uid() == me && m.mode() & 0o022 == 0
+    }
+    #[cfg(not(unix))]
+    m.is_dir()
+}
+
 /// A token for an agent's port or the session server: 128 bits from the operating system's
 /// random source, as 32 hex digits. (The system call is `getrandom`-like: /dev/urandom on
 /// Unix, BCryptGenRandom on Windows.) Only when that source fails is it mixed from the hasher's

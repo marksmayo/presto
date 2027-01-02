@@ -243,7 +243,7 @@
   const tagged = (id) => {
     const el = document.getElementById(id);
     if (el && inView(el)) return true;
-    for (const e of document.querySelectorAll('[data-testid="' + CSS.escape(id) + '"]')) if (!e.id && inView(e)) return true;
+    for (const e of document.querySelectorAll('[data-testid="' + CSS.escape(id) + '"]')) if (!e.getAttribute('id') && inView(e)) return true;
     return false;
   };
   // A settle's wait, in the page: resolves with [state, still] once the page has been still
