@@ -293,3 +293,24 @@ fn the_changelog_describes_the_version_to_be_released() {
     let date = newest.strip_prefix(&format!("## [{}] - ", env!("CARGO_PKG_VERSION"))).unwrap_or_else(|| panic!("the newest version in CHANGELOG.md is {newest:?}, Cargo.toml's {}", env!("CARGO_PKG_VERSION")));
     assert!(date.len() == 10 && date.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }), "{newest:?}");
 }
+
+#[test]
+fn the_tag_that_publishing_a_draft_makes_does_not_release_again() {
+    // Publishing 0.2.0's draft made its tag, and the tag's push started the whole release over,
+    // six builds and all, to fail at the end on a release that was there.
+    let yml = read(".github/workflows/release.yml");
+    let job = |name: &str| {
+        let rest = yml.split(&format!("\n  {name}:\n")).nth(1).unwrap_or_else(|| panic!("a {name} job"));
+        rest.lines().take_while(|l| l.is_empty() || l.starts_with("    ")).collect::<Vec<_>>().join("\n")
+    };
+    let gate = job("gate");
+    assert!(gate.contains("repos/$GITHUB_REPOSITORY/releases/tags/$TAG") && gate.contains("already: ${{ steps.released.outputs.already }}"), "{gate}");
+    // Only for a pushed tag: a rehearsal by hand may name a version that is out.
+    assert!(gate.contains("if: github.event_name == 'push'"), "{gate}");
+    // The jobs that start the work; what waits for them is skipped with them.
+    for name in ["agent", "notices", "sbom"] {
+        assert!(job(name).contains("    if: needs.gate.outputs.already != 'true'"), "{name}");
+    }
+    // `always()` or the like would run one all the same.
+    assert!(!yml.contains("always()") && !yml.contains("!cancelled()"));
+}

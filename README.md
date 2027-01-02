@@ -1,15 +1,50 @@
 # Presto
 
-[![CI](https://github.com/marksmayo/presto/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/marksmayo/presto/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/marksmayo/presto)](https://github.com/marksmayo/presto/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/marksmayo/presto/total)](https://github.com/marksmayo/presto/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-2021-orange.svg?logo=rust)](https://www.rust-lang.org)
-[![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Web-lightgrey.svg)](#benchmark)
 [![Maestro compatible](https://img.shields.io/badge/flows-Maestro%20compatible-6f42c1.svg)](https://github.com/mobile-dev-inc/maestro)
+[![MCP server](https://img.shields.io/badge/MCP-server%20built%20in-6f42c1.svg)](#for-ai-agents-presto-mcp)
+
+[![Runs on Windows, macOS and Linux](https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f.svg)](#where-it-runs-and-what-it-tests)
+[![Android 11 and later](https://img.shields.io/badge/Android-11%2B-3ddc84.svg?logo=android&logoColor=white)](docs/supported-versions.md)
+[![iOS 16 and later](https://img.shields.io/badge/iOS-16%2B-000000.svg?logo=apple&logoColor=white)](docs/supported-versions.md)
+[![Chrome, Firefox and Safari](https://img.shields.io/badge/web-Chrome%20%7C%20Firefox%20%7C%20Safari-4285f4.svg)](docs/supported-versions.md)
+
+[![CI](https://github.com/marksmayo/presto/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/marksmayo/presto/actions/workflows/ci.yml)
+[![Web tests](https://github.com/marksmayo/presto/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/marksmayo/presto/actions/workflows/web.yml)
+[![iOS tests](https://github.com/marksmayo/presto/actions/workflows/ios.yml/badge.svg?branch=main)](https://github.com/marksmayo/presto/actions/workflows/ios.yml)
+[![Supply chain](https://github.com/marksmayo/presto/actions/workflows/supply-chain.yml/badge.svg?branch=main)](https://github.com/marksmayo/presto/actions/workflows/supply-chain.yml)
+[![Line coverage](https://img.shields.io/badge/coverage-%E2%89%A5%2097.5%25-brightgreen.svg)](.github/coverage-floor)
+[![Tests](https://img.shields.io/badge/tests-2%2C200%20tests-brightgreen.svg)](#tests)
 [![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/marksmayo/presto?utm_source=badge)
 
-A 2.0 MB, Maestro-compatible end-to-end test runner for Android, iOS, and Chrome, written in Rust.
+[![Rust: lines of code](https://img.shields.io/badge/Rust-62.5k%20lines-b7410e.svg?logo=rust&logoColor=white)](crates)
+[![JavaScript: lines of code](https://img.shields.io/badge/JavaScript-6.4k%20lines-b59b00.svg?logo=javascript&logoColor=white)](bench/web)
+[![Swift: lines of code](https://img.shields.io/badge/Swift-3.1k%20lines-f05138.svg?logo=swift&logoColor=white)](agent/ios)
+[![Java: lines of code](https://img.shields.io/badge/Java-2.9k%20lines-e76f00.svg?logo=openjdk&logoColor=white)](agent/android)
+[![TypeScript: lines of code](https://img.shields.io/badge/TypeScript-1.9k%20lines-3178c6.svg?logo=typescript&logoColor=white)](bench/e2e)
+[![Kotlin: lines of code](https://img.shields.io/badge/Kotlin-1.4k%20lines-7f52ff.svg?logo=kotlin&logoColor=white)](bench/uiautomator)
+[![Shell: lines of code](https://img.shields.io/badge/Shell-950%20lines-4eaa25.svg?logo=gnubash&logoColor=white)](bench/ci)
+[![Python: lines of code](https://img.shields.io/badge/Python-600%20lines-3776ab.svg?logo=python&logoColor=white)](bench/ci)
+[![PowerShell: lines of code](https://img.shields.io/badge/PowerShell-240%20lines-5391fe.svg)](bench/ci)
+
+A 2.0 MB, Maestro-compatible end-to-end test runner, written in Rust. **It runs on Windows, macOS and
+Linux, and tests apps on Android and iOS and web pages in Chrome, Firefox and Safari.**
 One binary with its device agents built in—waiting for the app to settle instead of sleeping on the
 clock, and reading the accessibility/DOM tree without screenshots.
+
+### Where it runs, and what it tests
+
+| Your computer | Android | Chrome | Firefox | iOS simulator | Safari |
+|---|:---:|:---:|:---:|:---:|:---:|
+| **Windows** | ✅ | ✅ | ✅ | — | — |
+| **macOS** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Linux** | ✅ | ✅ | ✅ | — | — |
+
+There is a native build for x86_64 and arm64 of each. Apple's simulator and Safari exist only on a Mac,
+so those need one (with Xcode, for iOS); real iPhones are not supported yet. Which versions are tested:
+[supported versions](docs/supported-versions.md).
 
 ### At a glance (Android on Linux CI, median of 5 runs)
 
@@ -94,8 +129,9 @@ JUnit / HTML / JSON / Allure reports, videos, variable values masked in reports,
 devices, and a restart of the device agent if it dies mid-run. `bench/features.json` lists every feature, against maestro-runner and
 speedrun, with the reason behind each partial or missing one.
 
-Android devices and emulators (Android 11 or later), iOS simulators (`--platform ios`, on a Mac with Xcode; not real
-iPhones yet), and web pages in Chrome (`--platform web`, headless unless `--headed`). Runs on Windows (natively), Linux and macOS. On iOS, what a simulator does not
+From Windows (natively), macOS or Linux: Android devices and emulators (Android 11 or later), and web
+pages in Chrome or Firefox (`--platform web`, headless unless `--headed`). From a Mac, also iOS
+simulators (`--platform ios`, with Xcode; not real iPhones yet) and Safari. On iOS, what a simulator does not
 have is not supported, as in Maestro: airplane mode, the Back key, the volume keys; the camera and
 notification permissions are the app's to ask for (simctl cannot set them).
 

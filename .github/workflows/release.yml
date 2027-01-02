@@ -46,11 +46,25 @@ jobs:
     permissions:
       contents: read
       checks: read # the check runs of the commit
+    outputs:
+      already: ${{ steps.released.outputs.already }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # main's history, for the ancestry check
           persist-credentials: false
+      # Publishing a draft makes its tag, and the tag's push starts this workflow: the release is
+      # there already, and nothing is built for it again. (A draft does not answer to its tag.)
+      - name: Is it released already
+        id: released
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .html_url; then
+            echo "$TAG is released already: nothing to do"
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,6 +94,7 @@ jobs:
   # or the APK that Windows builds embed instead (build.rs, cfg instrument).
   agent:
     needs: gate
+    if: needs.gate.outputs.already != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -254,6 +269,7 @@ jobs:
   # word lists: each archive carries the result next to the binary.
   notices:
     needs: gate
+    if: needs.gate.outputs.already != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -273,6 +289,7 @@ jobs:
 
   sbom:
     needs: gate
+    if: needs.gate.outputs.already != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
