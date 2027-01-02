@@ -28,7 +28,8 @@ fn double_quoted(v: &str) -> String {
     let mut from = 0;
     while let Some(at) = v[from..].find('"').map(|i| from + i) {
         if !v[..at].ends_with('\\') {
-            return v[..at].replace("\\\"", "\"");
+            // Most values have no `\"`, and are not searched for one again.
+            return if from == 0 { v[..at].to_string() } else { v[..at].replace("\\\"", "\"") };
         }
         from = at + 1;
     }
