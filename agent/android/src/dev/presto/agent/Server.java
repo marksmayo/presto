@@ -68,8 +68,8 @@ final class Server {
         while (true) {
             try (Socket s = ss.accept()) {
                 serve(s);
-            } catch (IOException e) {
-                // the host went away; wait for the next one
+            } catch (IOException | RuntimeException e) {
+                // the host went away, or it was not the host (junk); wait for the next one
             } finally {
                 if (location != null) location.reset();
             }

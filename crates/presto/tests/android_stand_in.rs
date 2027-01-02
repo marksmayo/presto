@@ -562,11 +562,10 @@ fn an_agent_lost_mid_request_is_started_again_and_a_failed_restart_says_so() {
     assert!(e.contains("restarting the agent failed"), "{e}");
 }
 
-#[test]
-fn typing_sent_again_to_a_restarted_agent_goes_on_from_what_the_field_shows() {
-    // An agent lost partway through typing may have typed some of the keys: the request sent
-    // again as it was typed those twice ("ssneaker"). It goes again to resume, and the new agent
-    // types only what the field does not show yet.
+/// A device whose agent goes away at its first request (`last_words`: what it still sends) and is
+/// started again, and the requests the new agent gets.
+fn with_an_agent_soon_lost(last_words: &'static [u8]) -> (AndroidDevice, Arc<Mutex<Vec<Value>>>) {
+    use std::io::Write;
     let fresh = TcpListener::bind("127.0.0.1:0").unwrap();
     let again = fresh.local_addr().unwrap();
     let resent = Arc::new(Mutex::new(Vec::new()));
@@ -576,29 +575,76 @@ fn typing_sent_again_to_a_restarted_agent_goes_on_from_what_the_field_shows() {
         let _hello = read_frame(&mut s).unwrap();
         while let Ok(req) = read_frame(&mut s) {
             log.lock().unwrap().push(req);
-            if write_frame(&mut s, &json!({"ok": true, "seq": 1, "status": 0, "changed": true})).is_err() {
+            let mut reply = screen(1);
+            reply["status"] = json!(0);
+            reply["changed"] = json!(true);
+            if write_frame(&mut s, &reply).is_err() {
                 return;
             }
         }
     });
-    // The first agent goes away while it types.
     let lost = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = lost.local_addr().unwrap();
     thread::spawn(move || {
         let (mut s, _) = lost.accept().unwrap();
+        drop(lost);
         let _hello = read_frame(&mut s).unwrap();
-        let _typing = read_frame(&mut s).unwrap();
+        let _asked = read_frame(&mut s).unwrap();
+        s.write_all(last_words).unwrap();
     });
     let client = AgentClient::connect(addr, "t").unwrap();
     let agent = AndroidAgent::stand_in_restarting(client, Display { width: 1080, height: 2400, rotation: 0, sdk: 34 }, again, "t");
-    let mut d = AndroidDevice::stand_in(agent);
+    (AndroidDevice::stand_in(agent), resent)
+}
+
+/// "sneaker" typed and settled on as the agent goes away: what the new one is sent.
+fn typed_while_the_agent_is_lost(last_words: &'static [u8], then_reads: bool) -> Vec<Value> {
+    let (mut d, resent) = with_an_agent_soon_lost(last_words);
+    d.next_step_reads(then_reads);
     d.input_text("sneaker").unwrap();
     d.settle(Duration::from_millis(100), Duration::from_secs(1)).unwrap();
     let resent = resent.lock().unwrap().clone();
-    assert_eq!((&resent[0]["op"], &resent[0]["text"]), (&json!("type"), &json!("sneaker")), "{resent:?}");
-    assert_eq!(resent[0]["resume"], true, "{resent:?}");
-    // The settle that went with it goes again with it.
-    assert_eq!(resent[0]["then"]["op"], "settle", "{resent:?}");
+    resent
+}
+
+#[test]
+fn typing_sent_again_to_a_restarted_agent_goes_on_from_what_the_field_shows() {
+    // An agent lost partway through typing may have typed some of the keys: the request sent
+    // again as it was typed those twice ("ssneaker"). It goes again to resume, and the new agent
+    // types only what the field does not show yet. So too when the next step reads the screen
+    // (the settle brings it back, and the reply is parsed another way).
+    for then_reads in [false, true] {
+        let resent = typed_while_the_agent_is_lost(b"", then_reads);
+        assert_eq!((&resent[0]["op"], &resent[0]["text"]), (&json!("type"), &json!("sneaker")), "{resent:?}");
+        assert_eq!(resent[0]["resume"], true, "{resent:?}");
+        // The settle that went with it goes again with it.
+        assert_eq!(resent[0]["then"]["op"], "settle", "{resent:?}");
+    }
+}
+
+/// The start of a reply that never ends.
+const CUT_SHORT: &[u8] = b"\x00\x00\x00\x64{\"ok\":";
+
+#[test]
+fn a_read_or_typing_whose_reply_is_cut_short_is_asked_of_the_agent_started_again() {
+    let resent = typed_while_the_agent_is_lost(CUT_SHORT, false);
+    assert_eq!((&resent[0]["op"], &resent[0]["resume"]), (&json!("type"), &json!(true)), "{resent:?}");
+    let (mut d, resent) = with_an_agent_soon_lost(CUT_SHORT);
+    d.screen().unwrap();
+    assert_eq!(resent.lock().unwrap()[0]["op"], "screen");
+}
+
+#[test]
+fn a_tap_whose_reply_is_cut_short_is_not_made_twice() {
+    // The reply had begun, so the tap was made: sent again, it would press "Buy" a second time.
+    let (mut d, resent) = with_an_agent_soon_lost(CUT_SHORT);
+    let done = d.tap(10, 20).and_then(|()| d.settle(Duration::from_millis(100), Duration::from_secs(1)));
+    let e = format!("{:#}", done.expect_err("what the tap did is not known"));
+    assert!(e.contains("closed the connection 6 bytes into a 100-byte frame"), "{e}");
+    // The next step finds the agent gone and has it started again.
+    d.screen().unwrap();
+    let ops: Vec<Value> = resent.lock().unwrap().iter().map(|r| r["op"].clone()).collect();
+    assert_eq!(ops, ["screen"]);
 }
 
 #[test]

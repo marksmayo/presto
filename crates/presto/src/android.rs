@@ -159,12 +159,17 @@ pub const ADB_RUN_TIMEOUT: Duration = Duration::from_secs(600);
 pub fn run_bounded(cmd: Command, args: &[&str], limit: Duration) -> Result<String> {
     let out = output_bounded(cmd, limit).map_err(|e| {
         if e.kind() == std::io::ErrorKind::TimedOut {
-            anyhow::anyhow!("adb {} did not finish in {} s and was stopped", args.join(" "), limit.as_secs_f64())
+            unfinished(args, limit)
         } else {
             anyhow::Error::new(e).context("running adb")
         }
     })?;
     adb_result(args, out.status.success(), &out.stdout, &out.stderr)
+}
+
+/// The error of adb with `args` still running after `limit`.
+fn unfinished(args: &[&str], limit: Duration) -> anyhow::Error {
+    anyhow!("adb {} did not finish in {} s and was stopped", args.join(" "), limit.as_secs_f64())
 }
 
 /// Serials of the devices adb can use now (state `device`).
@@ -223,7 +228,9 @@ impl Adb {
     pub fn call_via(&self, wire: &crate::adb_wire::AdbWire, args: &[&str], spawn: &dyn Fn(&[&str]) -> Result<String>) -> Result<String> {
         match wire.adb(&self.serial, args) {
             Some(Ok(out)) => adb_result(args, out.success, &out.stdout, &out.stderr),
-            _ => spawn(args),
+            // Not run again through adb, which would wait on the frozen device as long once more.
+            Some(Err(e)) => e.downcast_ref::<crate::adb_wire::Unfinished>().map_or_else(|| spawn(args), |u| Err(unfinished(args, u.0))),
+            None => spawn(args),
         }
     }
 
@@ -398,6 +405,7 @@ impl AndroidAgent {
 
         if let Some(mut side) = side {
             // Its output to its end: the shell has exited, the settings are written.
+            side.set_read_timeout(Some(ADB_RUN_TIMEOUT))?;
             std::io::Read::read_to_end(&mut side, &mut Vec::new()).context("turning animations off")?;
         }
         // A port someone else holds: let adb pick one.

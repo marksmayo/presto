@@ -26,6 +26,10 @@ public final class PaceCheck {
             } else if (a.startsWith("focus:")) {
                 String[] p = a.substring(6).split(":");
                 System.out.println(Pace.canType(p[0].equals("editable"), p[0].equals("webview"), Long.parseLong(p[1])));
+            } else if (a.startsWith("send:")) {
+                // send:<keys in this send>:<keys a send takes>:<whether a key types what is next>
+                String[] p = a.substring(5).split(":");
+                System.out.println(Pace.endsSend(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Boolean.parseBoolean(p[2])));
             } else if (a.startsWith("echo:")) {
                 String[] p = a.substring(5).split("\\|", -1);
                 System.out.println(echo(p[0], p[1], p[2].split(",")));

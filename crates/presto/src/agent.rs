@@ -41,6 +41,21 @@ pub fn read_frame(r: &mut impl Read) -> Result<Value> {
     Ok(serde_json::from_slice(&read_body(r)?)?)
 }
 
+/// A reply the agent began and did not end: it is gone, and it had done what it was asked.
+#[derive(Debug)]
+pub struct CutShort {
+    got: usize,
+    of: usize,
+}
+
+impl std::fmt::Display for CutShort {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "the agent closed the connection {} bytes into a {}-byte frame", self.got, self.of)
+    }
+}
+
+impl std::error::Error for CutShort {}
+
 /// One frame's bytes.
 pub fn read_body(r: &mut impl Read) -> Result<Vec<u8>> {
     read_body_into(r, Vec::new())
@@ -59,7 +74,7 @@ fn read_body_into(r: &mut impl Read, mut body: Vec<u8>) -> Result<Vec<u8>> {
     body.reserve(len);
     r.take(len as u64).read_to_end(&mut body)?;
     if body.len() < len {
-        bail!("the agent closed the connection {} bytes into a {len}-byte frame", body.len());
+        return Err(CutShort { got: body.len(), of: len }.into());
     }
     Ok(body)
 }

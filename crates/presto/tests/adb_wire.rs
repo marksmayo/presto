@@ -389,3 +389,41 @@ fn a_garbled_port_after_a_forward_is_an_error() {
     let (port, _s) = fake_server(vec![("host-serial:", b"OKAYOKAYzzzz".to_vec())], 1);
     assert!(AdbWire::at(port).adb("emulator-5554", &["forward", "tcp:0", "localabstract:x"]).unwrap().is_err());
 }
+
+/// An adb server whose device takes a shell command and never says another word.
+fn silent_server() -> u16 {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let mut open = Vec::new();
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            for _ in 0..2 {
+                let mut len = [0u8; 4];
+                s.read_exact(&mut len).unwrap();
+                let mut req = vec![0u8; usize::from_str_radix(std::str::from_utf8(&len).unwrap(), 16).unwrap()];
+                s.read_exact(&mut req).unwrap();
+                s.write_all(b"OKAY").unwrap();
+            }
+            open.push(s);
+        }
+    });
+    port
+}
+
+#[test]
+fn a_device_that_freezes_in_a_shell_command_is_an_error_at_the_limit_not_a_hang() {
+    let limit = std::time::Duration::from_millis(200);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let wire = AdbWire::at(silent_server()).within(limit);
+        let e = wire.adb("emulator-5554", &["shell", "id"]).unwrap().unwrap_err();
+        assert_eq!(e.to_string(), "the command did not finish in 0.2 s");
+        let adb = presto::android::Adb::new("emulator-5554");
+        // Nor is the command run again through adb, to wait as long once more.
+        let e = adb.call_via(&wire, &["shell", "pm clear a"], &|a| panic!("adb started: {a:?}")).unwrap_err();
+        let _ = tx.send(e.to_string());
+    });
+    let e = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("no answer: it waits forever");
+    assert_eq!(e, "adb shell pm clear a did not finish in 0.2 s and was stopped");
+}

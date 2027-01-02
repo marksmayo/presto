@@ -102,6 +102,14 @@ fn typing_goes_in_chunks_as_large_as_the_measured_pace_allows() {
 }
 
 #[test]
+fn a_send_of_keys_ends_before_a_character_no_key_types() {
+    // "hello wörld": the ö is put into the field's text as it reads just then, so the keys sent
+    // ahead of it are waited for first, or setting the text dropped those still on their way.
+    let Some(got) = pace(&["send:3:16:true", "send:3:16:false", "send:16:16:true"]) else { return };
+    assert_eq!(got, ["false", "true", "true"]);
+}
+
+#[test]
 fn a_settle_asked_for_a_longer_quiet_is_not_ended_sooner_by_the_endless_animation_rule() {
     // That rule (what is on screen holds still over three reads, 80 ms apart) starts 300 ms into a
     // settle with the usual 80 ms of quiet. A drag waiting for its page to snap asks for 300 ms:
@@ -212,4 +220,17 @@ fn typing_starts_once_a_field_has_input_focus_and_a_web_views_field_soon_after_t
     // so 200 ms after, not the 2 s a native field that has not taken focus yet is given.
     let Some(got) = pace(&["focus:editable:0", "focus:webview:0", "focus:webview:199", "focus:webview:200", "focus:none:1999", "focus:none:2000"]) else { return };
     assert_eq!(got, ["true", "false", "false", "true", "false", "true"]);
+}
+
+// A first frame that is no JSON throws more than an IOException, and the agent ended: any app on
+// the device could stop a run so, without the token. (Its loop needs a device's UiAutomation:
+// this reads the source, the instrumentation's too.)
+#[test]
+fn a_connection_that_sends_junk_does_not_end_the_agent() {
+    let android = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agent/android");
+    for dir in ["src", "instr"] {
+        let server = std::fs::read_to_string(android.join(dir).join("dev/presto/agent/Server.java")).unwrap();
+        let after = server.split("                serve(s);\n").nth(1).expect("the accept loop").lines().next().unwrap().trim();
+        assert_eq!(after, "} catch (IOException | RuntimeException e) {", "{dir}");
+    }
 }

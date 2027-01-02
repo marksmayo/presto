@@ -6,7 +6,7 @@
 use crate::android::{android_permissions, runtime_permissions, ungranted_runtime_permissions, Adb, AndroidAgent};
 use crate::device::{Device, Key, LaunchOptions, Lift, Orientation, Settled};
 use crate::screen::{ScreenReply, ScreenTree, WINDOW_TYPE_IME};
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -250,8 +250,9 @@ const WIRE_PUSH_MAX: u64 = 16 * 1024 * 1024;
 fn side_shell(wire: &crate::adb_wire::AdbWire, adb: &Adb, cmd: &str) -> Result<String> {
     match wire.shell(&adb.serial, cmd) {
         Ok(mut s) => {
+            s.set_read_timeout(Some(wire.limit()))?;
             let mut out = Vec::new();
-            std::io::Read::read_to_end(&mut s, &mut out)?;
+            std::io::Read::read_to_end(&mut s, &mut out).with_context(|| format!("adb shell {cmd}"))?;
             Ok(String::from_utf8_lossy(&out).into_owned())
         }
         Err(_) => adb.shell(cmd),
@@ -288,6 +289,14 @@ fn action_done(action: &Value, reply: &Value) -> Result<()> {
         _ => {}
     }
     Ok(())
+}
+
+/// Whether `req` goes to a new agent after `e`: the one it was sent to is gone. One that had begun
+/// its reply had done it: then only what can be done twice is, a read or typing (see `resent`),
+/// and not a tap.
+fn goes_again(req: &Value, e: &anyhow::Error) -> bool {
+    let cut_short = e.chain().any(|c| c.is::<crate::agent::CutShort>());
+    agent_lost(e) || (cut_short && matches!(req["op"].as_str(), Some("screen" | "windows" | "settle" | "info" | "type")))
 }
 
 /// A request sent again to the agent started in place of a lost one. Typing goes on from what
@@ -601,7 +610,7 @@ impl AndroidDevice {
     /// started again and the request sent once more.
     fn call_now(&mut self, req: Value) -> Result<Value> {
         match self.call_once(req.clone()) {
-            Err(e) if agent_lost(&e) => {
+            Err(e) if goes_again(&req, &e) => {
                 if *TRACE {
                     eprintln!("[trace] agent lost ({e:#}): restarting it");
                 }
@@ -625,9 +634,9 @@ impl AndroidDevice {
         self.last_seq = None;
         let t = Instant::now();
         let r = match self.agent()?.client().call_raw(req) {
-            Err(e) if agent_lost(&e) => {
+            Err(e) if goes_again(req, &e) => {
                 self.agent()?.restart().map_err(|start| anyhow!("{e:#}; restarting the agent failed: {start:#}"))?;
-                self.agent()?.client().call_raw(req)
+                self.agent()?.client().call_raw(&resent(req.clone()))
             }
             r => r,
         };
@@ -662,7 +671,7 @@ impl AndroidDevice {
             Err(e) => format!("error: {e}"),
         };
         let mut req_s = req.to_string();
-        req_s.truncate(160);
+        req_s.truncate(req_s.floor_char_boundary(160));
         eprintln!("[trace] {:>7.1} ms {req_s} -> {summary}", t.elapsed().as_secs_f64() * 1000.0);
         r
     }
@@ -1405,6 +1414,29 @@ pub fn keycode(k: Key) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_side_shell_on_a_frozen_device_ends_at_the_limit() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let wire = crate::adb_wire::AdbWire::at(l.local_addr().unwrap().port()).within(Duration::from_millis(200));
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            for _ in 0..2 {
+                let mut len = [0u8; 4];
+                s.read_exact(&mut len).unwrap();
+                let mut req = vec![0u8; usize::from_str_radix(std::str::from_utf8(&len).unwrap(), 16).unwrap()];
+                s.read_exact(&mut req).unwrap();
+                s.write_all(b"OKAY").unwrap();
+            }
+            // The command taken, and not a word more for as long as presto would wait.
+            std::thread::sleep(Duration::from_secs(5));
+        });
+        let began = Instant::now();
+        let e = side_shell(&wire, &Adb::new("emulator-5554"), "pm grant a b").unwrap_err();
+        assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
+        assert!(e.to_string().contains("adb shell pm grant a b"), "{e:#}");
+    }
 
     #[test]
     fn a_launchs_trace_keeps_what_am_start_said_about_its_own_time() {
