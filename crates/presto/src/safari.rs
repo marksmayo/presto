@@ -514,7 +514,7 @@ impl Safari {
             // From here a failure drops the Safari, which stops the process.
             let mut s = Safari { driver: WebDriver::new(SocketAddr::from(([127, 0, 0, 1], port))), capabilities: Value::Null, process: Some(process) };
             match s.wait_ready(ready) {
-                Ok(()) => match s.driver.new_session(always_match.clone()) {
+                Ok(()) => match s.session_once_free(&always_match) {
                     Ok(capabilities) => {
                         mark(format_args!("session created"));
                         s.capabilities = capabilities;
@@ -541,6 +541,19 @@ impl Safari {
         Ok(s)
     }
 
+    /// A new session. Safari takes one at a time, and can hold the last one a moment after its
+    /// driver has stopped ("already paired with another WebDriver session"): asked again until
+    /// it lets go, for `PAIRED_WAIT` at most.
+    fn session_once_free(&mut self, always_match: &Value) -> Result<Value> {
+        let until = Instant::now() + PAIRED_WAIT;
+        loop {
+            match self.driver.new_session(always_match.clone()) {
+                Err(e) if e.to_string().contains("already paired") && Instant::now() < until => std::thread::sleep(Duration::from_millis(250)),
+                session => return session,
+            }
+        }
+    }
+
     /// Waits up to `ready` for the server to answer ready, while its process (if any) runs.
     fn wait_ready(&mut self, ready: Duration) -> Result<()> {
         let Safari { driver, process, .. } = self;
@@ -558,6 +571,9 @@ fn start_failed(e: &anyhow::Error) -> bool {
 
 /// The code of a session safaridriver could not make.
 const NOT_CREATED: &str = "session not created";
+
+/// How long a start waits for Safari to let go of its last session.
+const PAIRED_WAIT: Duration = Duration::from_secs(10);
 
 /// How many times a launch starts safaridriver before it gives up.
 const STARTS: usize = 2;
@@ -1112,6 +1128,25 @@ mod tests {
         assert!(rx[1].recv().unwrap().starts_with("GET /status "));
         assert!(rx[1].recv().unwrap().starts_with("POST /session "));
         assert!(rx[1].recv().unwrap().starts_with("DELETE /session/S2 "));
+    }
+
+    #[test]
+    fn a_safari_still_in_the_last_session_is_waited_for() {
+        // Safari takes one session at a time, and lets go of the last a moment after its driver
+        // has stopped: both starts were refused within seconds, and the next launch was not.
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let paired = || error(500, "session not created", "Could not create a session: The Safari instance is already paired with another WebDriver session.");
+        let s = Safari::start_with(
+            |port| {
+                stand_in_on(port, vec![ok(json!({"ready": true})), paired(), paired(), paired(), ok(json!({"sessionId": "S1", "capabilities": {"browserName": "Safari"}})), ok(Value::Null)]);
+                Ok(fake("1", &log, None))
+            },
+            desktop_capabilities(),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(s.capabilities["browserName"], "Safari");
+        assert_eq!(*log.lock().unwrap(), ["start 1"], "the same safaridriver, asked again");
     }
 
     #[test]

@@ -7,7 +7,7 @@ change behaviour).
 
 ## [Unreleased]
 
-## [0.2.0] - 2027-01-01
+## [0.2.0] - 2027-01-02
 
 Everything since 0.1.0. A version 0.1.1 was prepared on 21 December 2026 and never released: what it
 held is here.
@@ -78,6 +78,12 @@ held is here.
 
 ### Fixed
 
+- A Chrome that crashes as it starts is started once more; the run used to fail.
+- iOS: a link could be taken as opened while the app before it was still on the screen.
+- iOS: while a web link brings Safari forward, the screen is no longer read over and over for an "Open in"
+  prompt, which a web link does not raise.
+- Safari: a launch waits up to 10 s for Safari to let go of the last session, where a run started right
+  after another failed with "already paired with another WebDriver session".
 - iOS: a swipe back from the screen's edge is waited for as the page change it is, and a screen that
   has stopped is no longer taken for one still changing. A swipe back in Settings is about a second
   quicker.
