@@ -296,7 +296,10 @@ fn find_module(path: &str, from: &str, dirs: &[PathBuf]) -> String {
     let bases: Vec<PathBuf> = if !from.is_empty() { vec![PathBuf::from(from)] } else { dirs.to_vec() };
     let candidates = |base: &Path| {
         let p = base.join(path);
-        [p.clone(), p.with_extension("js"), p.join("index.js")]
+        // `.js` added, not put in place of what follows a dot (`./login.page`).
+        let mut js = p.clone();
+        js.as_mut_os_string().push(".js");
+        [p.clone(), js, p.join("index.js")]
     };
     // Read straight away: a folder or a missing file fails to read, so no stat first.
     for file in bases.iter().flat_map(|b| candidates(b)) {
@@ -317,10 +320,29 @@ fn http(method: String, url: String, headers: String, body: Option<String>, form
         return reply(0, "", Some("only http and https URLs"));
     }
     let mut c = Command::new("curl");
-    c.args(["-sS", "-L", "--proto", "=http,https", "--max-time", "300", "-X", &method, "-w", "\n%{http_code}"]);
+    c.args(["-sS", "-L", "--proto", "=http,https", "--max-time", "300", "-w", "\n%{http_code}"]);
     if let Ok(serde_json::Value::Object(h)) = serde_json::from_str::<serde_json::Value>(&headers) {
         for (k, v) in h {
             c.arg("-H").arg(format!("{k}: {}", v.as_str().map(str::to_string).unwrap_or(v.to_string())));
+        }
+    }
+    // A method named with -X is sent again after a redirect too: a POST sent on to a page (a login)
+    // asked for the page with POST. So it is named only where curl would send another by itself.
+    let form = form.as_deref().and_then(|f| serde_json::from_str(f).ok());
+    let sends = body.is_some() || form.is_some();
+    match method.to_ascii_uppercase().as_str() {
+        "POST" if sends => {}
+        // An empty body, with no type: curl would call it a form.
+        "POST" => {
+            c.args(["--data-binary", "", "-H", "Content-Type:"]);
+        }
+        "GET" if !sends => {}
+        // (-X HEAD would wait for the body the headers tell of.)
+        "HEAD" if !sends => {
+            c.arg("--head");
+        }
+        _ => {
+            c.args(["-X", &method]);
         }
     }
     // The body goes in on stdin: as an argument, a leading @ would make curl read that file.
@@ -329,11 +351,13 @@ fn http(method: String, url: String, headers: String, body: Option<String>, form
         c.args(["--data-binary", "@-"]);
     }
     // multipartForm: {field: "text"} or {field: {filePath, mediaType}}.
-    if let Some(serde_json::Value::Object(fields)) = form.as_deref().and_then(|f| serde_json::from_str(f).ok()) {
+    if let Some(serde_json::Value::Object(fields)) = form {
         for (name, v) in fields {
             match v.get("filePath").and_then(|p| p.as_str()) {
                 Some(path) => {
-                    let mut part = format!("{name}=@{}", base.join(path).to_string_lossy());
+                    // Quoted: curl reads a `;` or `,` in a bare name as the end of it.
+                    let file = base.join(path).to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+                    let mut part = format!("{name}=@\"{file}\"");
                     if let Some(t) = v.get("mediaType").and_then(|t| t.as_str()) {
                         part.push_str(&format!(";type={t}"));
                     }
@@ -357,6 +381,8 @@ fn http(method: String, url: String, headers: String, body: Option<String>, form
         Ok(out) => {
             let text = String::from_utf8_lossy(&out.stdout).to_string();
             let (body, code) = text.rsplit_once('\n').unwrap_or(("", &text));
+            // What curl gives for a HEAD is the headers, not a body.
+            let body = if method.eq_ignore_ascii_case("HEAD") { "" } else { body };
             reply(code.trim().parse().unwrap_or(0), body, (!out.status.success()).then_some("curl failed"))
         }
         Err(e) => reply(0, "", Some(&format!("curl: {e}"))),
