@@ -646,7 +646,7 @@ final class Handler {
         notes.append("look \(ms(started)) ms")
         // A field with no focus to read (Settings' search field in iOS 26's toolbar) by its
         // keyboard's height instead.
-        let field = appId + "|" + (look.field.isEmpty ? "keyboard \(Int(f.height))" : look.field)
+        let field = appId + "|" + (look.field.isEmpty ? "keyboard \(Handler.whole(f.height))" : look.field)
         // Touches through testmanagerd in screen points where they can be (an XCUICoordinate
         // gesture first looks the app up, and plays at XCTest's own pace); XCTest's otherwise.
         let touch = upright && Touch.available
@@ -1215,6 +1215,13 @@ final class Handler {
         w.nodes += 1
     }
 
+    /// A frame's number as a whole one. XCTest gives some elements a frame with no numbers in it
+    /// ({{inf, inf}, {0, 0}}), and `Int` of one ends the process: 0 then. Within what the host reads.
+    static func whole(_ v: CGFloat) -> Int {
+        guard v.isFinite else { return 0 }
+        return Int(min(max(v, CGFloat(Int32.min)), CGFloat(Int32.max)))
+    }
+
     /// A node as JSON, appended in place.
     private static func write(_ out: inout JSONOut, comma: Bool, depth: Int, window: Int, flags: Int, kind: [UInt8], frame f: CGRect,
                               text: String, desc: String, id: String, placeholder: String) {
@@ -1228,13 +1235,13 @@ final class Handler {
         out.raw(",\"k\":")
         out.bytes.append(contentsOf: kind)
         out.raw(",\"b\":[")
-        out.int(Int(f.minX.rounded()))
+        out.int(Handler.whole(f.minX.rounded()))
         out.raw(",")
-        out.int(Int(f.minY.rounded()))
+        out.int(Handler.whole(f.minY.rounded()))
         out.raw(",")
-        out.int(Int(f.maxX.rounded()))
+        out.int(Handler.whole(f.maxX.rounded()))
         out.raw(",")
-        out.int(Int(f.maxY.rounded()))
+        out.int(Handler.whole(f.maxY.rounded()))
         out.raw("]")
         if !text.isEmpty {
             out.raw(",\"t\":")
@@ -1662,10 +1669,10 @@ final class Handler {
         } else {
             h.combine("")
         }
-        h.combine(Int(f.minX))
-        h.combine(Int(f.minY))
-        h.combine(Int(f.width))
-        h.combine(Int(f.height))
+        h.combine(Handler.whole(f.minX))
+        h.combine(Handler.whole(f.minY))
+        h.combine(Handler.whole(f.width))
+        h.combine(Handler.whole(f.height))
         w.marks.append(Mark(id: MarkID(kind: kind, n: n), state: h.finalize()))
     }
 

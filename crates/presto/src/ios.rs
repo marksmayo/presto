@@ -281,7 +281,7 @@ fn stop_for_clear(udid: &str, app: &str) {
     let (sim_data, bundle) = (sim_data.canonicalize().unwrap_or(sim_data), bundle.canonicalize().ok());
     // (Not stopped only where the process table is read, a Mac: one statement.)
     let stop_it = must_stop(&sim_data, bundle.as_deref(), process_paths().as_deref());
-    if stop_it { stop() } else if tracing() { println!("    [ios] {app} has no process: not stopped") }
+    if stop_it { stop() } else if tracing() { crate::say!("    [ios] {app} has no process: not stopped") }
 }
 
 /// A simulator's own data folder, where it keeps its permission grants among the rest.
@@ -695,7 +695,7 @@ fn agent_xctestrun(saved: Option<&str>) -> Result<PathBuf> {
 
 /// How long the agent may take to start: xcodebuild installs and launches the test runner. On
 /// a simulator just booted on CI, the first start has taken over 300 s.
-const AGENT_START: Duration = Duration::from_secs(600);
+pub const AGENT_START: Duration = Duration::from_secs(600);
 
 /// The agent on the simulator: the xcodebuild that runs it, and the connection to it.
 /// The agent on the simulator, and the connection to it. The agent outlives the run: xcodebuild
@@ -928,7 +928,7 @@ impl Drop for IosDevice {
             let still = granted_already(&self.udid, app, perms, &now);
             grants += &format!("; at exit {app} note {}", if still { "still matches".to_string() } else { format!("stale (now {now:?})") });
         }
-        println!("    [ios] exit: {} simctl runs; default grants: {grants}; {}", simctl_runs(), cpu_split());
+        crate::say!("    [ios] exit: {} simctl runs; default grants: {grants}; {}", simctl_runs(), cpu_split());
     }
 }
 
@@ -1112,7 +1112,7 @@ impl IosDevice {
     fn paid(&mut self, what: &str, start: Instant, launched: &Value) {
         self.launch_wait = LaunchWait::from_reply(launched);
         if tracing() {
-            print!("{}", launched_line(what, start.elapsed().as_millis(), self.launch_wait.as_ref()));
+            crate::say_part!("{}", launched_line(what, start.elapsed().as_millis(), self.launch_wait.as_ref()));
         }
     }
 
@@ -1186,7 +1186,7 @@ impl IosDevice {
     fn settled_from_reply(&mut self, mut r: ScreenReply) -> Settled {
         if tracing() {
             let (idle, snaps, snap_ms) = r.settle_trace;
-            println!("    [ios]   settle: idle waits {idle} ms, {snaps} snapshots {snap_ms} ms; {}", r.trace);
+            crate::say!("    [ios]   settle: idle waits {idle} ms, {snaps} snapshots {snap_ms} ms; {}", r.trace);
         }
         self.agent_trace = std::mem::take(&mut r.trace);
         // The screen it ended on comes with it: the next read. The one the host holds when it
@@ -1248,12 +1248,12 @@ impl IosDevice {
         let ms = start.elapsed().as_millis();
         let acted: serde_json::Result<Value> = serde_json::from_slice(&acted);
         self.last_open_ms = acted.as_ref().ok().and_then(open_ms);
-        print!("{}", act_settle_line(req["op"].as_str().unwrap_or(""), ms, self.last_open_ms, tracing()));
+        crate::say_part!("{}", act_settle_line(req["op"].as_str().unwrap_or(""), ms, self.last_open_ms, tracing()));
         let acted = acted?;
         if acted["ok"] != true {
             bail!("agent: {}", acted["error"].as_str().unwrap_or("request failed"));
         }
-        print!("{}", action_trace(req["op"].as_str().unwrap_or(""), &acted, tracing()));
+        crate::say_part!("{}", action_trace(req["op"].as_str().unwrap_or(""), &acted, tracing()));
         Ok((acted, self.settled_from(settled)?))
     }
 
@@ -1279,7 +1279,7 @@ impl IosDevice {
             }
         }
         if tracing() {
-            println!("    [ios]   rows: {settles} settles; {} ms with the launch's read", start.elapsed().as_millis());
+            crate::say!("    [ios]   rows: {settles} settles; {} ms with the launch's read", start.elapsed().as_millis());
         }
         Ok(self.settled.borrow().get_settled(Instant::now()).unwrap_or(read))
     }
@@ -1586,7 +1586,7 @@ impl Device for IosDevice {
         let Ok(r) = r else { return Ok(None) };
         let lines = crate::recognize::parse(&r);
         if tracing() {
-            println!("    [ios]   recognize: screenshot {} ms, vision {} ms, {} lines", r["shot_ms"], r["vision_ms"], lines.len());
+            crate::say!("    [ios]   recognize: screenshot {} ms, vision {} ms, {} lines", r["shot_ms"], r["vision_ms"], lines.len());
         }
         Ok(Some(lines))
     }
@@ -1622,7 +1622,7 @@ impl Device for IosDevice {
 
     fn hide_keyboard(&mut self) -> Result<()> {
         let r = self.call(json!({"op": "hideKeyboard"}))?;
-        print!("{}", action_trace("hideKeyboard", &r, tracing()));
+        crate::say_part!("{}", action_trace("hideKeyboard", &r, tracing()));
         Ok(())
     }
 
@@ -1659,7 +1659,8 @@ impl Device for IosDevice {
             self.link_in_app = true;
             return Ok(());
         }
-        let before = front_app(&self.screen()?).map(String::from);
+        let was = self.screen()?;
+        let before = front_app(&was).map(String::from);
         self.simctl(&["openurl", &self.udid, link])?;
         // A link to an app asks first ("Open in “App”?"), as Maestro answers it: Open. The
         // prompt comes before any switch: once another app is in front (Safari, a universal
@@ -1667,8 +1668,11 @@ impl Device for IosDevice {
         // app is in front, the screen is not read (up to a second a time as Safari comes
         // forward on a busy Mac) until the wait's last second.
         let web = is_web_link(link);
+        // With the browser in front already no other app comes: the link was taken once the page
+        // shown is another than `was` (the wait went on to its end).
+        let browsing = web && before.as_deref() == Some(SAFARI) && was.seq.is_some();
         let end = Instant::now() + Duration::from_secs(8);
-        let mut seq = None;
+        let mut seq = was.seq.filter(|_| browsing);
         let mut named = None;
         while Instant::now() < end {
             // Another app in front, by the agent's word alone: its tree is not read (a web
@@ -1685,7 +1689,7 @@ impl Device for IosDevice {
                     continue;
                 }
                 named = None;
-                if web && Instant::now() + PROMPT_LOOK < end {
+                if web && !browsing && Instant::now() + PROMPT_LOOK < end {
                     std::thread::sleep(Duration::from_millis(50));
                     continue;
                 }
@@ -1699,7 +1703,7 @@ impl Device for IosDevice {
                 if let Some((x, y)) = open_prompt_button(&s) {
                     return self.tap(x, y);
                 }
-                if front_app(&s).is_some_and(|app| Some(app) != before.as_deref()) {
+                if browsing || front_app(&s).is_some_and(|app| Some(app) != before.as_deref()) {
                     return Ok(());
                 }
                 seq = s.seq.or(seq);
@@ -1792,6 +1796,9 @@ impl Device for IosDevice {
     }
 
     fn start_recording(&mut self, path: &Path) -> Result<()> {
+        if self.recording.is_some() {
+            bail!("a recording is already running");
+        }
         let child = simctl_command()
             .args(["io", &self.udid, "recordVideo", "--codec=h264", "--force"])
             .arg(path)
@@ -1932,7 +1939,7 @@ pub(crate) fn tracing() -> bool {
 
 fn trace(what: &str, start: Instant) {
     if tracing() {
-        println!("    [ios] {what} {} ms", start.elapsed().as_millis());
+        crate::say!("    [ios] {what} {} ms", start.elapsed().as_millis());
     }
 }
 
@@ -2005,7 +2012,7 @@ fn blank(s: &ScreenTree) -> bool {
 /// Where the agent's time went on a read, for PRESTO_IOS_TRACE.
 fn trace_agent(r: &ScreenReply) {
     if !r.trace.is_empty() && tracing() {
-        println!("    [ios]   {}", r.trace);
+        crate::say!("    [ios]   {}", r.trace);
     }
 }
 
