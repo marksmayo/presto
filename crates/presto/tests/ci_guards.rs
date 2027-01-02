@@ -436,3 +436,43 @@ fn embedded_text_is_checked_out_with_lf_and_fuzz_seeds_as_they_are() {
         assert!(read(&format!("fuzz/seeds/http_response/{seed}")).contains("\r\n\r\n"), "{seed}");
     }
 }
+
+#[test]
+fn a_build_made_before_the_android_sdk_was_there_is_made_again_once_it_is() {
+    // The agent embedded was the empty one until something else changed: the SDK found later
+    // (ANDROID_HOME set) did not run build.rs again.
+    let build = read("crates/presto/build.rs");
+    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        assert!(build.contains(&format!("cargo:rerun-if-env-changed={var}\"")), "{var}");
+    }
+}
+
+#[test]
+fn a_windows_tool_that_does_not_install_stops_the_setup() {
+    // PowerShell goes on after a program that failed, $ErrorActionPreference or not: the tool was
+    // then missing, and the benchmark recorded every scenario as one it fails.
+    let script = read("bench/ci/setup-windows.ps1");
+    let lines: Vec<&str> = script.lines().map(str::trim).filter(|l| !l.starts_with('#')).collect();
+    let mut seen = 0;
+    for (n, line) in lines.iter().enumerate() {
+        if ["npm ci", "go build ", "npx "].iter().any(|p| line.contains(p)) {
+            seen += 1;
+            assert!(lines[n + 1].starts_with("if ($LASTEXITCODE -ne 0) { throw "), "no check after: {line}");
+        }
+    }
+    assert_eq!(seen, 3);
+}
+
+#[test]
+fn coverage_is_measured_on_a_build_that_is_not_optimised() {
+    // Optimised, a function of a few lines is copied into each test program that calls it, and the
+    // report keeps the count of the first program it meets: one that never calls it, and the lines
+    // were missed though others ran them. Which was first changed with the version number, and the
+    // figure by more than it stood above its floor.
+    let wf = read(".github/workflows/coverage.yml");
+    let runs: Vec<&str> = wf.lines().map(str::trim).filter(|l| !l.starts_with('#') && l.contains("cargo llvm-cov")).collect();
+    assert!(runs.len() >= 7, "{runs:?}");
+    for line in runs {
+        assert!(!line.contains("--release") && !line.contains("--profile"), "{line}");
+    }
+}

@@ -11,11 +11,13 @@ $temp = $env:RUNNER_TEMP
 $bench = $env:BENCH_TOOLS -replace " ", ""
 function Wanted([string]$tool) { -not $bench -or ",$bench," -like "*,$tool,*" }
 function Named([string]$tool) { $bench -and ",$bench," -like "*,$tool,*" }
+# (PowerShell goes on after a program that failed: each one's exit code is checked.)
 # A committed lockfile pins a tool's dependency tree: npm ci installs exactly it, from npm's
 # cache. e2e's and Argent's are not committed (a fresh checkout has none): npm install for those.
 function Npm-Ci([string]$dir) {
     Push-Location $dir
     if (Test-Path package-lock.json) { npm ci --no-audit --no-fund --loglevel=error } else { npm install --no-audit --no-fund --loglevel=error }
+    if ($LASTEXITCODE -ne 0) { throw "npm could not install $dir" }
     Pop-Location
 }
 
@@ -31,6 +33,7 @@ if ((Wanted "maestro-runner") -and -not (Test-Path "$tools\maestro-runner.exe"))
     Push-Location $env:MAESTRO_RUNNER_HOME
     $ld = "-X github.com/devicelab-dev/maestro-runner/pkg/cli.Version=1.1.29"
     go build -ldflags $ld -o "$tools\maestro-runner.exe" .
+    if ($LASTEXITCODE -ne 0) { throw "maestro-runner did not build" }
     Pop-Location
 }
 
@@ -40,6 +43,7 @@ if (Wanted "appium") {
     Npm-Ci bench\appium
     $env:APPIUM_HOME = Join-Path $HOME ".appium"
     npx --prefix bench\appium appium driver install uiautomator2@8.0.0
+    if ($LASTEXITCODE -ne 0) { throw "Appium's uiautomator2 driver did not install" }
     "APPIUM_HOME=$env:APPIUM_HOME" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 }
 # Raw UiAutomator: the app and test APKs of bench\uiautomator (run-android-windows.ps1 installs them on

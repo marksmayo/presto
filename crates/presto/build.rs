@@ -33,6 +33,8 @@ fn main() {
     let instr_src = manifest.join("../../agent/android/instr");
     println!("cargo:rerun-if-changed={}", src.display());
     println!("cargo:rerun-if-changed={}", instr_src.display());
+    println!("cargo:rerun-if-env-changed=ANDROID_HOME");
+    println!("cargo:rerun-if-env-changed=ANDROID_SDK_ROOT");
     println!("cargo:rerun-if-env-changed=PRESTO_AGENT_JAR");
     println!("cargo:rerun-if-env-changed=PRESTO_AGENT_APK");
     println!("cargo:rerun-if-env-changed=PRESTO_BUILD_APK");

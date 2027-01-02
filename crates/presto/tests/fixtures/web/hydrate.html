@@ -4,15 +4,17 @@
 <p>Drawn by the server; its button works once its scripts have been through it.</p>
 <script>
 // As a server-rendered page: after its load, task after task of 5 ms that change nothing on it
-// (?forever: they never end).
+// (?forever: they never end). They go on for a while once presto is in the page, whether it takes
+// it as loaded noted meanwhile: Safari is given the tracker only after the load, and on a busy
+// Mac that came after the last of 60.
 addEventListener('load', () => {
   const ch = new MessageChannel();
-  let n = 0;
+  let n = 0, seen = 0;
   ch.port1.onmessage = () => {
     const began = performance.now();
     while (performance.now() - began < 5);
-    if (n === 10 && window.__presto) window.loadedMeanwhile = __presto.state()[4];
-    if (++n < 60 || location.search === '?forever') ch.port2.postMessage(0); else window.hydrated = true;
+    if (window.__presto && ++seen === 10) window.loadedMeanwhile = __presto.state()[4];
+    if (++n < 60 || seen < 20 || location.search === '?forever') ch.port2.postMessage(0); else window.hydrated = true;
   };
   ch.port2.postMessage(0);
 });
