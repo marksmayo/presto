@@ -273,14 +273,15 @@ final class Input implements Runnable {
         long chunkStart = SystemClock.uptimeMillis();
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
-            String ch = new String(Character.toChars(cp));
-            i += ch.length();
-            KeyEvent[] events = map.getEvents(ch.toCharArray());
+            char[] c = Character.toChars(cp);
+            String ch = new String(c);
+            i += c.length;
+            KeyEvent[] events = map.getEvents(c);
             if (events != null) {
                 typed++;
                 inChunk++;
                 keyed.append(ch);
-                boolean endOfChunk = inChunk >= chunk || i >= text.length();
+                boolean endOfChunk = Pace.endsSend(inChunk, chunk, i < text.length() && map.getEvents(Character.toChars(text.codePointAt(i))) != null);
                 for (int k = 0; k < events.length; k++) {
                     send(stamped(events[k]), endOfChunk && k == events.length - 1);
                 }

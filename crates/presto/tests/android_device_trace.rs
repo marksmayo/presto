@@ -43,4 +43,9 @@ fn a_traced_run_asks_for_the_settles_workings_and_still_gets_every_reply() {
     d.settle(Duration::from_millis(50), Duration::from_secs(1)).unwrap();
     let settle = seen.lock().unwrap().iter().find(|r| r["op"] == "settle").cloned().unwrap();
     assert_eq!(settle["trace"], true, "the agent is asked for the settle's workings: {settle}");
+    // A long request is cut in the trace, between characters and not inside one.
+    for n in 0..3 {
+        d.input_text(&format!("{}{}", "a".repeat(n), "\u{20ac}".repeat(200))).unwrap();
+        d.settle(Duration::from_millis(50), Duration::from_secs(1)).unwrap();
+    }
 }

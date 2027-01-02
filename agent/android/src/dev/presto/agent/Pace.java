@@ -37,6 +37,15 @@ final class Pace {
     }
 
     /**
+     * Whether a send ends (its last key waited for) with `keys` in it, `chunk` at most: before a
+     * character no key types too. That one goes in through the field's text, read as it is then:
+     * keys still on their way were overwritten.
+     */
+    static boolean endsSend(int keys, int chunk, boolean nextIsKey) {
+        return keys >= chunk || !nextIsKey;
+    }
+
+    /**
      * How long into a settle events that never stop (an endless animation) make what holds still
      * on screen enough: 300 ms at the usual `quiet` of 80. Later when the host asked for a longer
      * one: it expects a move that has not begun (a pager about to snap), and until then all of

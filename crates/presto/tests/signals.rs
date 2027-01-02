@@ -32,10 +32,22 @@ fn a_signal_kills_what_is_noted_and_only_that() {
     cleanup::forget_pid(kept.id());
     let mut doomed = sleeper();
     cleanup::watch_pid(doomed.id());
+    // A run over several devices or browsers starts many (`--shard-split 8`).
+    let mut more: Vec<_> = (0..12).map(|_| sleeper()).collect();
+    more.iter().for_each(|s| cleanup::watch_pid(s.id()));
     cleanup::hold_exit();
     // SAFETY: the handler cleanup installed on the first note takes it, on this thread.
     unsafe { libc::raise(libc::SIGTERM) };
     assert_eq!(doomed.wait().unwrap().signal(), Some(libc::SIGKILL));
+    for s in &mut more {
+        let end = Instant::now() + Duration::from_secs(10);
+        while s.try_wait().unwrap().is_none() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let stopped = s.try_wait().unwrap().and_then(|st| st.signal());
+        let _ = s.kill();
+        assert_eq!(stopped, Some(libc::SIGKILL));
+    }
     assert!(kept.try_wait().unwrap().is_none());
     kept.kill().unwrap();
     // Nothing left noted: a second teardown does nothing.

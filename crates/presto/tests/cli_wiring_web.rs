@@ -13,6 +13,11 @@ fn enabled() -> bool {
 
 /// A page that says "Hello World", on a port of its own.
 fn page() -> u16 {
+    page_with("")
+}
+
+/// The same with `more` after it.
+fn page_with(more: &'static str) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     thread::spawn(move || {
@@ -21,7 +26,7 @@ fn page() -> u16 {
             thread::spawn(move || {
                 let mut buf = [0u8; 2048];
                 let _ = s.read(&mut buf);
-                let body = "<!doctype html><title>t</title><h1>Hello World</h1>";
+                let body = format!("<!doctype html><title>t</title><h1>Hello World</h1>{more}");
                 let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             });
         }
@@ -374,4 +379,54 @@ fn shard_all_runs_every_flow_on_each_browser() {
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("2/2 Flows Passed"), "{t}");
+}
+
+#[test]
+fn a_shard_that_cannot_start_leaves_the_others_results_and_their_report() {
+    if !enabled() {
+        return;
+    }
+    let port = page();
+    let d = tempfile::tempdir().unwrap();
+    let a = flow(d.path(), "a.yaml", port, "- assertVisible: Hello World\n");
+    let out = d.path().join("r.json");
+    // Nothing listens on port 1: the first shard has no browser.
+    let o = presto(&["--device", "ws://127.0.0.1:1/x,chrome", "test", a.to_str().unwrap(), "--shard-all", "2", "--no-ansi", "--format", "json", "--output", out.to_str().unwrap()]);
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(2), "{t}");
+    assert!(t.contains("shard 1") && t.contains("1/1 Flow Passed"), "{t}");
+    let r: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&out).expect("the report")).unwrap();
+    assert_eq!(r["passed"], 1, "{r}");
+}
+
+#[test]
+fn a_run_whose_every_shard_cannot_start_claims_no_flow_passed() {
+    let d = tempfile::tempdir().unwrap();
+    let a = flow(d.path(), "a.yaml", 1, "- back\n");
+    let o = presto(&["--device", "ws://127.0.0.1:1/x,ws://127.0.0.1:1/y", "test", a.to_str().unwrap(), "--shard-all", "2", "--no-ansi"]);
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(2), "{t}");
+    assert!(t.contains("shard 1") && t.contains("shard 2") && !t.contains("Passed"), "{t}");
+}
+
+#[test]
+fn a_password_on_the_page_is_in_nothing_a_failed_flow_leaves_or_a_session_shows() {
+    if !enabled() {
+        return;
+    }
+    let port = page_with("<input type=password id=secret value=hunter2>");
+    let d = tempfile::tempdir().unwrap();
+    let a = flow(d.path(), "a.yaml", port, "- assertVisible: Not there\n");
+    let out = d.path().join("out");
+    let o = presto(&["test", a.to_str().unwrap(), "--no-ansi", "--find-timeout", "100", "--debug-output", out.to_str().unwrap()]);
+    let saved = std::fs::read_to_string(find(&out, "screen.txt").expect("the failure's screen")).unwrap();
+    let state = d.path().join("session.json");
+    let url = format!("http://127.0.0.1:{port}/");
+    let start = in_session(&state, &["--platform", "web", "session", "start", "--app", &url]);
+    in_session(&state, &["do", &format!("openLink: {url}")]);
+    let (look, all) = (in_session(&state, &["look"]), in_session(&state, &["look", "--all"]));
+    in_session(&state, &["session", "stop"]);
+    for (what, t) in [("the run", text(&o)), ("screen.txt", saved), ("look", text(&look)), ("look --all", text(&all))] {
+        assert!(t.contains("•••••••") && !t.contains("hunter2"), "{what}: {t} ({})", text(&start));
+    }
 }

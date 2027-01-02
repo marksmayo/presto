@@ -26,7 +26,7 @@ fn main() -> ExitCode {
     presto::phases::mark_process_start();
     // A sweeper another presto started as it ended (Windows): see chrome::sweep_after_exit.
     #[cfg(windows)]
-    if let Some(parent) = presto::chrome::sweeper_for(std::env::args()) {
+    if let Some(parent) = presto::chrome::sweeper_for(std::env::args_os().map(|a| a.to_string_lossy().into_owned())) {
         presto::chrome::run_sweeper(parent);
         return ExitCode::SUCCESS;
     }
@@ -114,7 +114,8 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
     #[cfg(windows)]
     presto::winstd::private_std_handles().keep();
     let mut child = serve.spawn()?;
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let limit = presto::session::start_limit(&cli.platform);
+    let deadline = std::time::Instant::now() + limit;
     while !file.exists() {
         if let Some(status) = child.try_wait()? {
             let err = std::fs::read_to_string(&log).unwrap_or_default();
@@ -122,12 +123,12 @@ fn session_start(cli: &Cli, app: &str) -> Result<u8> {
         }
         if std::time::Instant::now() >= deadline {
             let _ = child.kill();
-            bail!("the session did not start within 60 s");
+            bail!("the session did not start within {} s", limit.as_secs());
         }
         // A stat every 10 ms: the command returns within ~5 ms of the session being ready.
         std::thread::sleep(Duration::from_millis(10));
     }
-    println!("session started for {app}: `presto look`, `presto do <command>...`, `presto session save <file>`");
+    presto::say!("session started for {app}: `presto look`, `presto do <command>...`, `presto session save <file>`");
     Ok(0)
 }
 
@@ -170,7 +171,7 @@ fn session_serve(cli: &Cli, app: &str) -> Result<u8> {
         let (code, text, stop) = match req["op"].as_str().unwrap_or("") {
             "ping" => (0, String::new(), false),
             "look" => match dev.screen() {
-                Ok(s) if req["all"] == true => (0, s.elements.iter().map(|e| format!("{}{} {}", "  ".repeat(e.depth as usize), e.label(), e.bounds)).collect::<Vec<_>>().join("\n"), false),
+                Ok(s) if req["all"] == true => (0, s.elements.iter().map(|e| format!("{}{} {}", "  ".repeat(e.depth as usize), e.shown(), e.bounds)).collect::<Vec<_>>().join("\n"), false),
                 Ok(s) => (0, presto::mcp::describe_screen(&s), false),
                 Err(e) => (1, format!("{e:#}"), false),
             },
@@ -236,7 +237,7 @@ fn session_request(mut req: serde_json::Value) -> Result<(u8, String)> {
 fn session_call(req: serde_json::Value) -> Result<u8> {
     let (code, text) = session_request(req)?;
     if !text.is_empty() {
-        println!("{text}");
+        presto::say!("{text}");
     }
     Ok(code)
 }
@@ -250,7 +251,7 @@ fn session_save(path: &Path) -> Result<u8> {
         std::fs::create_dir_all(dir)?;
     }
     std::fs::write(path, &yaml)?;
-    println!("saved {}", path.display());
+    presto::say!("saved {}", path.display());
     Ok(0)
 }
 
@@ -258,7 +259,7 @@ use presto::embedded::SKILL;
 
 fn skills(dir: Option<PathBuf>, print: bool) -> Result<u8> {
     if print {
-        print!("{}", *SKILL);
+        presto::say_part!("{}", *SKILL);
         return Ok(0);
     }
     let dir = match dir {
@@ -271,7 +272,7 @@ fn skills(dir: Option<PathBuf>, print: bool) -> Result<u8> {
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("SKILL.md");
     std::fs::write(&path, SKILL.as_bytes())?;
-    println!("installed {}", path.display());
+    presto::say!("installed {}", path.display());
     Ok(0)
 }
 
@@ -286,40 +287,40 @@ fn doctor(platform: &str) -> Result<u8> {
     let mut ok = true;
     if platform == "web" {
         match presto::chrome::find_chrome() {
-            Ok(p) => println!("✓ Chrome: {}", p.display()),
+            Ok(p) => presto::say!("✓ Chrome: {}", p.display()),
             Err(e) => {
                 ok = false;
-                println!("✗ Chrome: {e:#}");
+                presto::say!("✗ Chrome: {e:#}");
             }
         }
     } else if platform == "ios" {
         // The agent, built for the simulator once (about a minute) and kept: a CI job can build
         // it before the jobs that run flows.
         match ios::built_agent() {
-            Ok(x) => println!("✓ iOS agent: {}", x.display()),
+            Ok(x) => presto::say!("✓ iOS agent: {}", x.display()),
             Err(e) => {
                 ok = false;
-                println!("✗ iOS agent: {e:#}");
+                presto::say!("✗ iOS agent: {e:#}");
             }
         }
     } else {
         let adb = presto::android::adb_path();
         match run(&adb, &["version"]) {
-            Some(v) => println!("✓ adb {} ({})", v.lines().next().unwrap_or("").trim_start_matches("Android Debug Bridge version "), adb.display()),
+            Some(v) => presto::say!("✓ adb {} ({})", v.lines().next().unwrap_or("").trim_start_matches("Android Debug Bridge version "), adb.display()),
             None => {
                 ok = false;
-                println!("✗ adb: not found (install Android platform-tools, or set ANDROID_HOME)");
+                presto::say!("✗ adb: not found (install Android platform-tools, or set ANDROID_HOME)");
             }
         }
         match devices() {
-            Ok(d) if !d.is_empty() => println!("✓ devices: {}", d.join(", ")),
-            Ok(_) => println!("✗ devices: none connected (start an emulator or plug in a phone)"),
-            Err(e) => println!("✗ devices: {e}"),
+            Ok(d) if !d.is_empty() => presto::say!("✓ devices: {}", d.join(", ")),
+            Ok(_) => presto::say!("✗ devices: none connected (start an emulator or plug in a phone)"),
+            Err(e) => presto::say!("✗ devices: {e}"),
         }
     }
     match run(Path::new("curl"), &["--version"]) {
-        Some(v) => println!("✓ curl {}", v.split_whitespace().nth(1).unwrap_or("")),
-        None => println!("✗ curl: not found (scripts' http needs it)"),
+        Some(v) => presto::say!("✓ curl {}", v.split_whitespace().nth(1).unwrap_or("")),
+        None => presto::say!("✗ curl: not found (scripts' http needs it)"),
     }
     Ok(if ok { 0 } else { 1 })
 }
@@ -330,7 +331,7 @@ fn latency(cli: &Cli, count: usize) -> Result<u8> {
     }
     let serial = pick_devices(cli, 1)?.remove(0);
     let mut d = AndroidDevice::connect(&serial)?;
-    println!("{serial}, {count} round trips each:");
+    presto::say!("{serial}, {count} round trips each:");
     let mut measure = |name: &str, op: &mut dyn FnMut(&mut AndroidDevice) -> Result<()>| -> Result<()> {
         let mut samples = Vec::with_capacity(count);
         for _ in 0..count.max(1) {
@@ -340,7 +341,7 @@ fn latency(cli: &Cli, count: usize) -> Result<u8> {
         }
         let s = presto::latency::Summary::of(&samples).expect("at least one sample");
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
-        println!("{name:<11} p50 {:>7.1} ms   p95 {:>7.1} ms   max {:>7.1} ms", ms(s.p50), ms(s.p95), ms(s.max));
+        presto::say!("{name:<11} p50 {:>7.1} ms   p95 {:>7.1} ms   max {:>7.1} ms", ms(s.p50), ms(s.p95), ms(s.max));
         Ok(())
     };
     measure("ping", &mut |d| d.ping())?;
@@ -351,12 +352,12 @@ fn latency(cli: &Cli, count: usize) -> Result<u8> {
 
 fn list_devices(platform: &str) -> Result<u8> {
     if platform == "web" {
-        println!("chrome ({})", presto::chrome::find_chrome()?.display());
+        presto::say!("chrome ({})", presto::chrome::find_chrome()?.display());
         return Ok(0);
     }
     let found = if platform == "ios" { ios::devices()? } else { devices()? };
     for d in found {
-        println!("{d}");
+        presto::say!("{d}");
     }
     Ok(0)
 }
@@ -496,7 +497,7 @@ fn screenshot(cli: &Cli, path: PathBuf) -> Result<u8> {
     let serial = pick_devices(cli, 1)?.remove(0);
     let mut d = connect(&cli.platform, &serial, false)?;
     std::fs::write(&path, d.screenshot()?)?;
-    println!("{}", path.display());
+    presto::say!("{}", path.display());
     Ok(0)
 }
 
@@ -509,7 +510,7 @@ fn hierarchy(cli: &Cli, all: bool) -> Result<u8> {
             continue;
         }
         let b = e.bounds;
-        println!(
+        presto::say!(
             "{:indent$}{} [{},{} {}x{}]{}{}{}",
             "",
             e.class.rsplit('.').next().unwrap_or(""),
@@ -517,7 +518,7 @@ fn hierarchy(cli: &Cli, all: bool) -> Result<u8> {
             b.top,
             b.width(),
             b.height(),
-            if e.label().is_empty() { String::new() } else { format!(" \"{}\"", e.label()) },
+            if e.label().is_empty() { String::new() } else { format!(" \"{}\"", e.shown()) },
             if e.id.is_empty() { String::new() } else { format!(" #{}", e.id.rsplit('/').next().unwrap_or("")) },
             if e.clickable() { " clickable" } else { "" },
             indent = e.depth as usize * 2
@@ -550,13 +551,13 @@ fn lint(a: &LintArgs) -> Result<u8> {
         }
     }
     if problems.is_empty() {
-        println!("{checked} flows OK");
+        presto::say!("{checked} flows OK");
         Ok(0)
     } else {
         for p in &problems {
-            println!("✗ {p}");
+            presto::say!("✗ {p}");
         }
-        println!("{} problem{} in {checked} flows", problems.len(), if problems.len() == 1 { "" } else { "s" });
+        presto::say!("{} problem{} in {checked} flows", problems.len(), if problems.len() == 1 { "" } else { "s" });
         Ok(1)
     }
 }
@@ -602,8 +603,11 @@ fn lint_flow(f: &Flow, seen: &mut HashSet<PathBuf>, subs: &mut HashMap<PathBuf, 
 fn refs(c: &Cmd, out: &mut Vec<(&'static str, String)>) {
     let nested: &[Step] = match c {
         Cmd::RunFlow(r) => {
-            if let Some(f) = &r.file {
+            for f in r.file.iter().chain(&r.else_file) {
                 out.push(("runFlow", f.clone()));
+            }
+            for s in &r.else_commands {
+                refs(&s.cmd, out);
             }
             &r.commands
         }
@@ -701,15 +705,17 @@ fn fmt_ms(d: Duration) -> String {
 
 /// `test --continuous`: a run, then another each time the flows change, until interrupted.
 fn continuous(cli: &Cli, a: &TestArgs) -> Result<u8> {
-    let mut seen = presto::workspace::snapshot(&a.paths);
+    let report = report_path(&a.format, a.output.as_deref())?;
+    let snapshot = || presto::workspace::snapshot_but(&a.paths, report.as_deref());
+    let mut seen = snapshot();
     loop {
         if let Err(e) = test(cli, a) {
             eprintln!("presto: {e:#}");
         }
-        println!("watching {} for changes (Ctrl-C to stop)", a.paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "));
+        presto::say!("watching {} for changes (Ctrl-C to stop)", a.paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "));
         loop {
             std::thread::sleep(Duration::from_millis(500));
-            let now = presto::workspace::snapshot(&a.paths);
+            let now = snapshot();
             if now != seen {
                 seen = now;
                 break;
@@ -735,6 +741,8 @@ fn test(cli: &Cli, a: &TestArgs) -> Result<u8> {
     if a.analyze {
         bail!("--analyze (Maestro's AI analysis) is not supported");
     }
+    // A format there is none of is said now, not once every flow has run.
+    report_path(&a.format, None)?;
     let mut sel = collect_stated(&a.paths, &stats, &a.include_tags, &a.exclude_tags, a.config.as_deref())?;
     if sel.flows.is_empty() {
         bail!("no flows to run (check the paths and tags)");
@@ -750,7 +758,8 @@ fn test(cli: &Cli, a: &TestArgs) -> Result<u8> {
         env.push((k.to_string(), v.to_string()));
     }
     // MAESTRO_* variables from the shell reach flows, as in Maestro.
-    for (k, v) in std::env::vars() {
+    // (One that is not UTF-8, which `vars()` would crash on, is none of them.)
+    for (k, v) in std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))) {
         if k.starts_with("MAESTRO_") && !env.iter().any(|(e, _)| *e == k) {
             env.push((k, v));
         }
@@ -792,6 +801,8 @@ fn test(cli: &Cli, a: &TestArgs) -> Result<u8> {
     }
     let ui = Arc::new(Ui { ansi: !a.no_ansi && std::env::var_os("NO_COLOR").is_none() && std::env::var_os("CI").is_none() });
 
+    // Shards that could not run to their end: told once the others' results are.
+    let mut lost = Vec::new();
     let reports = if serials.len() == 1 {
         run_on_device(&cli.platform, &serials[0], None, flows_queue(std::mem::take(&mut sel.flows), a.shard_all.is_some(), 1).remove(0), &opts, &output_root, a.keep_animations, &ui, sel.continue_on_failure, a.retries)?
     } else {
@@ -806,8 +817,11 @@ fn test(cli: &Cli, a: &TestArgs) -> Result<u8> {
             handles.push(std::thread::spawn(move || run_on_device(&platform, &serial, Some(n + 1), queue, &opts, &root, keep, &ui, cont, retries)));
         }
         let mut all = Vec::new();
-        for h in handles {
-            all.extend(h.join().map_err(|_| anyhow!("a shard crashed"))??);
+        for (n, h) in handles.into_iter().enumerate() {
+            match h.join().unwrap_or_else(|_| Err(anyhow!("it crashed"))) {
+                Ok(flows) => all.extend(flows),
+                Err(e) => lost.push(format!("shard {} ({}): {e:#}", n + 1, serials[n])),
+            }
         }
         all
     };
@@ -817,17 +831,22 @@ fn test(cli: &Cli, a: &TestArgs) -> Result<u8> {
     if total > 1 || a.format != "noop" {
         for f in &suite.flows {
             let mark = if f.status == FlowStatus::Passed { ui.paint("32", "[Passed]") } else { ui.paint("31", "[Failed]") };
-            println!("{mark} {} ({}){}", f.name, fmt_ms(f.duration), f.error.as_ref().map(|e| format!(" ({e})")).unwrap_or_default());
+            presto::say!("{mark} {} ({}){}", f.name, fmt_ms(f.duration), f.error.as_ref().map(|e| format!(" ({e})")).unwrap_or_default());
         }
     }
     let failed = suite.failed();
-    if failed == 0 {
-        println!("{}", ui.paint("32", &format!("{total}/{total} Flow{} Passed in {}", if total == 1 { "" } else { "s" }, fmt_ms(suite.duration()))));
+    if total == 0 {
+        // No device ran one: what is wrong with each is told below.
+    } else if failed == 0 {
+        presto::say!("{}", ui.paint("32", &format!("{total}/{total} Flow{} Passed in {}", if total == 1 { "" } else { "s" }, fmt_ms(suite.duration()))));
     } else {
-        println!("{}", ui.paint("31", &format!("{failed}/{total} Flow{} Failed", if total == 1 { "" } else { "s" })));
-        println!("Debug output: {}", output_root.display());
+        presto::say!("{}", ui.paint("31", &format!("{failed}/{total} Flow{} Failed", if total == 1 { "" } else { "s" })));
+        presto::say!("Debug output: {}", output_root.display());
     }
     write_report(&suite, &a.format, a.output.as_deref())?;
+    if !lost.is_empty() {
+        bail!("not every device ran its flows: {}", lost.join("; "));
+    }
     Ok(if failed == 0 { 0 } else { 1 })
 }
 
@@ -884,7 +903,7 @@ fn run_on_device(
         }
         let mut attempt = 0;
         let result = loop {
-            println!("{}", ui.paint("1", &format!("{}> Flow {name}", shard.map(|n| format!("[shard {n}] ")).unwrap_or_default())));
+            presto::say!("{}", ui.paint("1", &format!("{}> Flow {name}", shard.map(|n| format!("[shard {n}] ")).unwrap_or_default())));
             let ui2 = ui.clone();
             let result = {
                 let mut runner = Runner::new(dev.as_mut(), o.clone()).with_subflows(subflows.clone());
@@ -894,6 +913,7 @@ fn run_on_device(
                     }
                     ui2.step(shard, s)
                 }));
+                runner.on_log = Some(Box::new(move |line| presto::say!("{}{line}", shard.map(|n| format!("[shard {n}] ")).unwrap_or_default())));
                 steps.mark(&format!("flow began ({name})"));
                 let result = runner.run_flow(&flow);
                 steps.mark(&format!("flow ended ({name})"));
@@ -903,7 +923,7 @@ fn run_on_device(
                 break result;
             }
             attempt += 1;
-            println!("{}", ui.paint("33", &format!("Retrying {name} ({attempt} of {retries})")));
+            presto::say!("{}", ui.paint("33", &format!("Retrying {name} ({attempt} of {retries})")));
         };
         if result.status == FlowStatus::Failed {
             save_failure(dev.as_mut(), &dir);
@@ -936,7 +956,7 @@ fn run_on_device(
     if let Some(p) = phases {
         let prefix = shard.map(|n| format!("[shard {n}] ")).unwrap_or_default();
         for line in p.lines(presto::phases::process_start(), ready, closed_in).lines() {
-            println!("{prefix}{line}");
+            presto::say!("{prefix}{line}");
         }
     }
     Ok(reports)
@@ -954,7 +974,7 @@ fn save_failure(dev: &mut dyn Device, dir: &Path) {
             .iter()
             .enumerate()
             .filter(|(i, e)| s.matchable(*i) && !(e.label().is_empty() && e.id.is_empty()))
-            .map(|(_, e)| format!("\"{}\" id={} bounds={} package={}", e.label(), e.id, e.bounds, e.package))
+            .map(|(_, e)| format!("\"{}\" id={} bounds={} package={}", e.shown(), e.id, e.bounds, e.package))
             .collect();
         let _ = std::fs::write(dir.join("screen.txt"), lines.join("
 "));
@@ -988,12 +1008,24 @@ fn timestamp(secs: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}_{:02}{:02}{:02}", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
+/// Where the report of `format` goes (none for noop): a file, or the results folder Allure reads.
+fn report_path(format: &str, output: Option<&Path>) -> Result<Option<PathBuf>> {
+    let default = match format {
+        "noop" => return Ok(None),
+        "allure" => "allure-results",
+        "junit" => "report.xml",
+        "html" | "html-detailed" => "report.html",
+        "json" => "report.json",
+        other => bail!("--format {other}: use junit, html, json, allure or noop"),
+    };
+    Ok(Some(output.map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(default))))
+}
+
 fn write_report(s: &SuiteReport, format: &str, output: Option<&Path>) -> Result<()> {
-    let (text, default) = match format {
-        "noop" => return Ok(()),
+    let Some(path) = report_path(format, output)? else { return Ok(()) };
+    let text = match format {
         "allure" => {
-            // --output is the results folder Allure reads.
-            let dir = output.map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("allure-results"));
+            let dir = path;
             std::fs::create_dir_all(&dir)?;
             let ended = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis() as u64;
             for (name, text) in presto::report::allure(s, ended.saturating_sub(s.duration().as_millis() as u64)) {
@@ -1001,12 +1033,10 @@ fn write_report(s: &SuiteReport, format: &str, output: Option<&Path>) -> Result<
             }
             return Ok(());
         }
-        "junit" => (presto::report::junit(s), "report.xml"),
-        "html" | "html-detailed" => (presto::report::html(s), "report.html"),
-        "json" => (presto::report::json(s), "report.json"),
-        other => bail!("--format {other}: use junit, html, json, allure or noop"),
+        "junit" => presto::report::junit(s),
+        "json" => presto::report::json(s),
+        _ => presto::report::html(s),
     };
-    let path = output.map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(default));
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }

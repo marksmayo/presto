@@ -125,7 +125,7 @@ impl McpServer {
             Err(e) => return Ok((e.to_string(), true)),
         };
         let timeout = Duration::from_millis(args["timeoutMs"].as_u64().unwrap_or(10_000));
-        let opts = RunOptions { lookup_timeout: timeout, optional_lookup_timeout: timeout, condition_timeout: timeout.min(Duration::from_secs(7)), ..Default::default() };
+        let opts = RunOptions { lookup_timeout: timeout, optional_lookup_timeout: timeout, condition_timeout: timeout.min(Duration::from_secs(7)), keep_recording: true, ..Default::default() };
         let dev = self.device()?;
         let result = Runner::new(dev.as_mut(), opts).run_flow(&flow);
         let mut text = String::new();
@@ -267,7 +267,7 @@ pub fn describe_screen(s: &ScreenTree) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     for (i, e) in s.elements.iter().enumerate() {
-        let label = e.label();
+        let label = e.shown();
         if !s.matchable(i) || (label.is_empty() && e.id.is_empty()) {
             continue;
         }

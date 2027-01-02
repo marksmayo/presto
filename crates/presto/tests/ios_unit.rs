@@ -863,3 +863,18 @@ fn a_settle_asks_the_agent_for_its_snapshot_log_only_when_tracing() {
     assert_eq!(on["nochange"], 200);
     assert_eq!(settle_log(req.clone(), false), req);
 }
+
+// XCTest gives some elements a frame with no numbers in it ({{inf, inf}, {0, 0}}), and Swift ends
+// the process that makes an Int of one: the agent crashed as it read the screen. (Swift is not
+// built here: this reads the source.)
+#[test]
+fn the_agent_makes_whole_numbers_of_frames_only_through_the_helper_that_takes_any() {
+    let swift = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agent/ios/Agent/Handler.swift")).unwrap();
+    let helper = swift.split("static func whole(_ v: CGFloat) -> Int {").nth(1).expect("the helper").split("\n    }").next().unwrap();
+    assert!(helper.contains("isFinite") && helper.contains("Int32.min") && helper.contains("Int32.max"), "{helper}");
+    for (n, line) in swift.lines().enumerate() {
+        for side in ["minX", "minY", "maxX", "maxY", "width", "height"] {
+            assert!(!line.contains(&format!("Int(f.{side}")), "line {}: {line}", n + 1);
+        }
+    }
+}

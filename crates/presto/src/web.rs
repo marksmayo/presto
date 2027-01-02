@@ -616,7 +616,8 @@ impl WebDevice {
         // From the last, so each insertion leaves the earlier indexes where they are.
         xo.sort_by_key(|f| std::cmp::Reverse(f.0));
         for (index, url, left, top) in xo {
-            let Some(i) = frames.iter().position(|(_, u)| *u == url) else { continue };
+            // From the last here too: frames with one address are in the page's order.
+            let Some(i) = frames.iter().rposition(|(_, u)| *u == url) else { continue };
             let (frame, _) = frames.remove(i);
             let Some(read) = self.read_frame(&frame)? else { continue };
             let nodes = v["nodes"].as_array_mut().expect("nodes");
@@ -921,7 +922,9 @@ impl WebDevice {
             link.reverse(port)?;
         }
         let mut attached = None;
-        if opts.stop_app || self.page.is_none() {
+        // (State is cleared in a new tab, so for an app not to be stopped as well: as on a phone,
+        // where clearing an app stops it.)
+        if opts.stop_app || opts.clear_state || self.page.is_none() {
             self.stop_app(app)?;
             // clearState in a context a page has been to: dropped, and the page opened in a new
             // one, where no site has stored anything.
@@ -1480,29 +1483,45 @@ impl WebDevice {
         }
     }
 
+    /// Where a mouse event for the screen's (x, y) goes: on a device it is placed in the page's
+    /// own terms, the screen read in its visible part (see `taps`).
+    fn placed(&self, x: i32, y: i32) -> (i32, i32) {
+        match self.android {
+            Some(_) => (x + self.view.0.round() as i32, y + self.view.1.round() as i32),
+            None => (x, y),
+        }
+    }
+
     /// The mouse moved to a point and pressed there: together, one wait on Chrome.
     fn move_and_press(&mut self, x: i32, y: i32) -> Result<()> {
+        let (x, y) = self.placed(x, y);
         let m = "Input.dispatchMouseEvent";
         self.page_calls(&[(m, mouse_params("mouseMoved", x, y, 0)), (m, mouse_params("mousePressed", x, y, 1))])?;
         Ok(())
     }
 
     fn mouse(&mut self, kind: &str, x: i32, y: i32, clicks: u32) -> Result<()> {
+        let (x, y) = self.placed(x, y);
         self.page_call("Input.dispatchMouseEvent", mouse_params(kind, x, y, clicks))?;
         Ok(())
     }
 
     fn key(&mut self, key: &str, code: &str, vk: u32, text: &str) -> Result<()> {
-        let mut down = json!({"type": "keyDown", "key": key, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk});
-        if !text.is_empty() {
-            down["text"] = json!(text);
-            down["unmodifiedText"] = json!(text);
-        }
         // Down and up together: one wait a key (Chrome takes a session's calls in order).
-        let k = "Input.dispatchKeyEvent";
-        self.page_calls(&[(k, down), (k, json!({"type": "keyUp", "key": key, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk}))])?;
+        self.page_calls(&key_calls(key, code, vk, text))?;
         Ok(())
     }
+}
+
+/// A key's down (with the text it types, if any) and its up.
+fn key_calls(key: &str, code: &str, vk: u32, text: &str) -> [(&'static str, Value); 2] {
+    let mut down = json!({"type": "keyDown", "key": key, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk});
+    if !text.is_empty() {
+        down["text"] = json!(text);
+        down["unmodifiedText"] = json!(text);
+    }
+    let k = "Input.dispatchKeyEvent";
+    [(k, down), (k, json!({"type": "keyUp", "key": key, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk}))]
 }
 
 /// A Back's evaluate, answered. A back to a page Chrome kept (its back-forward cache) can be
@@ -2102,6 +2121,7 @@ impl Device for WebDevice {
         }
         // The move and each click's press and release go together (Chrome takes them in order):
         // one wait a click, where each alone was a round trip.
+        let (x, y) = self.placed(x, y);
         let m = "Input.dispatchMouseEvent";
         let mut batch = vec![(m, mouse_params("mouseMoved", x, y, 0))];
         // Firefox (and Safari) count a double click's clicks within one sequence of WebDriver
@@ -2325,7 +2345,7 @@ impl Device for WebDevice {
         self.move_and_press(from.0, from.1)?;
         std::thread::sleep(Duration::from_millis(hold_ms));
         for i in 1..=STEPS {
-            let (x, y) = (from.0 + (to.0 - from.0) * i / STEPS, from.1 + (to.1 - from.1) * i / STEPS);
+            let (x, y) = self.placed(from.0 + (to.0 - from.0) * i / STEPS, from.1 + (to.1 - from.1) * i / STEPS);
             self.page_call("Input.dispatchMouseEvent", json!({"type": "mouseMoved", "x": x, "y": y, "button": "left", "buttons": 1}))?;
             std::thread::sleep(Duration::from_millis(move_ms / STEPS as u64));
         }
@@ -2389,7 +2409,12 @@ impl Device for WebDevice {
         let k = "Input.dispatchKeyEvent";
         let mut calls = Vec::with_capacity(text.len() * 2);
         for ch in text.chars() {
-            let c = if ch == '\n' { "\r".to_string() } else { ch.to_string() };
+            if ch == '\n' {
+                let (key, code, vk, text) = key_event(Key::Enter).expect("Enter is a key on the web");
+                calls.extend(key_calls(key, code, vk, text));
+                continue;
+            }
+            let c = ch.to_string();
             calls.push((k, json!({"type": "keyDown", "key": c, "text": c, "unmodifiedText": c})));
             calls.push((k, json!({"type": "keyUp", "key": c})));
         }
@@ -3853,6 +3878,87 @@ mod tests {
         assert_eq!(local_port("http://localhost/x"), Some(80));
         assert_eq!(local_port("https://example.com/"), None, "not this machine: no reverse");
         assert_eq!(local_port("about:blank"), None);
+    }
+
+    /// A Chrome that answers as usual, and the `Input.` events and target calls it is sent.
+    fn watched(answer: impl Fn(&Value) -> Option<Value> + Send + 'static) -> (WebDevice, Arc<std::sync::Mutex<Vec<Value>>>) {
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = sent.clone();
+        let mut d = crate::scripted::device(
+            false,
+            Box::new(move |m| {
+                log.lock().unwrap().push(m.clone());
+                vec![answer(m).map_or_else(|| crate::scripted::usual(m), |v| crate::scripted::reply(m, v))]
+            }),
+        );
+        d.page = Some(Page { target: "tab".into(), session: "tab".into() });
+        d.unconfirmed = false;
+        sent.lock().unwrap().clear();
+        (d, sent)
+    }
+
+    fn inputs(sent: &std::sync::Mutex<Vec<Value>>) -> Vec<Value> {
+        sent.lock().unwrap().iter().filter(|m| m["method"].as_str().unwrap_or("").starts_with("Input.")).map(|m| m["params"].clone()).collect()
+    }
+
+    #[test]
+    fn a_newline_typed_is_the_enter_key() {
+        // With no key or code of Enter's, a page listening for `e.key === 'Enter'` never heard it.
+        let (mut d, sent) = watched(|_| None);
+        d.input_text("a\n").unwrap();
+        let typed = inputs(&sent);
+        assert_eq!(typed.len(), 4, "{typed:?}");
+        assert_eq!((&typed[0]["key"], &typed[0]["text"]), (&json!("a"), &json!("a")));
+        for k in &typed[2..] {
+            assert_eq!((&k["key"], &k["code"], &k["windowsVirtualKeyCode"]), (&json!("Enter"), &json!("Enter"), &json!(13)), "{k}");
+        }
+        assert_eq!(typed[2]["text"], "\r");
+    }
+
+    #[test]
+    fn two_frames_from_one_address_keep_their_own_places() {
+        let tree = json!({"frameTree": {"frame": {"id": "top", "url": "http://a/"}, "childFrames": [
+            {"frame": {"id": "one", "url": "http://b/ad"}}, {"frame": {"id": "two", "url": "http://b/ad"}}
+        ]}});
+        let (mut d, _) = watched(move |m| match m["method"].as_str().unwrap() {
+            "Page.getFrameTree" => Some(tree.clone()),
+            "Page.createIsolatedWorld" => Some(json!({"executionContextId": if m["params"]["frameId"] == "one" { 1 } else { 2 }})),
+            "Runtime.evaluate" if m["params"]["contextId"].is_i64() => {
+                let text = if m["params"]["contextId"] == 1 { "first" } else { "second" };
+                Some(json!({"result": {"value": {"w": 100, "h": 50, "nodes": [[0, 0, 0, 100, 50, text, "", "", "p", 34]]}}}))
+            }
+            _ => None,
+        });
+        let frame = |top: i64| json!([1, 0, top, 100, top + 50, "", "", "", "iframe", 34]);
+        let mut v = json!({"nodes": [[0, 0, 0, 1280, 800, "", "", "", "html", 34], frame(0), frame(100)], "xo": [[1, "http://b/ad", 0, 0], [2, "http://b/ad", 0, 100]]});
+        d.add_other_origin_frames(&mut v).unwrap();
+        let texts: Vec<(&str, i64)> = v["nodes"].as_array().unwrap().iter().filter(|n| n[9] == 34 && n[8] == "p").map(|n| (n[5].as_str().unwrap(), n[2].as_i64().unwrap())).collect();
+        assert_eq!(texts, [("first", 0), ("second", 100)]);
+    }
+
+    #[test]
+    fn a_launch_that_clears_the_state_of_an_open_page_it_keeps_clears_it() {
+        let (mut d, sent) = watched(|_| None);
+        d.been_nowhere = false;
+        let _ = d.launch_once("http://127.0.0.1:1/", &LaunchOptions { clear_state: true, stop_app: false, ..Default::default() });
+        let methods: Vec<String> = sent.lock().unwrap().iter().map(|m| m["method"].as_str().unwrap_or("").to_string()).collect();
+        assert!(methods.iter().any(|m| m == "Storage.clearDataForOrigin" || m == "Target.disposeBrowserContext"), "{methods:?}");
+    }
+
+    #[test]
+    fn a_press_a_drag_and_a_double_tap_on_a_device_land_where_the_page_is_scrolled_to() {
+        // The screen is read in the visible part of the page (pushed up 300 by a keyboard, say);
+        // a mouse event is placed in the page's own terms.
+        let (mut d, sent) = watched(|_| None);
+        d.android = Some(AndroidLink { adb: crate::android::Adb::new("none"), wire: crate::adb_wire::AdbWire::at(1), stop: "true".into(), forward: 0, reversed: Vec::new() });
+        d.view = (0.0, 300.0, false);
+        d.long_press(10, 20, 1).unwrap();
+        d.taps(10, 20, 2, Duration::ZERO).unwrap();
+        d.drag((10, 20), (10, 120), 0, 0).unwrap();
+        let at = inputs(&sent);
+        assert!(at.len() > 10, "{at:?}");
+        assert!(at.iter().all(|p| p["y"].as_i64().unwrap() >= 320), "{at:?}");
+        assert_eq!(at.last().unwrap()["y"], 420);
     }
 
     #[test]

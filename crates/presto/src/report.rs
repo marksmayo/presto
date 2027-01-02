@@ -159,6 +159,9 @@ struct AllureResult<'a> {
 /// after another from `started_ms` (Unix milliseconds).
 pub fn allure(s: &SuiteReport, started_ms: u64) -> Vec<(String, String)> {
     let mut at = started_ms;
+    // How many results each file has had: Allure takes those of one historyId for one test and its
+    // retries, and a file run on several devices (--shard-all) is a test on each.
+    let mut runs: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     s.flows
         .iter()
         .enumerate()
@@ -179,9 +182,11 @@ pub fn allure(s: &SuiteReport, started_ms: u64) -> Vec<(String, String)> {
             let mut labels = vec![Label { name: "suite", value: &s.name }, Label { name: "host", value: &s.device }, Label { name: "framework", value: "presto" }];
             labels.extend(f.tags.iter().map(|t| Label { name: "tag", value: t }));
             let uuid = uuid_from(&format!("{started_ms}/{n}/{}", f.file));
+            let run = runs.entry(&f.file).and_modify(|r| *r += 1).or_insert(1);
+            let history_id = if *run == 1 { uuid_from(&f.file) } else { uuid_from(&format!("{}#{run}", f.file)) };
             let result = AllureResult {
                 full_name: &f.file,
-                history_id: uuid_from(&f.file),
+                history_id,
                 labels,
                 name: &f.name,
                 stage: "finished",

@@ -1,5 +1,24 @@
 //! Presto: a fast, Maestro-compatible end-to-end test runner for mobile apps.
 
+/// `println!`, but a reader that went away (`presto lint | head`) is no crash: the lines are
+/// dropped, and the run goes on to its exit status.
+#[macro_export]
+macro_rules! say {
+    ($($t:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($t)*);
+    }};
+}
+
+/// `print!`, as `say!` is `println!`.
+#[macro_export]
+macro_rules! say_part {
+    ($($t:tt)*) => {{
+        use std::io::Write as _;
+        let _ = write!(std::io::stdout(), $($t)*);
+    }};
+}
+
 pub mod adb_wire;
 pub mod agent;
 pub mod args;

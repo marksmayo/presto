@@ -90,6 +90,14 @@ impl Element {
     pub fn label(&self) -> &str {
         [&self.text, &self.desc, &self.hint].into_iter().find(|s| !s.is_empty()).map(String::as_str).unwrap_or("")
     }
+    /// The label as it is printed and logged: bullets for a password typed into a web page's field
+    /// (a phone gives bullets itself). Matching goes by the text as it is.
+    pub fn shown(&self) -> std::borrow::Cow<'_, str> {
+        if self.has(PASSWORD) && !self.text.is_empty() {
+            return "•".repeat(self.text.chars().count()).into();
+        }
+        self.label().into()
+    }
 }
 
 #[derive(Debug, Clone, Default)]

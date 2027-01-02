@@ -151,3 +151,124 @@ fn copied_text_set_before_the_engine_started_is_there_when_it_starts() {
     assert!(!js.started());
     assert_eq!(js.expand("${maestro.copiedText}").unwrap(), "early");
 }
+
+#[test]
+fn a_module_named_with_a_dot_and_no_extension_is_found() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("login.page.js"), "module.exports = { title: 'page' }").unwrap();
+    std::fs::write(dir.path().join("login.js"), "module.exports = { title: 'wrong' }").unwrap();
+    let js = Js::new("android");
+    js.set_module_dirs(vec![dir.path().to_path_buf()]);
+    js.run_script("output.t = require('./login.page').title", &[]).unwrap();
+    assert_eq!(js.expand("${output.t}").unwrap(), "page");
+}
+
+#[test]
+fn a_form_file_whose_name_holds_curls_own_marks_is_sent_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a;type=x,b.txt"), "odd name").unwrap();
+    let (port, server) = capture_one_request();
+    let js = Js::new("android");
+    js.set_var("FILE", &dir.path().join("a;type=x,b.txt").to_string_lossy().replace('\\', "/"));
+    js.run_script(&format!("output.r = http.post('http://127.0.0.1:{port}/f', {{ multipartForm: {{ doc: {{ filePath: FILE, mediaType: 'text/plain' }} }} }});"), &[]).unwrap();
+    assert_eq!(js.expand("${output.r.status}").unwrap(), "200", "curl read the file");
+    let req = server.join().unwrap();
+    assert!(req.contains("odd name") && req.contains("text/plain"), "{req}");
+}
+
+#[test]
+fn a_module_that_throws_as_it_loads_is_loaded_again_by_the_next_require() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("flaky.js"),
+        "exports.half = 1; output.tries = (output.tries || 0) + 1; if (output.tries < 2) throw new Error('not yet'); exports.ready = 'yes';",
+    )
+    .unwrap();
+    let js = Js::new("android");
+    js.set_module_dirs(vec![dir.path().to_path_buf()]);
+    let e = js.run_script("require('./flaky')", &[]).unwrap_err();
+    assert!(format!("{e:#}").contains("not yet"), "{e:#}");
+    // As a `retry` runs it again: not the exports the first try left half filled.
+    js.run_script("output.ready = require('./flaky').ready", &[]).unwrap();
+    assert_eq!(js.expand("${output.ready} ${output.tries}").unwrap(), "yes 2");
+    // One that loaded is loaded once.
+    js.run_script("require('./flaky')", &[]).unwrap();
+    assert_eq!(js.expand("${output.tries}").unwrap(), "2");
+}
+
+/// A server that sends /login to /home, where only GET and HEAD are let in: its port, and the
+/// requests it was sent ("POST /login").
+fn redirecting_server() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for s in listener.incoming() {
+            let mut s = s.unwrap();
+            s.set_read_timeout(Some(std::time::Duration::from_millis(300))).unwrap();
+            let mut got = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !String::from_utf8_lossy(&got).contains("\r\n\r\n") {
+                match s.read(&mut buf) {
+                    Ok(n) if n > 0 => got.extend_from_slice(&buf[..n]),
+                    _ => break,
+                }
+            }
+            let text = String::from_utf8_lossy(&got).to_string();
+            let first = text.lines().next().unwrap_or_default().trim_end_matches(" HTTP/1.1").to_string();
+            let form = text.to_ascii_lowercase().contains("content-type: application/x-www-form-urlencoded");
+            log.lock().unwrap().push(format!("{first}{}", if form { " as a form" } else { "" }));
+            let answer = match first.as_str() {
+                f if f.ends_with(" /login") => "302 Found\r\nLocation: /home\r\nContent-Length: 0",
+                "GET /home" | "HEAD /home" => "200 OK\r\nContent-Length: 4",
+                _ => "405 Method Not Allowed\r\nContent-Length: 0",
+            };
+            let body = if first == "GET /home" { "home" } else { "" };
+            let _ = write!(s, "HTTP/1.1 {answer}\r\nConnection: close\r\n\r\n{body}");
+        }
+    });
+    (port, seen)
+}
+
+#[test]
+fn a_post_that_is_redirected_gets_the_page_it_is_sent_to() {
+    let (port, seen) = redirecting_server();
+    let js = Js::new("android");
+    for opts in ["{ body: { user: 'a' } }", "{ multipartForm: { user: 'a' } }", "{}"] {
+        js.run_script(&format!("output.r = http.post('http://127.0.0.1:{port}/login', {opts});"), &[]).unwrap();
+        assert_eq!(js.expand("${output.r.status} ${output.r.body}").unwrap(), "200 home", "{opts}");
+        let sent: Vec<String> = seen.lock().unwrap().drain(..).collect();
+        assert_eq!(sent.len(), 2, "{sent:?}");
+        assert!(sent[0].starts_with("POST /login") && sent[1] == "GET /home", "{opts}: {sent:?}");
+        // With no body there is no form to name.
+        assert!(opts != "{}" || sent[0] == "POST /login", "{sent:?}");
+    }
+}
+
+#[test]
+fn a_head_request_is_answered_without_a_body_to_wait_for() {
+    let (port, seen) = redirecting_server();
+    let js = Js::new("android");
+    js.run_script(&format!("output.r = http.request('http://127.0.0.1:{port}/home', {{ method: 'HEAD' }});"), &[]).unwrap();
+    assert_eq!(js.expand("${output.r.ok} ${output.r.status} [${output.r.body}] ${output.r.error}").unwrap(), "true 200 [] null");
+    assert_eq!(*seen.lock().unwrap(), ["HEAD /home"]);
+}
+
+#[test]
+fn another_method_and_a_get_with_a_body_are_sent_as_named() {
+    for (call, first) in [
+        ("http.put(URL, { body: 'x' })", "PUT /p "),
+        ("http.delete(URL)", "DELETE /p "),
+        ("http.request(URL, { method: 'GET', body: 'x' })", "GET /p "),
+    ] {
+        let (port, server) = capture_one_request();
+        let js = Js::new("android");
+        js.set_var("URL", &format!("http://127.0.0.1:{port}/p"));
+        js.run_script(&format!("output.r = {call};"), &[]).unwrap();
+        assert_eq!(js.expand("${output.r.status}").unwrap(), "200", "{call}");
+        let req = server.join().unwrap();
+        assert!(req.starts_with(first), "{call}: {req}");
+        assert_eq!(req.ends_with("\r\n\r\nx"), call.contains("body"), "{call}: {req}");
+    }
+}

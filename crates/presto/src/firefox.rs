@@ -181,7 +181,7 @@ fn warm_profile(template: Option<&Path>, profile: &Path) -> Option<bool> {
     let copied = copy_template(template?, profile).is_ok();
     if !copied {
         let _ = std::fs::remove_dir_all(profile);
-        let _ = std::fs::create_dir_all(profile);
+        let _ = crate::secure::private_dir(profile);
     }
     Some(copied)
 }
@@ -289,7 +289,13 @@ fn folders_and_files(from: &Path, to: &Path, files: &mut Vec<(PathBuf, PathBuf)>
 fn template(path: &Path, phone: Option<&crate::web::Phone>) -> Option<PathBuf> {
     let dir = template_dir(path, phone);
     if dir.join(TEMPLATE_MARK).exists() {
-        return Some(dir);
+        if crate::secure::users_own(&dir) {
+            return Some(dir);
+        }
+        // The temp folder is every user's on Linux, and this name can be worked out: one that
+        // another user made could bring an add-on into the flow's browser. Made again where it
+        // can be removed (the user's own, others allowed to write in it), else none.
+        std::fs::remove_dir_all(&dir).ok()?;
     }
     // One launch makes it; the others, meanwhile, start as before. (A claim left by a launch that
     // died is taken over after a minute.)
@@ -309,7 +315,7 @@ fn template(path: &Path, phone: Option<&crate::web::Phone>) -> Option<PathBuf> {
 fn make_template(path: &Path, phone: Option<&crate::web::Phone>, dir: &Path) -> Result<()> {
     let making = dir.with_extension(format!("{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&making);
-    std::fs::create_dir_all(&making)?;
+    crate::secure::private_dir(&making)?;
     let made = (|| -> Result<()> {
         let (mut process, url) = spawn(path, true, making.clone(), &prefs(phone), crate::phases::Steps::off())?;
         // The folder is the template's, not the process's to remove.
@@ -709,6 +715,37 @@ mod tests {
         let left: Vec<u32> = pids.iter().copied().filter(|&p| alive(p)).collect();
         assert!(gone, "still running: {left:?}");
         assert!(!making.exists(), "the half-made template was left at {}", making.display());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_template_another_user_could_have_filled_is_not_used_but_made_again() {
+        use std::os::unix::fs::PermissionsExt;
+        // No Firefox there, so one that is to be made again is none.
+        let path = PathBuf::from(format!("/no/such/firefox-{}", std::process::id()));
+        let dir = template_dir(&path, None);
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join(TEMPLATE_MARK), "").unwrap();
+        let used = |mode: u32| {
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
+            template(&path, None)
+        };
+        let (own, open) = (used(0o755), used(0o777));
+        let left = dir.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!((own, open), (Some(dir), None));
+        assert!(!left, "one that is never used stands in the way of the next");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_profile_emptied_after_a_copy_that_failed_is_still_the_users_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let profile = d.path().join("profile");
+        crate::secure::private_dir(&profile).unwrap();
+        assert_eq!(warm_profile(Some(&d.path().join("no template")), &profile), Some(false));
+        assert_eq!(std::fs::metadata(&profile).unwrap().permissions().mode() & 0o777, 0o700);
     }
 
     #[test]

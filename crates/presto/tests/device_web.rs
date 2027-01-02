@@ -4148,3 +4148,19 @@ fn a_slow_navigation_still_opens_its_page() {
     launch(&mut d, &format!("{base}/slow?ms=1700"), false);
     assert_eq!(d.evaluate("document.body.innerText").unwrap(), json!("ok"));
 }
+
+#[test]
+fn a_form_whose_fields_are_named_as_an_elements_own_properties_is_read() {
+    let Some(mut d) = device() else { return };
+    // form.type, form.id and form.children are then the fields: the page could not be read at all.
+    let url = serve(
+        "<!doctype html><title>t</title><h1>Trip</h1><form id='trip'><input type='hidden' name='id' value='7'><input name='type' value='return'>\
+         <input name='children' value='2'><button>Search</button></form><p>After</p>",
+    );
+    launch(&mut d, &url, false);
+    let s = d.screen().unwrap();
+    for text in ["Trip", "return", "2", "Search", "After"] {
+        assert!(s.elements.iter().any(|e| e.text == text), "no {text}: {s:?}");
+    }
+    assert!(s.elements.iter().any(|e| e.id == "trip"), "the form's own id: {s:?}");
+}

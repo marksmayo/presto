@@ -138,3 +138,14 @@ fn the_web_options_are_global_and_kept() {
     assert_eq!(c.emulate.as_deref(), Some("pixel-7"));
     assert_eq!(c.start_emulator.as_deref(), Some("Pixel"));
 }
+
+#[test]
+fn a_run_on_no_devices_or_split_both_ways_is_refused() {
+    for o in ["--shard-split", "--shard-all"] {
+        let e = error(&["test", o, "0", "a.yaml"]);
+        assert!(e.contains(&format!("'0' for '{o}'")) && e.contains("1 or more"), "{e}");
+    }
+    let e = error(&["test", "--shard-split", "2", "--shard-all", "2", "a.yaml"]);
+    assert!(e.contains("--shard-split") && e.contains("--shard-all") && e.contains("together"), "{e}");
+    assert_eq!(test_args(&["test", "--shard-all", "1", "a.yaml"]).shard_all, Some(1));
+}

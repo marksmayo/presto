@@ -19,6 +19,9 @@
   const TEXTY = /^(text|search|email|url|tel|password|number|date|datetime-local|month|time|week)$/;
   const ROLES = /^(button|link|checkbox|radio|switch|tab|menuitem|menuitemcheckbox|menuitemradio|option|combobox|textbox|slider|treeitem)$/;
   const CHECKY = /^(checkbox|radio|switch|menuitemcheckbox|menuitemradio)$/;
+  // A form's fields hide its own properties of their names (<input name="type">: form.type is
+  // that field): read past them.
+  const kids = Object.getOwnPropertyDescriptor(Element.prototype, 'children').get;
   // Each style and property read once an element: none changes while the screen is read.
   const page = document.scrollingElement;
   const active = (() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })();
@@ -58,7 +61,7 @@
       at = out.length;
       const r = el.getBoundingClientRect();
       const left = Math.round(r.left + dx), top = Math.round(r.top + dy), right = Math.round(r.right + dx), bottom = Math.round(r.bottom + dy);
-      const tag = el.localName, role = el.getAttribute('role') || '', type = (el.type || '').toLowerCase();
+      const tag = el.localName, role = el.getAttribute('role') || '', type = typeof el.type === 'string' ? el.type.toLowerCase() : '';
       let f = 0;
       const editable = el.isContentEditable, ovx = cs.overflowX, ovy = cs.overflowY;
       const field = (tag === 'input' && (TEXTY.test(type) || type === '')) || tag === 'textarea' || editable;
@@ -89,7 +92,7 @@
         inner = [Math.max(clip[0], cl), Math.max(clip[1], ct), Math.min(clip[2], cl + el.clientWidth), Math.min(clip[3], ct + el.clientHeight)];
       }
       // Its aria-label: its accessibility text, which a selector's text matches as Maestro's does.
-      out.push([depth, left, top, right, bottom, own(el), el.id || el.getAttribute('data-testid') || '', el.getAttribute('placeholder') || '', tag, f, el.getAttribute('aria-label') || '']);
+      out.push([depth, left, top, right, bottom, own(el), el.getAttribute('id') || el.getAttribute('data-testid') || '', el.getAttribute('placeholder') || '', tag, f, el.getAttribute('aria-label') || '']);
       d = depth + 1;
     }
     const root = el.shadowRoot || (window.__presto && __presto.roots && __presto.roots.get(el));
@@ -108,7 +111,7 @@
         if (at >= 0) { const r = el.getBoundingClientRect(); xo.push([at, el.src, Math.round(r.left + el.clientLeft + dx), Math.round(r.top + el.clientTop + dy)]); }
       }
     }
-    for (const c of el.children) walk(c, d, dx, dy, inner);
+    for (const c of kids.call(el)) walk(c, d, dx, dy, inner);
   };
   walk(document.documentElement, 0, -ox, -oy, WINDOW);
   // Where the visible part is in the page, and whether a field being typed into has the focus:

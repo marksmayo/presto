@@ -125,3 +125,25 @@ fn an_orientation_is_named_with_spaces_dashes_or_underscores() {
     }
     assert_eq!(Orientation::parse("sideways"), None);
 }
+
+#[test]
+fn a_command_that_looks_for_an_element_is_refused_when_it_names_none() {
+    // With no selector it matched any element: an assertion that could not fail.
+    for cmd in ["assertVisible", "assertVisible:", "assertVisible: {optional: true}", "assertNotVisible:", "copyTextFrom:", "assertVisible: {below: {}}"] {
+        let e = why(&format!("appId: a\n---\n- {cmd}\n"));
+        assert!(e.contains("needs a selector"), "{cmd}: {e}");
+    }
+    for cmd in ["extendedWaitUntil: {timeout: 100}", "extendedWaitUntil: {visible: }"] {
+        let e = why(&format!("appId: a\n---\n- {cmd}\n"));
+        assert!(e.contains("needs `visible:` or `notVisible:`"), "{cmd}: {e}");
+    }
+}
+
+#[test]
+fn a_list_given_to_a_command_that_takes_none_is_refused_not_ignored() {
+    for cmd in ["assertVisible: [Home]", "launchApp: [com.a]", "runFlow: [a.yaml]", "back: [x]"] {
+        let e = why(&format!("appId: a\n---\n- {cmd}\n"));
+        assert!(e.contains("takes no list"), "{cmd}: {e}");
+    }
+    assert!(matches!(&cmds("- addMedia: [a.png, b.png]")[0], Cmd::AddMedia { files } if files.len() == 2));
+}

@@ -34,7 +34,7 @@ jobs:
         # The runner's Chrome; or Chrome for Testing with its headless shell beside it.
         browser: [chrome, headless-shell]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -46,7 +46,7 @@ jobs:
       # action has no Apple-silicon build).
       - name: ffmpeg (Linux)
         if: runner.os == 'Linux'
-        timeout-minutes: 10
+        timeout-minutes: 20
         # The package lists first: an image's own can name packages the mirror has dropped (404s).
         # As the coverage workflow's: a mirror that stops answering is given 30 s, three times, over
         # IPv4 (with apt's 120 s default the step sat silent for its whole 10 minutes, some days

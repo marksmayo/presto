@@ -337,6 +337,29 @@ fn a_web_link_waits_for_the_browser_without_reading_the_screen() {
 }
 
 #[test]
+fn a_web_link_opened_with_the_browser_in_front_is_done_once_its_page_changes() {
+    // No other app comes to the front then, and a web link raises no prompt: it waited its whole
+    // 8 s. That the page shown is another says the link was taken; the settle after it waits for it.
+    let _one = serial();
+    let reads = std::sync::atomic::AtomicU64::new(0);
+    let (mut d, log) = device("weblinkinbrowser", Duration::ZERO, move |req| match req["op"].as_str() {
+        Some("front") => r#"{"ok":true,"app":"com.apple.mobilesafari"}"#.to_string(),
+        // The page before, still shown for the first looks, then the link's.
+        Some("screen") => match 1 + reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed) / 4 {
+            seq if req["ifNot"] == seq => r#"{"ok":true,"unchanged":true}"#.to_string(),
+            seq => front("com.apple.mobilesafari", seq),
+        },
+        _ => ok(req),
+    });
+    let start = Instant::now();
+    d.open_link("https://example.com", None, true).unwrap();
+    assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
+    let ops = ops(&log);
+    assert!(ops.iter().filter(|o| *o == "screen").count() >= 5, "not before the page changed: {ops:?}");
+    assert!(!ops.iter().any(|o| o == "tap"), "{ops:?}");
+}
+
+#[test]
 fn a_link_is_not_done_on_one_word_of_another_app_in_front() {
     // While one app gives way to another both are active: the agent named another app once, and
     // the screen read next was the old app's still (ios run 53146261116).
@@ -653,6 +676,23 @@ fn a_recording_starts_as_soon_as_its_file_shows() {
     panic!("back this long after the file showed (medians of three tries): {medians:?}");
 }
 
+#[test]
+fn a_recording_started_while_one_runs_is_refused_and_the_first_goes_on() {
+    // The second took the first's place: its simctl was never told to stop, and its video had no end.
+    let _one = serial();
+    let (mut d, _) = device("tworecordings", Duration::ZERO, |_| r#"{"ok":true}"#.to_string());
+    let path = std::env::temp_dir().join(format!("presto-host-two-{}.mp4", std::process::id()));
+    std::fs::write(&path, b"").unwrap();
+    d.start_recording(&path).unwrap();
+    let second = d.start_recording(&path);
+    d.stop_recording().unwrap();
+    let after = d.start_recording(&path).and_then(|()| d.stop_recording());
+    let _ = std::fs::remove_file(&path);
+    let e = second.unwrap_err().to_string();
+    assert!(e.contains("a recording is already running"), "{e}");
+    after.expect("once stopped, another starts");
+}
+
 /// The median time startRecording comes back after its file shows, over 11 recordings.
 fn recording_lag(d: &mut IosDevice) -> Duration {
     let mut lags = Vec::new();
@@ -670,6 +710,7 @@ fn recording_lag(d: &mut IosDevice) -> Duration {
         d.start_recording(&path).unwrap();
         let back = Instant::now();
         lags.push(back.saturating_duration_since(shown.join().unwrap()));
+        d.stop_recording().unwrap();
         let _ = std::fs::remove_file(&path);
     }
     // The median: starting simctl itself can take longer than the file's delay here.

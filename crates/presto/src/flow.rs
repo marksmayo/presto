@@ -317,6 +317,10 @@ fn command(name: &str, arg: &Value, common: &mut dyn FnMut(&Fields) -> R<()>) ->
     if map.is_some() {
         common(&f)?;
     }
+    // One given to any other command was ignored: `assertVisible: [Home]` checked nothing.
+    if arg.as_sequence().is_some() && name != "addMedia" {
+        return Err(format!("takes no list, and was given {}", show(arg)));
+    }
     let cmd = match name {
         "launchApp" => Cmd::LaunchApp(launch_app(arg, &f)?),
         "tapOn" => Cmd::TapOn(tap_on(arg, &f, false)?),
@@ -472,11 +476,14 @@ fn command(name: &str, arg: &Value, common: &mut dyn FnMut(&Fields) -> R<()>) ->
             env: env_map(f.get("env"))?,
             timeout_ms: f.str("timeout")?,
         },
-        "extendedWaitUntil" => Cmd::ExtendedWaitUntil {
-            visible: f.get("visible").map(parse_selector).transpose()?,
-            not_visible: f.get("notVisible").map(parse_selector).transpose()?,
-            timeout_ms: f.str("timeout")?,
-        },
+        "extendedWaitUntil" => {
+            let visible = f.get("visible").map(parse_selector).transpose()?;
+            let not_visible = f.get("notVisible").map(parse_selector).transpose()?;
+            if visible.is_none() && not_visible.is_none() {
+                return Err("needs `visible:` or `notVisible:`".into());
+            }
+            Cmd::ExtendedWaitUntil { visible, not_visible, timeout_ms: f.str("timeout")? }
+        }
         _ => return Err(format!("`{name}` is not a command presto knows")),
     };
     f.finish()?;
@@ -526,8 +533,16 @@ fn opt_text_arg(arg: &Value, f: &Fields, key: &'static str) -> R<Option<String>>
 fn selector_arg(arg: &Value, f: &Fields) -> R<Selector> {
     match scalar(arg) {
         Some(text) => Ok(Selector { text: Some(text), ..Default::default() }),
-        None => selector_fields(f),
+        None => named(selector_fields(f)?),
     }
+}
+
+/// `s`, unless it says nothing: it would match any element, and an assertion on it always pass.
+fn named(s: Selector) -> R<Selector> {
+    if s == Selector::default() {
+        return Err("needs a selector (a text, or `id:`, `text:`...)".into());
+    }
+    Ok(s)
 }
 
 fn launch_app(arg: &Value, f: &Fields) -> R<LaunchApp> {
@@ -590,7 +605,7 @@ pub fn parse_selector(v: &Value) -> R<Selector> {
     let f = Fields::new("selector", map);
     let s = selector_fields(&f)?;
     f.finish()?;
-    Ok(s)
+    named(s)
 }
 
 fn selector_fields(f: &Fields) -> R<Selector> {

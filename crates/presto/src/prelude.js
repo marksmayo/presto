@@ -174,7 +174,13 @@ var require = (function () {
     if (cache[m.path]) return cache[m.path].exports;
     var module = { exports: {} };
     cache[m.path] = module;
-    new Function('module', 'exports', 'require', m.source)(module, module.exports, function (p) { return load(p, m.dir); });
+    try {
+      new Function('module', 'exports', 'require', m.source)(module, module.exports, function (p) { return load(p, m.dir); });
+    } catch (e) {
+      // Not kept half filled: the next require loads it again.
+      delete cache[m.path];
+      throw e;
+    }
     return module.exports;
   }
   return function (path) { return load(path, ''); };

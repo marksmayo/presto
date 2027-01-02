@@ -13,6 +13,8 @@ use std::time::Duration;
 pub struct AdbWire {
     /// None: a server this client can't reach (a Unix socket): `adb` is started instead.
     addr: Option<SocketAddr>,
+    /// How long a shell command may say nothing: one a frozen device never ends is given up then.
+    limit: Duration,
 }
 
 impl AdbWire {
@@ -41,11 +43,22 @@ impl AdbWire {
             }),
             None => Some(SocketAddr::from(([127, 0, 0, 1], port.and_then(|p| p.parse().ok()).unwrap_or(5037)))),
         };
-        AdbWire { addr }
+        AdbWire { addr, limit: crate::android::ADB_RUN_TIMEOUT }
     }
 
     pub fn at(port: u16) -> AdbWire {
-        AdbWire { addr: Some(SocketAddr::from(([127, 0, 0, 1], port))) }
+        AdbWire { addr: Some(SocketAddr::from(([127, 0, 0, 1], port))), limit: crate::android::ADB_RUN_TIMEOUT }
+    }
+
+    /// This client with another limit on a shell command's silence (`limit`), for tests.
+    pub fn within(mut self, limit: Duration) -> AdbWire {
+        self.limit = limit;
+        self
+    }
+
+    /// How long a shell command may say nothing before it is given up.
+    pub fn limit(&self) -> Duration {
+        self.limit
     }
 
     /// Where the server is, if this client can reach it.
@@ -82,7 +95,8 @@ impl AdbWire {
         status(&mut s)
     }
 
-    /// Runs `cmd` in the device's shell; its output, until the command ends.
+    /// Runs `cmd` in the device's shell; its output, until the command ends (the agent's runs as
+    /// long as presto does: a caller that waits for the end sets the stream's own limit).
     pub fn shell(&self, serial: &str, cmd: &str) -> Result<TcpStream> {
         let mut s = self.connect()?;
         request(&mut s, &format!("host:transport:{serial}"))?;
@@ -136,6 +150,18 @@ impl AdbWire {
     }
 }
 
+/// A shell command the device took and never ended: nothing from it for the limit.
+#[derive(Debug)]
+pub struct Unfinished(pub Duration);
+
+impl std::fmt::Display for Unfinished {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "the command did not finish in {} s", self.0.as_secs_f64())
+    }
+}
+
+impl std::error::Error for Unfinished {}
+
 /// The shell service `adb shell <cmd>` asks for when it has no terminal: the shell protocol
 /// (output and exit status in packets), no pty, and adb's TERM (`term`) passed on.
 pub fn shell_service(term: Option<&str>, cmd: &str) -> String {
@@ -152,24 +178,32 @@ impl AdbWire {
         let mut s = self.connect()?;
         request(&mut s, &format!("host:transport:{serial}"))?;
         request(&mut s, &shell_service(std::env::var("TERM").ok().as_deref(), cmd))?;
-        // As long as the command takes, as for adb.
-        s.set_read_timeout(None)?;
+        s.set_read_timeout(Some(self.limit))?;
         s.write_all(&[SHELL_CLOSE_STDIN, 0, 0, 0, 0])?;
-        let mut out = AdbOutput::default();
-        loop {
-            let mut head = [0u8; 5];
-            s.read_exact(&mut head).context("the shell ended without its exit status")?;
-            let mut body = vec![0u8; u32::from_le_bytes(head[1..].try_into().unwrap()) as usize];
-            s.read_exact(&mut body)?;
-            match head[0] {
-                SHELL_STDOUT => out.stdout.extend(body),
-                SHELL_STDERR => out.stderr.extend(body),
-                SHELL_EXIT => {
-                    out.success = body.first() == Some(&0);
-                    return Ok(out);
-                }
-                _ => {}
+        read_shell(&mut s).map_err(|e| match e.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
+            // (WouldBlock is what a socket's limit is called on Unix.)
+            Some(std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => Unfinished(self.limit).into(),
+            _ => e,
+        })
+    }
+}
+
+/// A shell protocol shell's output and exit status, to its end.
+fn read_shell(s: &mut TcpStream) -> Result<AdbOutput> {
+    let mut out = AdbOutput::default();
+    loop {
+        let mut head = [0u8; 5];
+        s.read_exact(&mut head).context("the shell ended without its exit status")?;
+        let mut body = vec![0u8; u32::from_le_bytes(head[1..].try_into().unwrap()) as usize];
+        s.read_exact(&mut body)?;
+        match head[0] {
+            SHELL_STDOUT => out.stdout.extend(body),
+            SHELL_STDERR => out.stderr.extend(body),
+            SHELL_EXIT => {
+                out.success = body.first() == Some(&0);
+                return Ok(out);
             }
+            _ => {}
         }
     }
 }

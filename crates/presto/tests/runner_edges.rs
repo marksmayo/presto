@@ -126,3 +126,113 @@ fn a_screenshot_can_be_cropped_to_an_element() {
     let whole = presto::image_util::solid_png(400, 800, [10, 200, 30]);
     assert!(png.len() < whole.len(), "a crop of the 200x60 button is smaller than the screen: {} vs {}", png.len(), whole.len());
 }
+
+/// A run of `main` in a folder that also holds the files given (name, text).
+fn run_with_files(d: &mut FakeDevice, files: &[(&str, &str)], main: &str) -> FlowResult {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, text) in files {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
+    run_in(d, dir.path(), &dir.path().join("out"), main)
+}
+
+#[test]
+fn the_values_in_a_subflows_a_scripts_and_a_shells_env_are_masked_in_errors() {
+    // A subflow's own `env:` header.
+    let sub = ("login.yaml", "appId: a\nenv:\n  PASSWORD: hunter2-sub\n---\n- assertVisible: ${PASSWORD}\n");
+    let e = run_with_files(&mut app(), &[sub], "- runFlow: login.yaml\n").error.unwrap();
+    assert!(e.contains("${PASSWORD}") && !e.contains("hunter2-sub"), "{e}");
+    // A script's.
+    let script = ("s.js", "throw new Error('cannot log in with ' + PASSWORD)");
+    let e = run_with_files(&mut app(), &[script], "- runScript:\n    file: s.js\n    env:\n      PASSWORD: hunter2-js\n").error.unwrap();
+    assert!(e.contains("${PASSWORD}") && !e.contains("hunter2-js"), "{e}");
+    // A shell command's.
+    let e = fails(&mut app(), "- runShell:\n    command: echo \"no $PASSWORD\"; exit 3\n    env:\n      PASSWORD: hunter2-sh\n");
+    assert!(e.contains("no ${PASSWORD}") && !e.contains("hunter2-sh"), "{e}");
+}
+
+#[test]
+fn a_subflows_on_flow_complete_runs_when_its_on_flow_start_failed() {
+    let sub = ("sub.yaml", "appId: a\nonFlowStart:\n  - assertVisible: Never there\nonFlowComplete:\n  - back\n---\n- inputText: unreached\n");
+    let mut d = app();
+    let e = run_with_files(&mut d, &[sub], "- runFlow: sub.yaml\n").error.unwrap();
+    assert!(e.contains("Never there"), "{e}");
+    assert_eq!(d.log, vec!["key Back"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shell_command_that_leaves_a_program_running_does_not_hold_the_flow() {
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut d = app();
+        // The program keeps the command's output open for 20 s.
+        let r = run(&mut d, "appId: a\n---\n- runShell:\n    command: echo up; sleep 20 &\n    output: SAID\n- inputText: ${SAID}\n");
+        let _ = done.send((r.error, d.log));
+    });
+    let (error, log) = wait.recv_timeout(Duration::from_secs(8)).expect("the flow went on without waiting for the program");
+    assert_eq!((error, log), (None, vec!["text up".to_string()]));
+}
+
+#[test]
+fn a_recording_a_failed_flow_left_running_is_stopped() {
+    let mut d = app();
+    let r = run_with_files(&mut d, &[], "- startRecording: take\n- assertVisible: Never there\n- stopRecording\n");
+    assert_eq!(r.status, FlowStatus::Failed);
+    assert_eq!(d.log, vec!["record take.mp4", "stop recording"]);
+    // One the flow stopped itself is not stopped twice.
+    let mut d = app();
+    let r = run_with_files(&mut d, &[], "- startRecording: take\n- stopRecording\n");
+    assert_eq!(r.error, None);
+    assert_eq!(d.log, vec!["record take.mp4", "stop recording"]);
+}
+
+#[test]
+fn a_file_named_with_a_dot_that_is_no_extension_still_gets_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = run_in(&mut app(), dir.path(), dir.path(), "- takeScreenshot: home-1.2\n- takeScreenshot: kept.PNG\n");
+    assert_eq!(r.error, None);
+    assert!(dir.path().join("home-1.2.png").exists());
+    assert!(dir.path().join("kept.PNG").exists());
+    let mut d = app();
+    assert_eq!(run_in(&mut d, dir.path(), dir.path(), "- startRecording: v1.2\n- stopRecording\n- startRecording: clip.mov\n- stopRecording\n").error, None);
+    assert_eq!(d.log, vec!["record v1.2.mp4", "stop recording", "record clip.mov", "stop recording"]);
+}
+
+#[test]
+fn a_flows_video_is_one_file_in_the_output_folder_whatever_its_name_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let flow = parse_flow("appId: a\nname: Login v1.2 / guest\n---\n- back\n", None).unwrap();
+    let mut d = app();
+    let r = Runner::new(&mut d, RunOptions { output_dir: Some(dir.path().to_path_buf()), video: true, ..opts() }).run_flow(&flow);
+    assert_eq!(r.error, None);
+    assert_eq!(d.log[0], "record Login v1.2 _ guest.mp4");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "no folder is made for a part of the name");
+}
+
+#[test]
+fn centring_an_element_in_a_list_of_which_a_line_shows_does_not_crash() {
+    use presto::screen::{ENABLED, SCROLLABLE, VISIBLE};
+    let mut d = FakeDevice::new();
+    let list = node("", [0, 1800, 1080, 1801]).flags(VISIBLE | ENABLED | SCROLLABLE);
+    d.add_screen("home", FakeScreen::new(vec![list, node("Row", [0, 1800, 1080, 1801]).depth(2)]));
+    d.show("home");
+    let r = run(&mut d, "appId: a\n---\n- scrollUntilVisible:\n    element: Row\n    centerElement: true\n");
+    assert_eq!(r.error, None);
+}
+
+#[test]
+fn what_a_script_logs_is_told_before_its_step_ends_with_secrets_masked() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("s.js"), "console.log('user', USER); console.warn('second')").unwrap();
+    let flow = parse_flow("appId: a\n---\n- runScript:\n    file: s.js\n    env: {USER: alice-7}\n- evalScript: ${console.log('eval')}\n", Some(&dir.path().join("main.yaml"))).unwrap();
+    let said = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (log, step) = (said.clone(), said.clone());
+    let mut d = app();
+    let mut r = Runner::new(&mut d, opts());
+    r.on_log = Some(Box::new(move |line| log.borrow_mut().push(line.to_string())));
+    r.on_step = Some(Box::new(move |s| step.borrow_mut().push(format!("step {:?}", s.status))));
+    assert_eq!(r.run_flow(&flow).error, None);
+    drop(r);
+    assert_eq!(*said.borrow(), ["user ${USER}", "second", "step Passed", "eval", "step Passed"]);
+}
