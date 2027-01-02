@@ -22,7 +22,7 @@ pub struct Session {
 
 impl Session {
     pub fn new(app_id: &str, opts: RunOptions) -> Session {
-        Session { app_id: app_id.to_string(), opts, log: vec![] }
+        Session { app_id: app_id.to_string(), opts: RunOptions { keep_recording: true, ..opts }, log: vec![] }
     }
 
     pub fn app_id(&self) -> &str {
@@ -79,4 +79,15 @@ fn list_item(command: &str) -> String {
         s.push_str(&format!("  {l}\n"));
     }
     s
+}
+
+/// How long a session on `platform` may take to start: on iOS, the agent's own first start (it is
+/// built then) and a minute for the rest.
+pub fn start_limit(platform: &str) -> std::time::Duration {
+    let minute = std::time::Duration::from_secs(60);
+    if platform == "ios" {
+        crate::ios::AGENT_START + minute
+    } else {
+        minute
+    }
 }

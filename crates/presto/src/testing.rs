@@ -551,11 +551,17 @@ impl Device for FakeDevice {
 
     fn start_recording(&mut self, path: &Path) -> Result<()> {
         self.log.push(format!("record {}", path.file_name().unwrap().to_string_lossy()));
+        if let Some(t) = &self.told {
+            let _ = t.send("recording".into());
+        }
         Ok(())
     }
 
     fn stop_recording(&mut self) -> Result<()> {
         self.log.push("stop recording".into());
+        if let Some(t) = &self.told {
+            let _ = t.send("recording stopped".into());
+        }
         Ok(())
     }
 

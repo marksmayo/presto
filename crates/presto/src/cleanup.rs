@@ -13,7 +13,9 @@
 mod unix {
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-    const SLOTS: usize = 4;
+    /// Each device of a run has one or two (its browser, a recording): one past the last slot is
+    /// not stopped.
+    const SLOTS: usize = 64;
     static PIDS: [AtomicU32; SLOTS] = [const { AtomicU32::new(0) }; SLOTS];
     static HOLD: AtomicBool = AtomicBool::new(false);
 

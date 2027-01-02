@@ -235,6 +235,16 @@ pub fn snapshot(paths: &[PathBuf]) -> std::collections::BTreeMap<PathBuf, (Optio
     out
 }
 
+/// `snapshot` without what the run itself writes there: its report, a file or a folder. Seen as
+/// a change, it started the next run as soon as one ended.
+pub fn snapshot_but(paths: &[PathBuf], report: Option<&Path>) -> std::collections::BTreeMap<PathBuf, (Option<std::time::SystemTime>, u64)> {
+    let mut all = snapshot(paths);
+    if let Some(report) = report.and_then(|r| r.canonicalize().ok()) {
+        all.retain(|p, _| !p.canonicalize().is_ok_and(|p| p.starts_with(&report)));
+    }
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -12,7 +12,7 @@
 
 | Command | `0` | `1` | `2` |
 |---|---|---|---|
-| `test` | every flow passed | at least one flow failed (`<n>/<total> Flows Failed` is printed, with the folder of the debug output) | nothing was run: no paths, a path that does not exist, no flows after the tags are applied, an unsupported option, no device, or another error before or around the run |
+| `test` | every flow passed | at least one flow failed (`<n>/<total> Flows Failed` is printed, with the folder of the debug output) | nothing was run: no paths, a path that does not exist, no flows after the tags are applied, an unsupported option, no device, or another error before or around the run. Or, with several devices, one could not run its flows (the others' results are printed and reported first) |
 | `lint` | every flow is valid (`<n> flows OK`) | at least one problem found (each is printed with `✗`) | no paths given, or a path that does not exist |
 | `doctor` | every required tool was found (adb or Chrome, or the iOS agent) | one was not found (a `✗` line says which) | the command could not run |
 | `devices`, `hierarchy`, `screenshot`, `latency`, `skills`, `mcp` | the command finished | not used | an error (no device, a device that did not answer, a file that could not be written) |

@@ -235,6 +235,18 @@ impl Given {
     }
 }
 
+/// A number of devices: with none, a run of nothing passed.
+fn shards(g: &Given, name: &str) -> Result<Option<usize>, String> {
+    let n = g.number(name)?;
+    if n == Some(0) {
+        return Err(format!("invalid value '0' for '--{name}': it must be 1 or more"));
+    }
+    if g.one("shard-split").is_some() && g.one("shard-all").is_some() {
+        return Err("--shard-split and --shard-all cannot be used together".into());
+    }
+    Ok(n)
+}
+
 fn find<'a>(opts: &'a [Opt], long: &str) -> Option<&'a Opt> {
     opts.iter().find(|o| o.long == long || o.aliases.contains(&long))
 }
@@ -438,8 +450,8 @@ fn build(path: &[&Spec], global: Given, g: Given) -> Result<Cli, String> {
             debug_output: g.path("debug-output"),
             find_timeout: g.number("find-timeout")?,
             retries: g.number("retries")?.unwrap_or(0),
-            shard_split: g.number("shard-split")?,
-            shard_all: g.number("shard-all")?,
+            shard_split: shards(&g, "shard-split")?,
+            shard_all: shards(&g, "shard-all")?,
             app_file: g.all("app-file").into_iter().map(PathBuf::from).collect(),
             continuous: g.flag("continuous"),
             video: g.flag("video"),
@@ -485,14 +497,16 @@ fn build(path: &[&Spec], global: Given, g: Given) -> Result<Cli, String> {
 /// The command line of this process; prints help, the version or an error and exits when
 /// that is what it asks for.
 pub fn from_env() -> Cli {
-    match parse(std::env::args()) {
+    // One that is not UTF-8 is named as near as it can be (a path so named is then not found):
+    // `args()` would crash on it.
+    match parse(std::env::args_os().map(|a| a.to_string_lossy().into_owned())) {
         Parsed::Run(cli) => cli,
         Parsed::Help(h) => {
-            print!("{h}");
+            crate::say_part!("{h}");
             std::process::exit(0);
         }
         Parsed::Version(v) => {
-            println!("{v}");
+            crate::say!("{v}");
             std::process::exit(0);
         }
         Parsed::Error(e) => {

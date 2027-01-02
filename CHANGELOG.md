@@ -42,9 +42,17 @@ held is here.
   typing, launching apps, flows that can run host code) is listed and callable only with
   `presto mcp --allow-control`; without the flag a call to it is refused with an error naming
   the flag. Add the flag to an MCP client's configuration to keep the old behaviour.
+- **Breaking:** steps that checked nothing are errors when the flow is read, where they passed: a
+  selector with nothing in it (`assertVisible: {}`), a list given to a command that takes none
+  (`assertVisible: [Home]`), and `extendedWaitUntil` with neither `visible:` nor `notVisible:`.
+- **Breaking:** `--shard-split 0`, `--shard-all 0` and the two together are usage errors, as is an
+  unknown `--format`, which was said only once every flow had run.
+- With several devices, one that cannot start no longer ends the run: the others' flows finish and
+  the report is written, then presto says which could not and exits with `2`.
+- `console.log` in a flow's scripts is printed, with the values of variables masked.
 - On SIGINT (Ctrl-C) and SIGTERM, presto now kills the processes it started and still holds
   (Chrome, Firefox, safaridriver, the adb shell that starts the Android agent, the `simctl`
-  screen recording; up to four at a time) and then exits with the signal's status (130 for
+  screen recording; up to 64 at a time) and then exits with the signal's status (130 for
   SIGINT, 143 for SIGTERM). Before, a signal left them running. The handler does not remove
   profile folders (the next start's sweep does), does not walk a process's children, and does
   not remove `adb forward` ports or pushed files. On Windows the job object ends the processes
@@ -115,9 +123,47 @@ held is here.
   `presto.exe`, so it starts on a Windows machine without the redistributable (#344).
 - `presto doctor` no longer hangs on Windows: adb's server daemon can no longer hold the
   caller's pipe open (#362).
+- A subflow's `onFlowComplete` runs when the subflow fails, as a flow's own does. A recording a flow
+  left running is stopped at its end, where the next flow could start none; one started in a session
+  goes on until the session stops it.
+- `runShell` no longer waits for a program its command left running in the background.
+- A screenshot or recording named with a dot (`home-1.2`) gets its `.png` or `.mp4`.
+- `scrollUntilVisible` no longer crashes presto in a list of which only a line shows.
+- `test --continuous` no longer runs again because of its own report.
+- `presto lint` checks the flows and scripts under a `runFlow`'s `else`.
+- A closed output (`presto lint | head`), or an argument or a variable that is not UTF-8, no longer
+  crashes presto.
+- `--env-file`: `\"` between double quotes is a quote, and `KEY= # comment` is empty.
+- The Allure report shows a flow run on several devices (`--shard-all`) once for each, where a
+  failure on one was hidden by a pass on another.
+- Scripts: a POST that is redirected gets the page it is sent to with GET, as in a browser (a login
+  answered 405), and a HEAD request no longer waits for a body.
+- Scripts: `require('./login.page')` finds `login.page.js`, a module that threw as it loaded is loaded
+  again by the next `require`, and a file sent in a form may have `;` or `,` in its name.
+- Web: every step failed on a page with a form that has a field named `type` or `children`.
+- Web: a newline in `inputText` is the Enter key to the page, `launchApp` with `clearState: true` and
+  `stopApp: false` clears the state, and two frames from one address no longer swap places.
+- Chrome on Android: `longPressOn`, `doubleTapOn` and drags land where they should on a page the
+  keyboard has pushed up.
+- Android: a character no key types (an emoji) no longer drops the keys typed just before it.
+- Android: a device that freezes in a shell command is an error after 10 minutes, not a hang; an agent
+  lost in the middle of its reply to a read, or to typing, is started again and asked once more; and
+  junk sent to the agent's port no longer ends it.
+- iOS: an element with no finite frame no longer ends the agent as it reads the screen.
+- iOS: `openLink` with a web link no longer waits 8 s when Safari is already in front.
+- iOS: a second `startRecording` is an error, as on Android and the web, where it lost the first.
+- iOS: `presto session start` waits for the agent's first start, which builds it; it gave up at 60 s.
+- `presto update` on Windows puts the old `presto.exe` back when the new one cannot take its place.
 
 ### Security
 
+- Web: what is typed into a password field is shown as bullets in a failed step's message,
+  `screen.txt`, `look`, `hierarchy` and the MCP server's answers, as phones show it. What a selector
+  matches is unchanged.
+- The values of a subflow's `env`, and of `runScript`'s and `runShell`'s, are masked in what a run
+  prints and reports, as those of the flow's own `env` are.
+- Firefox's starting profile, kept in the shared temp folder, is used only when it is the user's own
+  and no one else may write in it.
 - The embedded QuickJS engine is updated (rquickjs 0.9 to 0.15) for the memory-safety fixes of
   RUSTSEC-2026-0709, on Windows on arm64 too.
 - `presto update` on Windows runs the system's own `tar.exe`, not one found on the `PATH`.

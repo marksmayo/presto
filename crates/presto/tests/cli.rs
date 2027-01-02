@@ -442,3 +442,54 @@ fn a_session_answer_over_the_limit_is_an_error_not_a_buffer() {
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     assert!(text(&o).contains("the session's answer is over"), "{}", text(&o));
 }
+
+#[test]
+fn lint_follows_a_flow_named_only_in_an_else() {
+    let d = tempfile::tempdir().unwrap();
+    let main = d.path().join("main.yaml");
+    std::fs::write(&main, "appId: a\n---\n- runFlow:\n    when: {visible: Home}\n    commands: [back]\n    else: missing.yaml\n").unwrap();
+    let o = presto(&["lint", main.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("runFlow missing.yaml: no such file"), "{}", text(&o));
+    std::fs::write(&main, "appId: a\n---\n- runFlow:\n    when: {visible: Home}\n    commands: [back]\n    else:\n      - runScript: missing.js\n").unwrap();
+    let o = presto(&["lint", main.to_str().unwrap()]);
+    assert!(text(&o).contains("runScript missing.js: no such file"), "{}", text(&o));
+}
+
+#[test]
+fn a_report_format_presto_does_not_have_is_refused_before_anything_runs() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("a.yaml");
+    std::fs::write(&f, "appId: a\n---\n- back\n").unwrap();
+    let o = presto(&["--device", "no-such-device", "test", f.to_str().unwrap(), "--format", "bogus"]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("--format bogus: use junit, html, json, allure or noop"), "{}", text(&o));
+}
+
+#[cfg(unix)]
+#[test]
+fn output_nobody_reads_any_more_is_not_a_crash() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a.yaml"), "appId: a\n---\n- back\n").unwrap();
+    // `presto ... | head`, gone before presto writes.
+    for args in [vec!["--help"], vec!["--version"], vec!["lint", d.path().to_str().unwrap()]] {
+        let (read, write) = std::io::pipe().unwrap();
+        drop(read);
+        let o = Command::new(env!("CARGO_BIN_EXE_presto")).args(&args).stdout(write).stderr(std::process::Stdio::piped()).spawn().unwrap().wait_with_output().unwrap();
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {} {}", o.status, String::from_utf8_lossy(&o.stderr));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_argument_or_a_variable_that_is_not_utf8_is_not_a_crash() {
+    use std::os::unix::ffi::OsStrExt;
+    let bad = std::ffi::OsStr::from_bytes(b"caf\xe9");
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("a.yaml");
+    std::fs::write(&f, "appId: a\n---\n- back\n").unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_presto")).arg("lint").arg(bad).output().unwrap();
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    let o = Command::new(env!("CARGO_BIN_EXE_presto")).args(["--device", "no-such-device", "test"]).arg(&f).env("SOME_NAME", bad).output().unwrap();
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+}

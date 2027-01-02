@@ -167,3 +167,17 @@ fn warned_and_skipped_steps_are_named_in_json_and_do_not_fail_in_allure() {
     assert_eq!(a["steps"][1]["status"], "skipped");
     assert!(html(&s).contains(r#"<span class="warned">warned</span>"#));
 }
+
+#[test]
+fn a_flow_run_on_two_devices_is_two_tests_in_allure_not_one_and_its_retry() {
+    // --shard-all: the same file on each device. Results of one historyId are shown as retries of
+    // one test, the last alone: a failure on the first device was not seen.
+    let mut s = suite();
+    let second = suite().flows;
+    s.flows.extend(second);
+    let ids: Vec<String> = allure(&s, 0).iter().map(|(_, t)| serde_json::from_str::<serde_json::Value>(t).unwrap()["historyId"].as_str().unwrap().to_string()).collect();
+    assert_eq!(ids.iter().collect::<std::collections::BTreeSet<_>>().len(), 4, "{ids:?}");
+    // The first's ids are those it had: a report's history goes on.
+    let before: Vec<String> = allure(&suite(), 0).iter().map(|(_, t)| serde_json::from_str::<serde_json::Value>(t).unwrap()["historyId"].as_str().unwrap().to_string()).collect();
+    assert_eq!(ids[..2], before[..]);
+}

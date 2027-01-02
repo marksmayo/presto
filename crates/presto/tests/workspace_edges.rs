@@ -50,3 +50,20 @@ fn a_snapshot_has_every_flow_script_and_data_file_and_changes_when_one_does() {
     fs::write(d.path().join("data.json"), "{\"more\": 1}").unwrap();
     assert_ne!(snapshot(&[d.path().to_path_buf()]), before);
 }
+
+#[test]
+fn the_runs_own_report_is_not_a_change_to_the_watched_folder() {
+    use presto::workspace::snapshot_but;
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a.yaml"), "x").unwrap();
+    let paths = [d.path().to_path_buf()];
+    let (report, allure) = (d.path().join("report.json"), d.path().join("allure-results"));
+    let before = snapshot_but(&paths, Some(&report));
+    std::fs::write(&report, "{}").unwrap();
+    assert_eq!(snapshot_but(&paths, Some(&report)), before, "a report file");
+    std::fs::remove_file(&report).unwrap();
+    std::fs::create_dir(&allure).unwrap();
+    std::fs::write(allure.join("1-result.json"), "{}").unwrap();
+    assert_eq!(snapshot_but(&paths, Some(&allure)), before, "a report folder");
+    assert_ne!(snapshot_but(&paths, None), before, "with no report every file counts");
+}

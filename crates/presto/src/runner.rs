@@ -35,6 +35,9 @@ pub struct RunOptions {
     /// a `notVisible` wait or condition) reads the tree only. On unless PRESTO_TEXT_RECOGNITION
     /// is `0`, `off`, `false` or `no`.
     pub text_recognition: bool,
+    /// A recording left running at the flow's end goes on: the flow is one command of a session,
+    /// and a later one stops it. Otherwise it is stopped there.
+    pub keep_recording: bool,
 }
 
 impl Default for RunOptions {
@@ -50,6 +53,7 @@ impl Default for RunOptions {
             video: false,
             fast_animations: false,
             text_recognition: crate::recognize::enabled(std::env::var("PRESTO_TEXT_RECOGNITION").ok().as_deref()),
+            keep_recording: false,
         }
     }
 }
@@ -95,6 +99,7 @@ enum Outcome {
 }
 
 pub type StepCallback<'a> = Box<dyn FnMut(&StepResult) + 'a>;
+pub type LogCallback<'a> = Box<dyn FnMut(&str) + 'a>;
 
 /// A step's line for PRESTO_TIMINGS: its time, its status and its name, indented by how deep in
 /// subflows it is, all on one line (a name that holds a newline is cut to one).
@@ -125,6 +130,8 @@ pub struct Runner<'a> {
     parsed: Subflows,
     /// Called with each finished step, for live output.
     pub on_step: Option<StepCallback<'a>>,
+    /// Called with each line a script logs (`console.log`), as its step ends.
+    pub on_log: Option<LogCallback<'a>>,
     /// When the last command that may have changed the app ended: `when: visible:` waits
     /// until the condition timeout has passed since then, so checks for popups that never
     /// show share one wait (as in speedrun) instead of taking the whole timeout each.
@@ -143,6 +150,8 @@ pub struct Runner<'a> {
     after_link: bool,
     /// Each lone symbol as the device renders it (`None`: it cannot), asked once a run.
     glyphs: std::collections::HashMap<String, Option<Vec<crate::glyph::Gray>>>,
+    /// A recording the flow started (`startRecording`) is running.
+    recording: bool,
 }
 
 /// Subflows parsed, by path, with the text they were parsed from: one run's flows share them.
@@ -157,7 +166,7 @@ impl<'a> Runner<'a> {
 
     pub fn new(dev: &'a mut dyn Device, opts: RunOptions) -> Self {
         let js = Js::new(dev.platform());
-        Runner { dev, opts, js, app_id: None, flow_dir: PathBuf::from("."), steps: vec![], depth: 0, copied: None, secrets: vec![], parsed: Default::default(), on_step: None, last_change: Instant::now(), next_assert: None, until_shown: None, next_checks_visible: false, after_link: false, glyphs: Default::default() }
+        Runner { dev, opts, js, app_id: None, flow_dir: PathBuf::from("."), steps: vec![], depth: 0, copied: None, secrets: vec![], parsed: Default::default(), on_step: None, on_log: None, last_change: Instant::now(), next_assert: None, until_shown: None, next_checks_visible: false, after_link: false, glyphs: Default::default(), recording: false }
     }
 
     pub fn run_flow(&mut self, flow: &Flow) -> FlowResult {
@@ -171,7 +180,7 @@ impl<'a> Runner<'a> {
         let mut error = self.setup_env(flow).err().map(|e| e.to_string());
         let recording = error.is_none() && self.opts.video;
         if recording {
-            let started = self.output_file(&name, "mp4").and_then(|p| self.dev.start_recording(&p));
+            let started = self.output_file(&name.replace(['/', '\\'], "_"), "mp4").and_then(|p| self.dev.start_recording(&p));
             error = started.err().map(|e| format!("could not record a video: {e}"));
         }
         if error.is_none() {
@@ -182,8 +191,9 @@ impl<'a> Runner<'a> {
         }
         // onFlowComplete runs whatever happened before, as in Maestro.
         let after = self.run_steps(&flow.config.on_flow_complete).err().map(|e| e.to_string());
-        if recording {
-            // A video that cannot be saved does not fail a flow that passed.
+        if recording || (std::mem::take(&mut self.recording) && !self.opts.keep_recording) {
+            // The flow's video, or one it started and did not reach the end of (the next flow
+            // could start none). One that cannot be saved does not fail a flow that passed.
             let _ = self.dev.stop_recording();
         }
         let error = error.or(after).map(|e| self.mask(e));
@@ -265,6 +275,12 @@ impl<'a> Runner<'a> {
                 self.last_change = Instant::now();
             }
             self.depth -= 1;
+            for line in self.js.take_logs() {
+                let line = self.mask(line);
+                if let Some(cb) = self.on_log.as_mut() {
+                    cb(&line);
+                }
+            }
             let (status, error) = match &outcome {
                 Ok(Outcome::Done) => (StepStatus::Passed, None),
                 Ok(Outcome::Skipped) => (StepStatus::Skipped, None),
@@ -393,7 +409,7 @@ impl<'a> Runner<'a> {
                 // A relative require() looks beside the script first, then in the flow's folder.
                 let script_dir = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
                 self.js.set_module_dirs(vec![script_dir, self.flow_dir.clone()]);
-                let result = self.js.run_script(&code, env);
+                let result = self.with_env(env).and_then(|()| self.js.run_script(&code, &[]));
                 self.js.set_module_dirs(vec![self.flow_dir.clone()]);
                 result?;
             }
@@ -461,8 +477,12 @@ impl<'a> Runner<'a> {
             Cmd::StartRecording { path } => {
                 let out = self.output_file(&self.js.expand(path)?, "mp4")?;
                 self.dev.start_recording(&out)?;
+                self.recording = true;
             }
-            Cmd::StopRecording => self.dev.stop_recording()?,
+            Cmd::StopRecording => {
+                self.recording = false;
+                self.dev.stop_recording()?;
+            }
             Cmd::StopApp { app_id } => {
                 let app = self.app(app_id)?;
                 self.dev.stop_app(&app)?;
@@ -626,7 +646,9 @@ impl<'a> Runner<'a> {
                 let command = self.js.expand(command)?;
                 let mut vars = vec![("MAESTRO_PLATFORM".to_string(), self.dev.platform().to_string()), ("MAESTRO_DEVICE_UDID".into(), self.dev.id())];
                 for (k, v) in env {
-                    vars.push((k.clone(), self.js.expand(v)?.into_owned()));
+                    let v = self.js.expand(v)?.into_owned();
+                    self.keep_secret(k, &v);
+                    vars.push((k.clone(), v));
                 }
                 let text = run_shell(&command, &vars, timeout)?;
                 if let Some(name) = output {
@@ -656,15 +678,13 @@ impl<'a> Runner<'a> {
         let saved_dir = std::mem::replace(&mut self.flow_dir, path.parent().map(|p| p.to_path_buf()).unwrap_or_default());
         self.js.set_module_dirs(vec![self.flow_dir.clone()]);
         let result = (|| {
-            for (k, v) in &flow.config.env {
-                let v = self.js.expand(v)?;
-                self.js.set_var(k, &v);
-            }
+            self.with_env(&flow.config.env)?;
             self.run_steps(&flow.config.on_flow_start)?;
-            let r = self.run_steps(&flow.commands);
-            let after = self.run_steps(&flow.config.on_flow_complete);
-            r.and(after)
+            self.run_steps(&flow.commands)
         })();
+        // Whatever happened before, as a flow's own does.
+        let after = self.run_steps(&flow.config.on_flow_complete);
+        let result = result.and(after);
         self.flow_dir = saved_dir;
         self.js.set_module_dirs(vec![self.flow_dir.clone()]);
         result
@@ -761,12 +781,13 @@ impl<'a> Runner<'a> {
     }
 
     /// A file in the output folder (the working directory without one), with `ext` added
-    /// when the name has none.
+    /// when the name has no image's or video's own (the `.2` of `home-1.2` is part of the name).
     fn output_file(&self, name: &str, ext: &str) -> Result<PathBuf> {
         let dir = self.opts.output_dir.clone().unwrap_or_else(|| PathBuf::from("."));
         let mut path = dir.join(name);
-        if path.extension().is_none() {
-            path.set_extension(ext);
+        let known = |e: &std::ffi::OsStr| ["png", "jpg", "jpeg", "webp", "gif", "mp4", "mov", "webm", "mkv", "avi"].iter().any(|k| e.eq_ignore_ascii_case(k));
+        if !path.extension().is_some_and(known) {
+            path.as_mut_os_string().push(format!(".{ext}"));
         }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -1067,7 +1088,7 @@ impl<'a> Runner<'a> {
         if crate::ios::tracing() {
             let ms = |d: Duration| d.as_millis();
             let shot_ms = ms(shot_at - start - rendered);
-            println!(
+            crate::say!(
                 "    [glyph] {symbol}: renderings {} ms, screenshot {shot_ms} ms ({} KB), decode {} ms, locate {} ms ({work} products), {}",
                 ms(rendered),
                 png.len() / 1024,
@@ -1319,7 +1340,7 @@ impl<'a> Runner<'a> {
             let margin = rect.height() / 10;
             // A bar in the screen's top half is a header: the content goes down, out from under it.
             let dy = if c.center().1 < rect.height() / 2 { c.bottom - e.top + margin } else { -(e.bottom - c.top + margin) };
-            let to = (mid + dy).clamp(l.top + 1, l.bottom - 1);
+            let to = inside(mid + dy, &l);
             self.act(Act::Swipe((x, mid), (x, to), 300, Lift::Cancel))?;
             let was = e;
             (screen, i) = {
@@ -1400,7 +1421,7 @@ impl<'a> Runner<'a> {
             };
             let points = self.direction_points(dir, &rect, frame.map(|f| f.center()))?;
             if crate::ios::tracing() {
-                println!("    [swipe] {}", swipe_trace(dir, frame.as_ref(), &rect, points.0, points.1, ms));
+                crate::say!("    [swipe] {}", swipe_trace(dir, frame.as_ref(), &rect, points.0, points.1, ms));
             }
             points
         };
@@ -1510,7 +1531,7 @@ impl<'a> Runner<'a> {
                             Some(l) => {
                                 let lb = screen.elements[l].bounds.intersect(&rect);
                                 let start = lb.center().1;
-                                (start, (start + mid - cy).clamp(lb.top + 1, lb.bottom - 1))
+                                (start, inside(start + mid - cy, &lb))
                             }
                             None => (cy, mid),
                         };
@@ -1788,8 +1809,8 @@ fn on_screen(screen: &ScreenTree) -> String {
     let mut seen = std::collections::HashSet::new();
     let texts: Vec<String> = (0..screen.elements.len())
         .filter(|&i| screen.matchable(i))
-        .map(|i| screen.elements[i].label())
-        .filter(|l| !l.is_empty() && seen.insert(*l))
+        .map(|i| screen.elements[i].shown())
+        .filter(|l| !l.is_empty() && seen.insert(l.clone()))
         .take(40)
         .map(|l| format!("{l:?}"))
         .collect();
@@ -1829,6 +1850,11 @@ pub fn parse_point(p: &str, within: &Rect) -> Result<(i32, i32)> {
         }
     };
     Ok((coord(a, within.left, within.width())?, coord(b, within.top, within.height())?))
+}
+
+/// `y` kept inside `r`, off its edges; a list of which only a line shows has no inside.
+fn inside(y: i32, r: &Rect) -> i32 {
+    y.clamp(r.top + 1, (r.bottom - 1).max(r.top + 1))
 }
 
 pub fn flow_name(flow: &Flow) -> String {
@@ -1952,15 +1978,28 @@ const RUN_SHELL_TIMEOUT: Duration = Duration::from_secs(30);
 const RUN_SHELL_MAX_OUTPUT: usize = 1 << 20;
 
 /// Reads `r` to its end on its own thread, keeping the first `RUN_SHELL_MAX_OUTPUT` bytes.
-fn read_capped(mut r: Box<dyn std::io::Read + Send>) -> std::thread::JoinHandle<String> {
+fn read_capped(mut r: Box<dyn std::io::Read + Send>) -> impl FnOnce(Duration) -> String {
+    let read = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (ended, end) = std::sync::mpsc::channel::<()>();
+    let into = read.clone();
     std::thread::spawn(move || {
-        let (mut b, mut chunk) = (Vec::new(), [0u8; 4096]);
+        let mut chunk = [0u8; 4096];
         while let Ok(n @ 1..) = r.read(&mut chunk) {
-            b.extend_from_slice(&chunk[..n.min(RUN_SHELL_MAX_OUTPUT - b.len())]);
+            let mut b = into.lock().unwrap();
+            let room = RUN_SHELL_MAX_OUTPUT - b.len();
+            b.extend_from_slice(&chunk[..n.min(room)]);
         }
-        String::from_utf8_lossy(&b).into_owned()
-    })
+        drop(ended);
+    });
+    move |at_most| {
+        let _ = end.recv_timeout(at_most);
+        String::from_utf8_lossy(&read.lock().unwrap()).into_owned()
+    }
 }
+
+/// How long the output of a command that has ended is waited for. A program it left running
+/// (`server &`) holds it open: the flow goes on with what was said so far.
+const RUN_SHELL_LEFT_OPEN: Duration = Duration::from_millis(500);
 
 /// Runs a command line in the host's shell; its trimmed stdout, or an error with its output.
 fn run_shell(command: &str, env: &[(String, String)], timeout: Duration) -> Result<String> {
@@ -1998,7 +2037,7 @@ fn run_shell(command: &str, env: &[(String, String)], timeout: Duration) -> Resu
         }
         std::thread::sleep(Duration::from_millis(2));
     };
-    let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    let (out, err) = (out(RUN_SHELL_LEFT_OPEN), err(RUN_SHELL_LEFT_OPEN));
     if !status.success() {
         bail!("runShell: `{command}` failed ({status}): {}", format!("{out}{err}").trim());
     }

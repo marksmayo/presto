@@ -312,3 +312,36 @@ fn the_console_and_the_network_are_a_web_pages() {
         assert!(failed && t.contains("only on the web"), "{name}: {t}");
     }
 }
+
+#[test]
+fn a_recording_started_by_one_call_goes_on_until_another_stops_it() {
+    // Each call of `run` is a flow of its own, and a flow's end stops a recording it left running.
+    let (mut s, sent) = telling_server("Hello");
+    for (commands, told) in [("- startRecording: take", "recording"), ("- inputText: abc", "abc"), ("- stopRecording", "recording stopped")] {
+        let (t, failed) = tool(&mut s, "run", json!({"commands": commands}));
+        assert!(!failed, "{t}");
+        assert_eq!(sent.try_iter().collect::<Vec<_>>(), [told], "after {commands}");
+    }
+}
+
+#[test]
+fn a_typed_password_is_told_as_bullets() {
+    // A web page's password field has its value as its text (a phone's own tree has bullets): what
+    // a flow matches, but not for a log, or for whoever reads the screen through this server.
+    use presto::screen::{EDITABLE, ENABLED, PASSWORD, VISIBLE};
+    let mut s = McpServer::new(
+        Box::new(|| {
+            let mut d = FakeDevice::new();
+            let field = |text: &str, id: &str, flag: u32| node(text, [0, 0, 100, 40]).id(id).flags(VISIBLE | ENABLED | EDITABLE | flag);
+            d.add_screen("home", FakeScreen::new(vec![field("hunter2", "secret", PASSWORD), field("ann", "user", 0)]));
+            d.show("home");
+            Ok(Box::new(d))
+        }),
+        true,
+    );
+    let (t, failed) = tool(&mut s, "look", json!({}));
+    assert!(!failed && t.contains("\"•••••••\" #secret") && t.contains("\"ann\" #user") && !t.contains("hunter2"), "{t}");
+    // A step that fails tells what was on the screen; one that looks for the value still finds it.
+    let (t, failed) = tool(&mut s, "run", json!({"commands": "- assertVisible: hunter2\n- assertVisible: {id: nope}", "timeoutMs": 50}));
+    assert!(failed && t.contains("passed Assert that \"hunter2\" is visible") && t.contains("on screen: \"•••••••\" | \"ann\""), "{t}");
+}

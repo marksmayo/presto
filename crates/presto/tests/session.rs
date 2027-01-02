@@ -64,3 +64,27 @@ fn a_multi_line_command_is_kept_whole() {
     assert!(out[0].passed, "{out:?}");
     assert_eq!(s.flow_yaml(), "appId: com.app\n---\n- tapOn:\n    text: Sign in\n");
 }
+
+#[test]
+fn a_session_on_ios_is_given_the_time_its_agents_first_start_takes() {
+    // The agent is built on its first start, up to ten minutes on a new Mac: at 60 s the session
+    // was killed, and the next start began the build again.
+    use presto::session::start_limit;
+    assert!(start_limit("ios") > presto::ios::AGENT_START, "{:?}", start_limit("ios"));
+    for p in ["android", "web"] {
+        assert_eq!(start_limit(p), Duration::from_secs(60), "{p}");
+    }
+}
+
+#[test]
+fn a_recording_started_in_a_session_goes_on_until_a_later_command_stops_it() {
+    // Each command is a run of its own, and a flow's end stops a recording it left running: this
+    // one's end is the session's `stopRecording`.
+    let mut d = app();
+    let mut s = session();
+    for command in ["startRecording: take", "tapOn: Sign in", "stopRecording"] {
+        let out = s.run(&mut d, &[command.into()]);
+        assert!(out[0].passed, "{out:?}");
+    }
+    assert_eq!(d.log, vec!["record take.mp4", "tap 200,130", "stop recording"]);
+}

@@ -151,12 +151,12 @@ pub fn run(check: bool) -> Result<u8> {
     let api = std::env::var("PRESTO_RELEASE_API").unwrap_or_else(|_| API.to_string());
     let release = parse_release(&String::from_utf8_lossy(&fetch(&api, None)?))?;
     if !is_newer(current, &release.tag) {
-        println!("presto {current} is up to date (latest: {})", release.tag);
+        crate::say!("presto {current} is up to date (latest: {})", release.tag);
         return Ok(0);
     }
     let latest = release.tag.trim_start_matches('v');
     if check {
-        println!("presto {latest} is available (this is {current}): run `presto update`");
+        crate::say!("presto {latest} is available (this is {current}): run `presto update`");
         return Ok(0);
     }
     let target = target().ok_or_else(|| anyhow!("no release is made for {} on {}", std::env::consts::OS, std::env::consts::ARCH))?;
@@ -166,7 +166,7 @@ pub fn run(check: bool) -> Result<u8> {
     let result = install(&dir, &archive_url, &sum_url);
     let _ = std::fs::remove_dir_all(&dir);
     result?;
-    println!("presto updated to {latest} (was {current})");
+    crate::say!("presto updated to {latest} (was {current})");
     Ok(0)
 }
 
@@ -212,11 +212,37 @@ pub fn replace(exe: &Path, new: &Path, rename_away: bool) -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755))?;
     }
+    swap(exe, &beside, rename_away, |from, to| std::fs::rename(from, to))
+}
+
+/// `beside` renamed to `exe` by `rename`; `exe` kept as `.old` first when `rename_away`, and put
+/// back when the new one cannot take its place (a virus scanner holding it): no presto was left.
+fn swap(exe: &Path, beside: &Path, rename_away: bool, mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>) -> Result<()> {
+    let old = exe.with_extension("old");
     if rename_away {
-        let old = exe.with_extension("old");
         let _ = std::fs::remove_file(&old);
-        std::fs::rename(exe, &old)?;
+        rename(exe, &old)?;
     }
-    std::fs::rename(&beside, exe).with_context(|| format!("could not replace {}", exe.display()))?;
-    Ok(())
+    let swapped = rename(beside, exe);
+    if swapped.is_err() && rename_away {
+        let _ = rename(&old, exe);
+    }
+    swapped.with_context(|| format!("could not replace {}", exe.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_binary_that_cannot_take_its_place_leaves_the_old_one_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let (exe, beside) = (dir.path().join("presto.exe"), dir.path().join("presto.new"));
+        std::fs::write(&exe, "old").unwrap();
+        std::fs::write(&beside, "new").unwrap();
+        let held = |from: &Path, to: &Path| if from.ends_with("presto.new") { Err(std::io::ErrorKind::PermissionDenied.into()) } else { std::fs::rename(from, to) };
+        let e = swap(&exe, &beside, true, held).unwrap_err();
+        assert!(e.to_string().contains("could not replace"), "{e}");
+        assert_eq!(std::fs::read_to_string(&exe).unwrap(), "old");
+    }
 }
