@@ -614,3 +614,17 @@ pub fn update_readme(readme: &str, section: &str) -> String {
         None => format!("{}\n{block}\n", readme.trim_end_matches('\n').to_string() + "\n"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::fmt_value;
+
+    #[test]
+    fn a_value_is_written_as_its_unit_is_read() {
+        let written: Vec<String> = [(1234.4, "ms"), (1.234, "s"), (78.26, "MB"), (99.6, "%"), (4.26, "% CV"), (7.0, "of 12"), (7.5, "of 12"), (1.0, "flows")]
+            .iter()
+            .map(|(v, unit)| fmt_value(*v, unit))
+            .collect();
+        assert_eq!(written, ["1234 ms", "1.23 s", "78.3 MB", "100%", "4.3%", "7 of 12", "7.5 of 12", "1.00 flows"]);
+    }
+}
