@@ -45,7 +45,7 @@ jobs:
       # without DEBIAN_FRONTEND, asked a question nobody answers, and the step timed out. The
       # variable is given to apt itself.)
       - name: ffmpeg
-        timeout-minutes: 10
+        timeout-minutes: 20
         # A mirror that does not answer is given 30 s, three times, over IPv4 (the step sat silent
         # for its whole 10 minutes), and what apt says is shown as it says it, to tell
         # where it stops if it does (not through a pipe: its last lines came only at the end, and

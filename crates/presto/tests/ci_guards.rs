@@ -476,3 +476,19 @@ fn coverage_is_measured_on_a_build_that_is_not_optimised() {
         assert!(!line.contains("--release") && !line.contains("--profile"), "{line}");
     }
 }
+
+#[test]
+fn an_ffmpeg_install_has_time_for_a_slow_mirror() {
+    // A mirror that sent 138 kB/s, and stopped for up to two minutes, had sent all but the last of
+    // 82 packages when the step's 10 minutes were over (2 Jan 2027).
+    let minutes = |line: &str| line.trim().strip_prefix("timeout-minutes: ").and_then(|m| m.parse::<u32>().ok());
+    for name in ["web", "coverage", "supported-versions"] {
+        let wf = read(&format!(".github/workflows/{name}.yml"));
+        let (before, step) = wf.split_once("- name: ffmpeg").unwrap();
+        let step = step.lines().find_map(minutes).unwrap();
+        // The job's own limit is the nearest one above, less indented than a step's.
+        let job = before.lines().rev().filter(|l| l.starts_with("    timeout-minutes")).find_map(minutes).unwrap();
+        assert!(step >= 20, "{name}: {step}");
+        assert!(job >= step + 20, "{name}: the job's {job} leave its tests too little after {step}");
+    }
+}
