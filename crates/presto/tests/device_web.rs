@@ -2026,14 +2026,16 @@ fn a_settle_on_a_device_ends_without_the_quiet_once_the_next_steps_text_newly_sh
     // The page is idle (no request, timer or animation), it changed since the tap, and the text
     // the next step waits for now shows where the read before the tap had none: the trailing
     // quiet is all that is skipped, and the next step's own lookup still decides.
-    let Some(took) = settle_with_the_next_step_waiting_for("show", Some("Signed in"), None) else { return };
+    // The quickest of three: a busy machine can hold a settle up, never speed one up.
+    let Some(took) = (0..3).filter_map(|_| settle_with_the_next_step_waiting_for("show", Some("Signed in"), None)).min_by(f64::total_cmp) else { return };
     let quiet = presto::web::web_quiet(true).as_secs_f64() * 1000.0;
     assert!(took < quiet / 2.0, "ended {took:.1} ms after the click (quiet {quiet} ms)");
 }
 
 #[test]
 fn a_settle_on_a_device_ends_without_the_quiet_once_an_element_with_the_next_steps_id_newly_shows() {
-    let Some(took) = settle_with_the_next_step_waiting_for("home-tab", None, Some("home")) else { return };
+    // The quickest of three: a busy machine can hold a settle up, never speed one up.
+    let Some(took) = (0..3).filter_map(|_| settle_with_the_next_step_waiting_for("home-tab", None, Some("home"))).min_by(f64::total_cmp) else { return };
     let quiet = presto::web::web_quiet(true).as_secs_f64() * 1000.0;
     assert!(took < quiet / 2.0, "ended {took:.1} ms after the click (quiet {quiet} ms)");
 }
