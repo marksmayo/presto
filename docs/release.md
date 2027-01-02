@@ -11,6 +11,8 @@ be. Everything here is read from the files named; if one changes, update this pa
    (`.github/workflows/release.yml`) runs on any `v*` tag.
 3. Or start the workflow by hand (`workflow_dispatch`) with the tag. By default that creates a
    draft release, so nothing is public until it is published. Untick `draft` to publish at once.
+   Publishing the draft makes the tag, which starts the workflow once more: it sees the release is
+   there and builds nothing.
 
 A pushed tag is not a draft: `publish` makes the release public straight away. Only a manual run
 can make a draft, so use one when you want to look at the archives first. Better still, rehearse
